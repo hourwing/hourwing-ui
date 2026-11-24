@@ -37,6 +37,7 @@ def run():
     engine_bin = shutil.which(os.path.expanduser(args.engine_bin))
     if engine_bin is None:
         parser.error("pass the executable path with --engine-bin or add cardinaldb to PATH")
+    engine_bin = str(Path(engine_bin).resolve())
     if args.port == args.engine_port or not all(1 <= p <= 65535 for p in (args.port, args.engine_port)):
         parser.error("choose two distinct ports between 1 and 65535")
 
@@ -50,7 +51,8 @@ def run():
             probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             probe.bind(("127.0.0.1", port))
     command = [sys.executable, "-B", str(HERE / "server.py"), "--port", str(args.port),
-               "--engine-port", str(args.engine_port), "--data-dir", str(state / "data")]
+               "--engine-port", str(args.engine_port), "--data-dir", str(state / "data"),
+               "--benchmark-engine-bin", engine_bin]
     engine = subprocess.Popen([engine_bin, "--listen", f"127.0.0.1:{args.engine_port}",
                                "--data-dir", str(state / "data"), "--threads", "2"])
     try:

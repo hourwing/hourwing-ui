@@ -1,17 +1,29 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hourwing Live · 时羽实时观察</title><link rel="stylesheet" href="live.css"><script defer src="live.js"></script></head>
-<body><header><div class="brand"><span lang="en">Hourwing Live</span><span>时羽</span></div><div class="header-links"><a id="prometheus-link" href="../query" hidden>PromQL 查询</a><div id="status" role="status">连接引擎中</div></div></header>
-<main><h1>实时观察</h1><div class="kpis" aria-label="当前引擎规模">
-<div><span>已登记序列</span><strong id="series">—</strong></div><div><span>本次启动确认点数</span><strong id="acked">—</strong></div><div><span>最近写入速度</span><strong id="rate">—</strong></div><div><span>数据目录占盘</span><strong id="disk">—</strong></div></div>
-<section class="workspace"><div class="panel query"><div class="heading"><h2>样本查询</h2><small id="count" aria-live="polite"></small></div>
-<form id="query"><label>指标<select id="kind"><option value="demo">模拟信号</option><option value="host">主机 1 分钟负载</option><option value="probe">访客写入值</option></select></label><label>实例<input id="instance" value="s0000" maxlength="12" spellcheck="false" required></label><label>最近<select id="minutes"><option value="5">5 分钟</option><option value="15" selected>15 分钟</option><option value="60">1 小时</option></select></label><button type="submit" class="secondary">查询</button></form>
-<p id="source"></p><div class="plot"><canvas id="chart" role="img" aria-label="查询时间段内的样本值"></canvas><span id="empty" hidden>所选时间内没有样本</span></div>
-<details><summary>查看原始点</summary><div class="table-wrap raw"><table><thead><tr><th>北京时间</th><th>采样值</th></tr></thead><tbody id="raw"></tbody></table></div></details></div>
-<div class="panel verify"><h2>写入并读回</h2><p>输入一个数。引擎确认写入后，页面会按同一时间戳查询原值。</p>
-<form id="probe"><label>样本值<input id="value" type="number" value="42" step="any" max="1000000000000" min="-1000000000000" required></label><button class="primary" type="submit">写入并核对</button></form>
-<div id="receipt" role="status">等待写入</div><p class="quiet">体验写入共用一条公开演示序列。</p></div></section>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hourwing Benchmarks · 时羽基准</title><link rel="stylesheet" href="live.css"><script defer src="live.js"></script></head>
+<body>
+<header><div class="brand" lang="en">Hourwing</div><a id="prometheus-link" href="../query" hidden>PromQL 查询</a></header>
+<main><h1>时羽基准</h1>
+<section class="panel">
+  <h2>实时小样本实测</h2>
+  <p id="run-description">按所选节奏写入独立临时库，记录引擎确认的吞吐和批次延迟。</p>
+  <form id="benchmark-form">
+    <label>序列数 <input id="run-series" type="number" min="1" max="10000" step="1" value="10" required></label>
+    <label>上报间隔（秒） <input id="run-interval" type="number" min="1" max="30" step="1" value="1" required></label>
+    <label>运行时长（秒） <input id="run-duration" type="number" min="2" max="60" step="1" value="5" required></label>
+    <button id="run-start" type="submit" disabled>开始实测</button>
+  </form>
+  <div class="run-results">
+    <div><span>确认吞吐</span><strong id="run-rate">—</strong><small>点/秒</small></div>
+    <div><span>批次 ACK P95</span><strong id="run-p95">—</strong><small>毫秒</small></div>
+    <div><span>确认点数</span><strong id="run-samples">—</strong></div>
+    <div><span>确认批次</span><strong id="run-requests">—</strong></div>
+  </div>
+  <progress id="run-progress" aria-label="实测进度" max="1" value="0"></progress>
+  <p id="run-status" role="status">正在读取实测状态…</p>
+  <p id="run-error" class="error" role="alert" hidden></p>
+</section>
 <section class="panel bench"><div class="heading"><h2>R2 单机基准对照</h2><small>广州 Linux · 2026-11-24</small></div>
-<p>25 万条活跃序列，每轮 2,000 万点，每档取三轮中位数。两款引擎轮流使用同一台 4 核、16 GiB 数据库机和 50 GiB SSD，由独立负载机发送同一批数据。</p>
+<p>已有独立机器对照。25 万条活跃序列，每轮 2,000 万点，每档取三轮中位数。两款引擎轮流使用同一台 4 核、16 GiB 数据库机和 50 GiB SSD，由独立负载机发送同一批数据。</p>
 <div class="table-wrap"><table aria-label="R2 写入吞吐和占盘">
 <thead><tr><th rowspan="2" scope="col">写入并发</th><th colspan="2" scope="colgroup">确认写入（点/秒）</th><th colspan="2" scope="colgroup">运行 60 秒后占盘（字节/点）</th><th colspan="2" scope="colgroup">重启后占盘（字节/点）</th></tr>
 <tr><th scope="col">时羽</th><th scope="col">VictoriaMetrics</th><th scope="col">时羽</th><th scope="col">VictoriaMetrics</th><th scope="col">时羽</th><th scope="col">VictoriaMetrics</th></tr></thead>
