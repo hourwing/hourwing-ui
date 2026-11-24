@@ -24,6 +24,11 @@ METRICS = {
     "host": ("hourwing_host_load1", "measured"),
     "probe": ("hourwing_probe_value", "visitor"),
 }
+METRIC_HELP = (
+    (METRICS["demo"][0], "Synthetic Hourwing Live demo signal. Series s0000 is sampled every 15 seconds."),
+    (METRICS["host"][0], "Measured one-minute load average of the Hourwing Live host."),
+    (METRICS["probe"][0], "Values submitted by visitors through the Hourwing Live write and readback demo."),
+)
 ALLOWED_WINDOWS = {5, 15, 60}
 MAX_SERIES = 10_000
 
@@ -48,13 +53,13 @@ class Engine:
         finally:
             conn.close()
 
-    def write(self, observations):
+    def write(self, observations, *, gauge_metadata=()):
         rows = []
         for kind, instance, stamp, value in observations:
             name, source = METRICS[kind]
             rows.append({"labels": {"__name__": name, "instance": instance, "source": source},
                          "timestamp_ms": stamp, "value_bits": struct.pack(">d", value).hex()})
-        self.request("POST", "/api/v1/write", remote_write(rows), WRITE_HEADERS)
+        self.request("POST", "/api/v1/write", remote_write(rows, gauge_metadata=gauge_metadata), WRITE_HEADERS)
 
     def read(self, kind, instance, start, end):
         if kind not in METRICS:
@@ -111,8 +116,10 @@ def sample(engine, stopped):
     while not stopped.is_set():
         stamp = milliseconds()
         try:
-            engine.write([("host", "observer", stamp, os.getloadavg()[0]),
-                          ("demo", "s0000", stamp, signal_value(stamp))])
+            engine.write(
+                [("host", "observer", stamp, os.getloadavg()[0]), ("demo", "s0000", stamp, signal_value(stamp))],
+                gauge_metadata=METRIC_HELP,
+            )
         except (OSError, http.client.HTTPException) as exc:
             print(f"sample delayed: {type(exc).__name__}", file=sys.stderr, flush=True)
         stopped.wait(15)

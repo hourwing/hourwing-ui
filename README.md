@@ -1,6 +1,32 @@
 # Hourwing UI
 
-**Hourwing Live** 是时羽的实时观察页，公开站点域名为 `live.hourwing.com`。同一套页面也可以在 macOS 或 Linux 上连接本机的时羽单机引擎。
+**Hourwing Live** 提供时羽的性能观察与写入演示。广州测试入口使用数字公网 IP 根路径打开原版 Prometheus 查询页，从导航栏的 **Consoles** 进入 Hourwing Live。性能观察页也可以在 macOS 或 Linux 上连接本机的时羽单机引擎。
+
+## 广州部署
+
+从 [Prometheus 查询页](http://106.53.40.137/) 执行 PromQL，从 [Hourwing Live](http://106.53.40.137/bench/) 查看性能、宿主机数据和写入回执。可以在 Prometheus 中试用 `hourwing_demo_signal{instance="s0000"}`。
+
+Nginx 将 `/api/v1/query` 和 `/api/v1/query_range` 交给回环地址 `127.0.0.1:19090` 上的 Prometheus。Prometheus 的抓取任务为空，使用 `read_recent: true` 从 `127.0.0.1:19381/api/v1/read` 查询现有 Hourwing 演示数据。Nginx 将标签、标签值、序列和指标元数据查询直接交给 Hourwing。性能页及其 API 继续由 `127.0.0.1:18382` 上的 UI 服务提供。
+
+部署使用 [官方 Prometheus 3.16.0 Linux amd64 发行包](https://github.com/prometheus/prometheus/releases/tag/v3.16.0)。`deploy/prometheus_release.py` 固定原始包的大小和 SHA-256，可在网络通畅的机器取包，也可用 `--verify ARCHIVE` 校验离线副本。
+
+在已有独立 UI 和引擎服务的广州机上，以 root 从同一份 UI 仓库版本执行。将 `UI_GIT_COMMIT` 替换为当前提交的完整 SHA，将 `ARCHIVE` 替换为已校验压缩包的路径。
+
+```sh
+deploy/install-demo.sh UI_GIT_COMMIT
+deploy/install-prometheus.sh ARCHIVE
+deploy/publish-http.sh stage
+python3 -B deploy/verify-http.py 127.0.0.1 18080 127.0.0.1:18080
+```
+
+预览使用回环端口 18080。验收将真实的瞬时和范围查询结果同 Hourwing 的采样对照，并检查三种演示指标的 GAUGE 与 HELP。预览通过后，将 `PRIVATE_IPV4` 和 `EIP_IPV4` 替换为已核验的实例内网和弹性公网地址。
+
+```sh
+deploy/publish-http.sh activate PRIVATE_IPV4 EIP_IPV4
+python3 -B deploy/verify-http.py PRIVATE_IPV4 80 EIP_IPV4
+```
+
+需要演示写入时，为验收脚本附加 `--write-sample 42.125`，同时核对 PromQL 查到的值和原始样本时间戳。若要恢复旧公网首页，运行 `deploy/publish-http.sh rollback`。
 
 ## 本机运行
 
@@ -27,5 +53,6 @@ python3 run_local.py --engine-bin ../hourwing-engine/engine/target/release/cardi
 
 - 首次运行会预置一万条模拟序列。`s0000` 和实测的主机一分钟平均负载每 15 秒各更新一次。
 - 访客可以向一条共享演示序列写入数值。页面等引擎确认后，按相同的毫秒时间戳读回并核对数值。
+- 采样器随每批样本重报模拟信号、主机负载、访客写入三种 GAUGE 的来源说明，供 Prometheus Metrics Explorer 展示。停止 `hourwing-live.service` 会暂停定期写入，独立引擎服务继续运行。
 - 页面展示已登记序列数、本次引擎启动后的确认点数、最近写入速度和数据目录的实际占盘。
 - 基准表取自 2026 年 11 月 23 日至 24 日的 Linux 单机对照实验，使用仓库中的 `benchmarks.json` 快照。引擎仓库记录了 8、16、64 路并发的逐项数据。[引擎验收报告](https://github.com/hourwing/hourwing/blob/bf77eede26faf2d151966968c62a4343e101ff52/engine/bench/RESULTS-2026-11-24.md)

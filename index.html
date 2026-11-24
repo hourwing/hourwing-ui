@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hourwing Live · 时羽实时观察</title><link rel="stylesheet" href="/live.css"><script defer src="/live.js"></script></head>
-<body><header><div class="brand"><span lang="en">Hourwing Live</span><span>时羽</span></div><div id="status" role="status">连接引擎中</div></header>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hourwing Live · 时羽实时观察</title><link rel="stylesheet" href="live.css"><script defer src="live.js"></script></head>
+<body><header><div class="brand"><span lang="en">Hourwing Live</span><span>时羽</span></div><div class="header-links"><a id="prometheus-link" href="../query" hidden>PromQL 查询</a><div id="status" role="status">连接引擎中</div></div></header>
 <main><h1>实时观察</h1><div class="kpis" aria-label="当前引擎规模">
 <div><span>已登记序列</span><strong id="series">—</strong></div><div><span>本次启动确认点数</span><strong id="acked">—</strong></div><div><span>最近写入速度</span><strong id="rate">—</strong></div><div><span>数据目录占盘</span><strong id="disk">—</strong></div></div>
 <section class="workspace"><div class="panel query"><div class="heading"><h2>样本查询</h2><small id="count" aria-live="polite"></small></div>

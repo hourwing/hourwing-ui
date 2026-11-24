@@ -37,7 +37,7 @@ function draw(){
 async function refreshQuery(){
   const sequence=++version;
   try{
-    const data=await api("/api/series?"+params());
+    const data=await api("api/series?"+params());
     if(sequence!==version)return;
     current=data;$("count").className="";$("count").textContent=data.points.length+" 个点";
     $("raw").replaceChildren();for(const [t,v] of [...data.points].reverse()){const tr=document.createElement("tr");cells(tr,[clock.format(t)+"."+String(t%1000).padStart(3,"0"),String(v)]);$("raw").append(tr);}
@@ -46,7 +46,7 @@ async function refreshQuery(){
 }
 async function stats(){
   try{
-    const v=await api("/api/stats");
+    const v=await api("api/stats");
     $("series").textContent=number.format(v.series);$("acked").textContent=number.format(v.acked);
     $("disk").textContent=number.format(v.directory_bytes/1024/1024)+" MiB";
     $("rate").textContent=previous&&v.timestamp>previous.timestamp&&v.acked>=previous.acked?number.format((v.acked-previous.acked)*1000/(v.timestamp-previous.timestamp))+" 点/秒":"采样中";
@@ -60,17 +60,18 @@ $("query").addEventListener("submit",e=>{e.preventDefault();refreshQuery();});
 $("probe").addEventListener("submit",async e=>{
   e.preventDefault();const button=e.currentTarget.querySelector("button");button.disabled=true;$("receipt").className="";$("receipt").textContent="正在写入并按时间戳核对…";
   try{
-    const data=await api("/api/sample",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({value:$("value").valueAsNumber})});
+    const data=await api("api/sample",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({value:$("value").valueAsNumber})});
     $("receipt").textContent=clock.format(data.timestamp)+"."+String(data.timestamp%1000).padStart(3,"0")+" 北京时间 · 已写入并从引擎读回 "+data.value;
     $("kind").value="probe";selectKind();await Promise.all([refreshQuery(),stats()]);
   }catch(err){$("receipt").textContent=err.message;$("receipt").className="error";}
   finally{button.disabled=false;}
 });
 async function benchmarks(){
-  try{const b=await api("/api/benchmarks");for(const r of b.rows){const tr=document.createElement("tr");cells(tr,[r.concurrency,number.format(Math.round(r.cdb.rate)),number.format(Math.round(r.vm.rate)),r.cdb.disk.toFixed(4),r.vm.disk.toFixed(4)]);$("bench").append(tr);}
+  try{const b=await api("api/benchmarks");for(const r of b.rows){const tr=document.createElement("tr");cells(tr,[r.concurrency,number.format(Math.round(r.cdb.rate)),number.format(Math.round(r.vm.rate)),r.cdb.disk.toFixed(4),r.vm.disk.toFixed(4)]);$("bench").append(tr);}
       $("memory").textContent="每条活跃序列的稳态内存：时羽 "+b.rss.cdb.toFixed(1)+" 字节，VictoriaMetrics "+b.rss.vm.toFixed(1)+" 字节。";
   }catch(e){$("memory").textContent="压测结果暂不可用";}
 }
+$("prometheus-link").hidden = !window.location.pathname.startsWith("/bench/");
 selectKind();benchmarks();
 async function poll(){await Promise.all([stats(),refreshQuery()]);setTimeout(poll,10000);}
 poll();new ResizeObserver(draw).observe($("chart").parentNode);

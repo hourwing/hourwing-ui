@@ -21,7 +21,7 @@ def field(tag, data):
     return bytes([tag]) + varint(len(data)) + data
 
 
-def remote_write(rows):
+def remote_write(rows, *, gauge_metadata=()):
     raw = bytearray()
     for row in rows:
         labels = bytearray()
@@ -31,6 +31,11 @@ def remote_write(rows):
         value_le = bytes.fromhex(row["value_bits"])[::-1]
         sample = b"\x09" + value_le + b"\x10" + varint(row["timestamp_ms"])
         raw.extend(field(10, labels + field(18, sample)))
+
+    for name, help_text in gauge_metadata:
+        # WriteRequest.metadata (3): GAUGE (type=2), metric_family_name (2), help (4).
+        record = b"\x08\x02" + field(18, name.encode()) + field(34, help_text.encode())
+        raw.extend(field(26, record))
 
     # A raw Snappy block with a single literal, as used by the engine's test client.
     if not raw:

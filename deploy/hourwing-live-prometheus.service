@@ -1,0 +1,30 @@
+[Unit]
+Description=Hourwing Live Prometheus query service
+After=hourwing-live-engine.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=hourwing-live-prometheus
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/hourwing-live-prometheus
+ExecStart=/opt/hourwing-live/prometheus/current/prometheus \
+    --config.file=/etc/hourwing-live-prometheus/prometheus.yml \
+    --storage.tsdb.path=/var/lib/hourwing-live-prometheus \
+    --web.listen-address=127.0.0.1:19090 \
+    --web.route-prefix=/ \
+    --web.user-assets=/opt/hourwing-live/prometheus/user \
+    --web.cors.origin=^$ \
+    --query.timeout=15s \
+    --query.max-concurrency=4 \
+    --query.max-samples=2000000
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
