@@ -16,6 +16,29 @@ dropin="$dropin_dir/40-hourwing-demo-release.conf"
 exec 9>/run/lock/hourwing-live-demo-install.lock
 flock -x 9
 systemctl is-active --quiet "$service"
+pid=$(systemctl show "$service" -p MainPID --value)
+overrides=$(python3 -B - "$pid" "$release/server.py" <<'PYTHON'
+import json
+import os
+import sys
+from pathlib import Path
+
+def unit_word(value):
+    return json.dumps(value.replace("%", "%%").replace("$", "$$"), ensure_ascii=False)
+
+
+process = Path("/proc") / str(int(sys.argv[1]))
+arguments = [os.fsdecode(word) for word in (process / "cmdline").read_bytes().rstrip(b"\0").split(b"\0")]
+script = next((index for index, word in enumerate(arguments) if Path(word).name == "server.py"), None)
+if script is None:
+    raise SystemExit("Expected the standalone Hourwing Live UI process")
+arguments[script] = sys.argv[2]
+print("[Service]")
+print("WorkingDirectory=" + unit_word(os.readlink(process / "cwd")))
+print("ExecStart=")
+print("ExecStart=" + " ".join(map(unit_word, arguments)))
+PYTHON
+)
 install -d -m 0755 "$base/ui-releases" "$dropin_dir"
 scratch=$(mktemp -d "$base/ui-releases/.deploy.XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
@@ -36,12 +59,7 @@ fi
 if [[ -f "$dropin" ]]; then
     cp -p -- "$dropin" "$scratch/previous"
 fi
-cat > "$scratch/next" <<EOF
-[Service]
-WorkingDirectory=$release
-ExecStart=
-ExecStart=/usr/bin/python3 -B $release/server.py --listen 127.0.0.1 --port 18382 --engine-port 19381 --data-dir /var/lib/private/hourwing-live/data
-EOF
+printf '%s\n' "$overrides" > "$scratch/next"
 
 install -m 0644 "$scratch/next" "$dropin"
 if ! systemctl daemon-reload || ! systemctl restart "$service" ||
