@@ -3,24 +3,118 @@
 <body>
 <header><div class="brand" lang="en">Hourwing</div><a id="prometheus-link" href="../query" hidden>PromQL 查询</a></header>
 <main><h1>时羽基准</h1>
-<section class="panel">
-  <h2>实时小样本实测</h2>
-  <p id="run-description">按所选节奏写入独立临时库，记录引擎确认的吞吐和批次延迟。</p>
+<section class="panel" aria-labelledby="run-title">
+  <h2 id="run-title">在线实测</h2>
+  <p id="run-description">按集群、命名空间、服务和实例生成活跃序列，写入本次测试的独立临时库。同一时间只运行一轮实测。</p>
   <form id="benchmark-form">
-    <label>序列数 <input id="run-series" type="number" min="1" max="10000" step="1" value="10" required></label>
-    <label>上报间隔（秒） <input id="run-interval" type="number" min="1" max="30" step="1" value="1" required></label>
-    <label>运行时长（秒） <input id="run-duration" type="number" min="2" max="60" step="1" value="5" required></label>
-    <button id="run-start" type="submit" disabled>开始实测</button>
+    <fieldset id="run-settings" class="run-settings">
+      <legend class="sr-only">实测配置</legend>
+      <label>测试模式
+        <select id="run-mode"><option value="long">标准长测</option><option value="short">小样本验收</option></select>
+      </label>
+      <label>活跃序列数 <input id="run-series" type="number" min="1" max="100000" step="1" value="100000" required></label>
+      <label>上报间隔
+        <select id="run-interval-preset"><option value="15">15 秒</option><option value="30">30 秒</option></select>
+      </label>
+      <label>运行时长
+        <select id="run-duration-preset"><option value="3600">1 小时</option><option value="10800">3 小时</option><option value="21600">6 小时</option></select>
+      </label>
+      <label hidden>上报间隔（秒） <input id="run-interval" type="number" min="1" max="30" step="1" value="1" required disabled></label>
+      <label hidden>运行时长（秒） <input id="run-duration" type="number" min="2" max="60" step="1" value="3" required disabled></label>
+      <label>写入并发 <input id="run-writers" type="number" min="1" max="16" step="1" value="4" required></label>
+      <label>独立查询并发
+        <select id="run-readers">
+          <option value="0">关闭</option><option value="1" selected>1</option><option value="2">2</option>
+          <option value="3">3</option><option value="4">4</option><option value="5">5</option>
+          <option value="6">6</option><option value="7">7</option><option value="8">8</option>
+        </select>
+      </label>
+    </fieldset>
+    <div class="run-launch">
+      <p class="run-plan">理论计划 <strong id="run-plan-points">24,000,000 点</strong> · <strong id="run-plan-rate">6,666.67 点/秒</strong></p>
+      <button id="run-start" type="submit" disabled>开始实测</button>
+    </div>
   </form>
-  <div class="run-results">
-    <div><span>确认吞吐</span><strong id="run-rate">—</strong><small>点/秒</small></div>
-    <div><span>批次 ACK P95</span><strong id="run-p95">—</strong><small>毫秒</small></div>
-    <div><span>确认点数</span><strong id="run-samples">—</strong></div>
-    <div><span>确认批次</span><strong id="run-requests">—</strong></div>
-  </div>
-  <progress id="run-progress" aria-label="实测进度" max="1" value="0"></progress>
-  <p id="run-status" role="status">正在读取实测状态…</p>
-  <p id="run-error" class="error" role="alert" hidden></p>
+  <section class="run-observation" aria-labelledby="run-observation-title">
+    <div class="heading">
+      <h3 id="run-observation-title">实测回执</h3>
+      <div class="run-links">
+        <a id="run-current-link" hidden>查看当前实测</a>
+        <a id="run-link" hidden>本次实测链接</a>
+      </div>
+    </div>
+    <div id="run-anchor" class="run-anchor"></div>
+    <p id="run-status" role="status">正在读取实测状态…</p>
+    <p id="run-config" class="quiet" hidden></p>
+    <progress id="run-progress" aria-label="写入阶段进度" max="1" value="0" hidden></progress>
+    <p id="run-error" class="error" role="alert" hidden></p>
+    <dl class="run-results">
+      <div><dt>实发点数</dt><dd id="run-sent">尚未采样</dd></div>
+      <div><dt>ACK 确认点数</dt><dd id="run-samples">尚未采样</dd></div>
+      <div><dt id="run-missing-label">已结算缺点</dt><dd id="run-missing">尚未采样</dd></div>
+      <div><dt>写入错误批次</dt><dd id="run-write-errors">尚未采样</dd></div>
+      <div><dt>ACK 确认吞吐</dt><dd id="run-rate">尚未采样</dd></div>
+      <div><dt>ACK 确认批次</dt><dd id="run-requests">尚未采样</dd></div>
+    </dl>
+    <p id="run-write-note" class="quiet" hidden></p>
+    <div class="run-columns">
+      <section aria-labelledby="run-latency-title">
+        <h3 id="run-latency-title">写入与查询延迟</h3>
+        <table class="run-table">
+          <thead><tr><th scope="col">延迟</th><th scope="col">P95</th><th scope="col">P99</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">写入 ACK</th><td id="run-p95">尚未采样</td><td id="run-p99">尚未采样</td></tr>
+            <tr><th scope="row">独立查询</th><td id="run-query-p95">尚未采样</td><td id="run-query-p99">尚未采样</td></tr>
+          </tbody>
+        </table>
+      </section>
+      <section aria-labelledby="run-query-title">
+        <h3 id="run-query-title">查询正确性</h3>
+        <dl class="run-facts">
+          <div><dt>查询请求</dt><dd id="run-query-requests">尚未采样</dd></div>
+          <div><dt>查询错误</dt><dd id="run-query-errors">尚未采样</dd></div>
+          <div><dt>结果不符</dt><dd id="run-query-incorrect">尚未采样</dd></div>
+          <div><dt>已覆盖历史</dt><dd id="run-query-history">尚未采样</dd></div>
+        </dl>
+        <details id="run-query-details" hidden>
+          <summary>分项查询回执</summary>
+          <ul id="run-queries" class="run-detail-list"></ul>
+        </details>
+      </section>
+    </div>
+    <details class="run-details" open>
+      <summary>进程资源、磁盘与重启读回</summary>
+      <div class="run-columns">
+        <section aria-labelledby="run-resource-title">
+          <h3 id="run-resource-title">进程资源</h3>
+          <table class="run-table">
+            <thead><tr><th scope="col">采样项</th><th scope="col">临时引擎</th><th scope="col">基准服务</th></tr></thead>
+            <tbody id="run-resources"></tbody>
+          </table>
+        </section>
+        <section aria-labelledby="run-disk-title">
+          <h3 id="run-disk-title">磁盘采样</h3>
+          <table class="run-table">
+            <thead><tr><th scope="col">采样项</th><th scope="col">运行时</th><th scope="col">重启后</th></tr></thead>
+            <tbody id="run-disk"></tbody>
+          </table>
+          <p id="run-disk-note" class="quiet" hidden></p>
+        </section>
+      </div>
+      <h3>重启读回 <span id="run-restart-status" class="run-substatus">尚未采样</span></h3>
+      <dl class="run-facts run-restart">
+        <div><dt>预计核验</dt><dd id="run-restart-expected">尚未采样</dd></div>
+        <div><dt>已核验</dt><dd id="run-restart-checked">尚未采样</dd></div>
+        <div><dt>缺失</dt><dd id="run-restart-missing">尚未采样</dd></div>
+        <div><dt>值不符</dt><dd id="run-restart-incorrect">尚未采样</dd></div>
+        <div><dt>读回错误</dt><dd id="run-restart-errors">尚未采样</dd></div>
+      </dl>
+      <details id="run-restart-details" hidden>
+        <summary>重启读回样本</summary>
+        <ul id="run-restart-examples" class="run-detail-list"></ul>
+      </details>
+    </details>
+  </section>
 </section>
 <section class="panel bench"><div class="heading"><h2>R2 单机基准对照</h2><small>广州 Linux · 2026-11-24</small></div>
 <p>已有独立机器对照。25 万条活跃序列，每轮 2,000 万点，每档取三轮中位数。两款引擎轮流使用同一台 4 核、16 GiB 数据库机和 50 GiB SSD，由独立负载机发送同一批数据。</p>
