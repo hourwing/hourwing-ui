@@ -58,16 +58,19 @@ load_nginx() {
 }
 
 wait_for_routes() {
-    local attempt
-    curl --noproxy '*' --fail --silent --retry 5 --retry-all-errors --retry-delay 1 \
-        --max-time 3 --header "Host: $3" --output /dev/null "http://$1:$2/bench/api/run" || return 1
+    local attempt url="http://$1:$2" report=report-2026-11-24.html
+    local -a fetch=(curl --noproxy '*' --fail --silent --max-time 3 --header "Host: $3")
+    "${fetch[@]}" --retry 5 --retry-all-errors --retry-delay 1 --output /dev/null "$url/bench/api/run" || return 1
     for attempt in {1..6}; do
-        if curl --noproxy '*' --fail --silent --max-time 3 --header "Host: $3" \
-            --dump-header - --output /dev/null "http://$1:$2/query" | grep -iq '^Cache-Control: no-cache'; then
+        # A successful reload can return while old workers still handle new connections.
+        if "${fetch[@]}" --dump-header - --output /dev/null "$url/query" | grep -iq '^Cache-Control: no-cache' &&
+            "${fetch[@]}" "$url/bench/$report" | cmp -s - "$deploy/../$report" &&
+            "${fetch[@]}" "$url/bench/api/benchmarks" | cmp -s - "$deploy/../benchmarks.json"; then
             return 0
         fi
         sleep 1
     done
+    echo 'Nginx did not serve the expected query route and benchmark report files' >&2
     return 1
 }
 
@@ -157,11 +160,13 @@ case "${1:-}" in
         test "$pid" -gt 0
         render public "$2" "$3" 80 18382 "http://$3" "$release/prometheus-ui" "$source_root" > "$scratch/rendered.conf"
         if cmp -s "$live" "$scratch/rendered.conf"; then
+            wait_for_routes "$2" 80 "$3"
             python3 -B "$deploy/verify-http.py" "$2" 80 "$3"
             exit 0
         fi
         cp -p -- "$live" "$scratch/before-report.conf"
         if ! load_nginx "$live" "$scratch/rendered.conf" ||
+            ! wait_for_routes "$2" 80 "$3" ||
             ! python3 -B "$deploy/verify-http.py" "$2" 80 "$3" ||
             [[ $(systemctl show "$service" -p MainPID --value) != "$pid" ]] ||
             ! mv -Tf -- "$scratch/before-report.conf" "$base/hourwing-report.previous.conf"; then
