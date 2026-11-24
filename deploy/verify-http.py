@@ -152,9 +152,12 @@ def verify_tsdb(http, engine):
     require(blocks == before or blocks == engine.data(BLOCKS), "TSDB blocks do not match Hourwing")
     require(isinstance(blocks["blocks"], list), "Malformed TSDB block list")
     for block in blocks["blocks"]:
-        require(isinstance(block["id"], str) and type(block["sizeBytes"]) is int and block["sizeBytes"] > 0
-                and type(block["minTime"]) is int and type(block["maxTime"]) is int and block["minTime"] <= block["maxTime"]
-                and all(type(block["stats"][key]) is int for key in ("numSeries", "numSamples", "numChunks")),
+        require(isinstance(block["id"], str) and re.fullmatch("[0-7][0-9A-HJKMNP-TV-Z]{25}", block["ulid"])
+                and type(block["version"]) is int and type(block["sizeBytes"]) is int and block["sizeBytes"] > 0
+                and type(block["minTime"]) is int and type(block["maxTime"]) is int and block["minTime"] < block["maxTime"]
+                and all(type(block["stats"][key]) is int for key in ("numSeries", "numSamples", "numFloatSamples", "numChunks"))
+                and block["stats"]["numFloatSamples"] == block["stats"]["numSamples"]
+                and block["compaction"]["generationMin"] <= block["compaction"]["generationMax"],
                 "Malformed persisted Hourwing part")
     return {"head": head, "rankings": len(RANKINGS), "persisted_parts": len(blocks["blocks"]), "matches_hourwing": True}
 
@@ -182,6 +185,10 @@ def verify_engine(http, engine):
     require(len(demo) == 1 and demo[0]["metric"] == DEMO_LABELS and len(demo[0]["timestamps"]) >= 3,
             "Waiting for enough fresh Hourwing demo samples")
     stamp, value = demo[0]["timestamps"][-1], demo[0]["values"][-1]
+    for offset, expected in ((0, [DEMO_LABELS]), (1, [])):
+        window = {"match[]": DEMO, "start": seconds(stamp + offset), "end": seconds(stamp + offset)}
+        require(http.data("/api/v1/series?" + urlencode(window)) == expected,
+                "Hourwing series discovery did not respect the exact timestamp window")
     for expression, expected in ((f"sum({DEMO})", value), (f"timestamp({DEMO})", stamp / 1000)):
         instant = http.data("/api/v1/query?" + urlencode({"query": expression, "time": seconds(stamp)}))
         result = instant["result"]
