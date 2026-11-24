@@ -109,7 +109,23 @@ server {
     location = /user/index.html { return 302 /bench/; }
     location = /bench { return 308 /bench/; }
 
-    location ~ ^/bench/(?:live\.(?:css|js)|report-2026-11-24\.html|api/benchmarks)?$ {
+    location = /bench/report-2026-11-24.html {
+        if ($request_method != GET) { return 405; }
+        types { text/html html; }
+        add_header Cache-Control no-cache;
+        add_header Content-Security-Policy "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+        alias "@REPORT_ROOT@/report-2026-11-24.html";
+    }
+
+    location = /bench/api/benchmarks {
+        if ($request_method != GET) { return 405; }
+        default_type application/json;
+        add_header Cache-Control no-cache;
+        add_header X-Content-Type-Options nosniff;
+        alias "@REPORT_ROOT@/benchmarks.json";
+    }
+
+    location ~ ^/bench/(?:live\.(?:css|js))?$ {
         if ($request_method != GET) { return 405; }
         rewrite ^/bench(/.*)$ $1 break;
         proxy_set_header Host 127.0.0.1:@BENCH_PORT@;

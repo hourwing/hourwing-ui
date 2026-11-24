@@ -12,19 +12,21 @@ ui_current="$base/ui-current"
 previous="$base/hourwing-live-http.previous.tar"
 
 render() {
-    local mode=$1 listen=$2 host=$3 port=$4 bench_port=$5 origin=$6 root=$7
-    if [[ "$root" == *['$"\|&']* || "$root" == *$'\n'* || "$root" == *$'\r'* ]]; then
-        echo 'Invalid Nginx static UI path' >&2
-        return 1
-    fi
+    local mode=$1 listen=$2 host=$3 port=$4 bench_port=$5 origin=$6 root=$7 reports=$8 path
+    for path in "$root" "$reports"; do
+        if [[ "$path" == *['$"\|&']* || "$path" == *$'\n'* || "$path" == *$'\r'* ]]; then
+            echo 'Invalid Nginx static asset path' >&2
+            return 1
+        fi
+    done
     sed -e "s/@MODE@/$mode/g" -e "s/@LISTEN@/$listen/g" \
         -e "s/@HOST@/$host/g" -e "s/@PORT@/$port/g" -e "s/@BENCH_PORT@/$bench_port/g" \
-        -e "s|@ORIGIN@|$origin|g" -e "s|@UI_ROOT@|$root|g" "$deploy/nginx.conf.in"
+        -e "s|@ORIGIN@|$origin|g" -e "s|@UI_ROOT@|$root|g" -e "s|@REPORT_ROOT@|$reports|g" "$deploy/nginx.conf.in"
 }
 
 render_preview() {
     python3 -B "$deploy/prometheus_static.py" --verify >&2
-    render stage 127.0.0.1 127.0.0.1 18080 18083 http://127.0.0.1:18080 "$deploy/prometheus-ui"
+    render stage 127.0.0.1 127.0.0.1 18080 18083 http://127.0.0.1:18080 "$deploy/prometheus-ui" "$(dirname -- "$deploy")"
 }
 
 if [[ ${1:-} == render-preview ]]; then
@@ -116,7 +118,7 @@ case "${1:-}" in
         [[ $# == 4 && $4 =~ ^[0-9a-f]{40}$ ]]
         python3 -B -c 'import ipaddress, sys; ipaddress.IPv4Address(sys.argv[1]); ipaddress.IPv4Address(sys.argv[2])' "$2" "$3"
         python3 -B "$deploy/verify-http.py" 127.0.0.1 18080 127.0.0.1:18080
-        render public "$2" "$3" 80 18382 "http://$3" "$base/ui-releases/$4/prometheus-ui" > "$scratch/rendered.conf"
+        render public "$2" "$3" 80 18382 "http://$3" "$base/ui-releases/$4/prometheus-ui" "$base/ui-releases/$4" > "$scratch/rendered.conf"
         if [[ $(readlink "$ui_current") == "$base/ui-releases/$4" ]] && cmp -s "$scratch/rendered.conf" "$live"; then
             python3 -B "$deploy/verify-http.py" "$2" 80 "$3"
             exit 0
@@ -138,6 +140,35 @@ case "${1:-}" in
             exit 1
         fi
         ;;
+    report)
+        [[ $# == 4 && $4 =~ ^[0-9a-f]{40}$ ]]
+        python3 -B -c 'import ipaddress, sys; ipaddress.IPv4Address(sys.argv[1]); ipaddress.IPv4Address(sys.argv[2])' "$2" "$3"
+        source_root="$base/ui-sources/$4"
+        [[ "$deploy" -ef "$source_root/deploy" ]]
+        release=$(readlink -e -- "$ui_current")
+        [[ $(dirname -- "$release") == "$base/ui-releases" ]]
+        # A report can share the active worker only when the executable code and
+        # benchmark form are identical. A code change goes through activate.
+        for file in "$release"/*.py "$release"/index.html "$release"/live.js "$release"/live.css; do
+            cmp -- "$file" "$source_root/${file##*/}"
+        done
+        diff -qr -- "$release/prometheus-ui" "$deploy/prometheus-ui"
+        pid=$(systemctl show "$service" -p MainPID --value)
+        test "$pid" -gt 0
+        render public "$2" "$3" 80 18382 "http://$3" "$release/prometheus-ui" "$source_root" > "$scratch/rendered.conf"
+        if cmp -s "$live" "$scratch/rendered.conf"; then
+            python3 -B "$deploy/verify-http.py" "$2" 80 "$3"
+            exit 0
+        fi
+        cp -p -- "$live" "$scratch/before-report.conf"
+        if ! load_nginx "$live" "$scratch/rendered.conf" ||
+            ! python3 -B "$deploy/verify-http.py" "$2" 80 "$3" ||
+            [[ $(systemctl show "$service" -p MainPID --value) != "$pid" ]] ||
+            ! mv -Tf -- "$scratch/before-report.conf" "$base/hourwing-report.previous.conf"; then
+            load_nginx "$live" "$scratch/before-report.conf"
+            exit 1
+        fi
+        ;;
     rollback)
         [[ $# == 1 && -f "$previous" ]]
         snapshot_live "$scratch/before"
@@ -149,7 +180,7 @@ case "${1:-}" in
         fi
         ;;
     *)
-        echo "Usage: $0 render-preview | stage | activate PRIVATE_IPV4 EIP_IPV4 UI_GIT_COMMIT | rollback | unstage" >&2
+        echo "Usage: $0 render-preview | stage | activate PRIVATE_IPV4 EIP_IPV4 UI_GIT_COMMIT | report PRIVATE_IPV4 EIP_IPV4 REPORT_GIT_COMMIT | rollback | unstage" >&2
         exit 2
         ;;
 esac
