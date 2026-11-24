@@ -86,5 +86,225 @@
       "report": "c81664-1124/audit/result.json",
       "sha256": "006c13c5ad23bcd9565edd221cb36ecccaf73db27d2b3bce0a618e0bee462fd4"
     }
-  ]
+  ],
+  "service_hour": {
+    "commits": {
+      "engine": "e957cf5d1d2f25ed3f96f38cea1721074bb1804f",
+      "benchmark": "b7940436c658fe8bd048cc51b125db87d9eed544"
+    },
+    "run_id": "4761326fd66d488ba9a74eeeb4764644",
+    "workload_version": "service-v1",
+    "series": 100000,
+    "duration_seconds": 3600,
+    "interval_seconds": 15,
+    "write_concurrency": 4,
+    "query_concurrency": 1,
+    "batch_size": 1000,
+    "elapsed_seconds": 3600.0001385529995,
+    "planned_samples": 24000000,
+    "sent_samples": 24000000,
+    "acknowledged_samples": 24000000,
+    "missing_samples": 0,
+    "unsent_samples": 0,
+    "unacknowledged_samples": 0,
+    "planned_requests": 24000,
+    "sent_requests": 24000,
+    "acknowledged_requests": 24000,
+    "failed_requests": 0,
+    "dropped_batches": 0,
+    "samples_per_second": 6666.666410087048,
+    "p95_ack_ms": 5.11745585538272,
+    "p99_ack_ms": 7.165673649595684,
+    "query_requests": 960,
+    "failed_queries": 0,
+    "incorrect_queries": 0,
+    "p95_query_ms": 200.56826700056263,
+    "p99_query_ms": 230.6295329999557,
+    "query_window_seconds": 3600,
+    "history_sample_start_ms": 1795525184598,
+    "history_sample_end_ms": 1795528769598,
+    "history_coverage_seconds": 3585.0,
+    "queries": {
+      "instance_range": {
+        "requests": 240,
+        "errors": 0,
+        "incorrect": 0,
+        "p95_ms": 1.871883001513197,
+        "p99_ms": 2.070298000035109,
+        "last_window_start_ms": 1795525169598,
+        "last_window_end_ms": 1795528769598,
+        "last_history_coverage_seconds": 3585.0,
+        "last_result_count": 240,
+        "last_status": "correct",
+        "last_error": null
+      },
+      "service_rate": {
+        "requests": 240,
+        "errors": 0,
+        "incorrect": 0,
+        "p95_ms": 225.52848599843855,
+        "p99_ms": 245.82267599907937,
+        "last_window_start_ms": 1795525169598,
+        "last_window_end_ms": 1795528769598,
+        "last_history_coverage_seconds": 3585.0,
+        "last_result_count": 239,
+        "last_status": "correct",
+        "last_error": null
+      },
+      "label_values": {
+        "requests": 240,
+        "errors": 0,
+        "incorrect": 0,
+        "p95_ms": 15.51686299899302,
+        "p99_ms": 38.62823199960985,
+        "last_window_start_ms": 1795525169598,
+        "last_window_end_ms": 1795528769598,
+        "last_history_coverage_seconds": 3585.0,
+        "last_result_count": 234,
+        "last_status": "correct",
+        "last_error": null
+      },
+      "series": {
+        "requests": 240,
+        "errors": 0,
+        "incorrect": 0,
+        "p95_ms": 15.39814900024794,
+        "p99_ms": 38.99038700001256,
+        "last_window_start_ms": 1795525169598,
+        "last_window_end_ms": 1795528769598,
+        "last_history_coverage_seconds": 3585.0,
+        "last_result_count": 234,
+        "last_status": "correct",
+        "last_error": null
+      }
+    },
+    "latency_quantile_method": "nearest_rank_exact_up_to_1024_then_2_percent_bucket_upper_bound",
+    "resources": {
+      "engine": {
+        "scope": "private_hourwing_process",
+        "samples": 1800,
+        "rss_bytes": 30740480,
+        "peak_rss_bytes": 30740480,
+        "cpu_seconds": 87.21,
+        "cpu_percent": 11.120716983796697,
+        "peak_cpu_percent": 34.9950575080556,
+        "average_cpu_percent": 2.4222866094308904
+      },
+      "load_generator": {
+        "scope": "shared_benchmark_http_service_process",
+        "samples": 1800,
+        "rss_bytes": 28143616,
+        "peak_rss_bytes": 30982144,
+        "cpu_seconds": 397.31,
+        "cpu_percent": 7.11725886962847,
+        "peak_cpu_percent": 16.99758557796076,
+        "average_cpu_percent": 11.035416727359099
+      },
+      "disk_runtime": {
+        "wal_bytes": 50237,
+        "index_bytes": 821819,
+        "data_bytes": 7235976,
+        "other_bytes": 131,
+        "total_bytes": 8108163,
+        "allocated_bytes": 8130560,
+        "unclassified_part_bytes": 0,
+        "raced_files": 0,
+        "sampled_at_ms": 1795528784939
+      },
+      "disk_after_restart": {
+        "wal_bytes": 50269,
+        "index_bytes": 821819,
+        "data_bytes": 7235976,
+        "other_bytes": 131,
+        "total_bytes": 8108195,
+        "allocated_bytes": 8134656,
+        "unclassified_part_bytes": 0,
+        "raced_files": 0,
+        "sampled_at_ms": 1795528785093
+      }
+    },
+    "restart_verification": {
+      "status": "passed",
+      "method": "process_kill_then_reopen",
+      "expected": 84,
+      "checked": 84,
+      "missing": 0,
+      "incorrect": 0,
+      "errors": 0,
+      "examples": [
+        {
+          "labels": {
+            "__name__": "hourwing_bench_http_requests_total",
+            "cluster": "gz-prod-a",
+            "namespace": "edge",
+            "service": "api-gateway",
+            "instance": "api-gateway-00000:9100"
+          },
+          "timestamp_ms": 1795525184598,
+          "expected": 10000.0,
+          "actual": 10000.0
+        },
+        {
+          "labels": {
+            "__name__": "hourwing_bench_http_requests_total",
+            "cluster": "gz-prod-a",
+            "namespace": "edge",
+            "service": "api-gateway",
+            "instance": "api-gateway-00000:9100"
+          },
+          "timestamp_ms": 1795526984598,
+          "expected": 11860.0,
+          "actual": 11860.0
+        },
+        {
+          "labels": {
+            "__name__": "hourwing_bench_http_requests_total",
+            "cluster": "gz-prod-a",
+            "namespace": "edge",
+            "service": "api-gateway",
+            "instance": "api-gateway-00000:9100"
+          },
+          "timestamp_ms": 1795528769598,
+          "expected": 13701.0,
+          "actual": 13701.0
+        },
+        {
+          "labels": {
+            "__name__": "hourwing_bench_inflight_requests",
+            "cluster": "gz-prod-a",
+            "namespace": "edge",
+            "service": "api-gateway",
+            "instance": "api-gateway-00000:9100"
+          },
+          "timestamp_ms": 1795525184598,
+          "expected": 1.0,
+          "actual": 1.0
+        },
+        {
+          "labels": {
+            "__name__": "hourwing_bench_inflight_requests",
+            "cluster": "gz-prod-a",
+            "namespace": "edge",
+            "service": "api-gateway",
+            "instance": "api-gateway-00000:9100"
+          },
+          "timestamp_ms": 1795526984598,
+          "expected": 48.0,
+          "actual": 48.0
+        },
+        {
+          "labels": {
+            "__name__": "hourwing_bench_inflight_requests",
+            "cluster": "gz-prod-a",
+            "namespace": "edge",
+            "service": "api-gateway",
+            "instance": "api-gateway-00000:9100"
+          },
+          "timestamp_ms": 1795528769598,
+          "expected": 16.0,
+          "actual": 16.0
+        }
+      ]
+    }
+  }
 }
