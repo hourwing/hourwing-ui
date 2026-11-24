@@ -115,6 +115,11 @@ def verify_routes(http):
             "Benchmark page or its relative asset URLs are missing")
     require(b'id="benchmark-form"' in bench and b'href="../query"' in bench, "Benchmark controls or PromQL link missing")
     require(headers.get("Content-Security-Policy"), "Benchmark page CSP missing")
+    report_name = "report-2026-11-24.html"
+    require(f'href="{report_name}"'.encode() in bench, "Public benchmark report link missing")
+    report, report_headers = http.request("/bench/" + report_name)
+    require(report == (SOURCE / report_name).read_bytes() and report_headers.get_content_type() == "text/html"
+            and b'href="./#benchmark-form"' in report, "Public report or user test link does not match this release")
     for filename in ("live.css", "live.js"):
         asset, _ = http.request("/bench/" + filename)
         require(asset == (SOURCE / filename).read_bytes(), "Benchmark asset does not match this release")

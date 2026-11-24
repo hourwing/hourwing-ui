@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>时羽单机基准报告 · 2026-11-24</title>
+  <link rel="stylesheet" href="live.css">
+</head>
+<body>
+<header>
+  <div class="brand" lang="en">Hourwing</div>
+  <a href="./#benchmark-form">自己实测</a>
+</header>
+<main class="public-report">
+  <h1>时羽单机基准报告</h1>
+  <p><time datetime="2026-11-24">2026 年 11 月 24 日</time> · 广州 Linux · 写入与占盘</p>
+  <section class="panel" aria-labelledby="gz-title">
+    <h2 id="gz-title">25 万条序列的同机对照</h2>
+    <p>在三档写入并发下，Hourwing 每秒确认的样本数比 VictoriaMetrics 高 19.8% 至 26.9%。两者都写完 2,000 万点，再让数据库静置 60 秒。此时 Hourwing 整库每点占用 0.713 至 0.784 字节，VictoriaMetrics 为 3.024 至 3.062 字节。</p>
+    <div class="table-wrap">
+      <table aria-label="广州单机全速回放，三轮中位数">
+        <thead>
+          <tr><th rowspan="2" scope="col">写入并发</th><th colspan="3" scope="colgroup">确认写入（点/秒）</th><th colspan="2" scope="colgroup">静置 60 秒，进程运行中（字节/点）</th><th colspan="2" scope="colgroup">正常重启后（字节/点）</th></tr>
+          <tr><th scope="col">Hourwing</th><th scope="col">VictoriaMetrics</th><th scope="col">相对差值</th><th scope="col">Hourwing</th><th scope="col">VictoriaMetrics</th><th scope="col">Hourwing</th><th scope="col">VictoriaMetrics</th></tr>
+        </thead>
+        <tbody id="gz-results">
+          <tr><th scope="row">8</th><td>1,238,495</td><td>1,026,390</td><td>+20.7%</td><td>0.7127</td><td>3.0620</td><td>0.7127</td><td>3.8423</td></tr>
+          <tr><th scope="row">16</th><td>1,299,705</td><td>1,024,007</td><td>+26.9%</td><td>0.7358</td><td>3.0237</td><td>0.7358</td><td>3.8035</td></tr>
+          <tr><th scope="row">64</th><td>1,221,610</td><td>1,019,804</td><td>+19.8%</td><td>0.7842</td><td>3.0589</td><td>0.7842</td><td>3.8468</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>数据库机为 4 vCPU、16 GiB 内存、50 GiB ext4 SSD。独立的 8 vCPU、32 GiB 负载机在内网全速回放相同的 Remote Write 数据。每条序列 80 点，每批 2,000 点。两款引擎轮流使用同一台数据库机，每档各从空库跑三轮，取中位数。</p>
+    <p>Hourwing <code>45d99c9</code> 在写前日志同步到磁盘后返回 HTTP 204。VictoriaMetrics <code>v1.155.0</code> 在内存接收后返回 204，随后异步刷盘。占盘取数据库目录实际分配的字节数，除以已确认点数。重启后的读数取自服务就绪、开始读回校验之前。</p>
+    <p>18 轮均确认 10,000 个批次，错误和重试均为零。每轮重启后都数回 25 万条序列，并核对 20 条抽样序列的全部 80 个时间戳和值，共核对 28,800 个点次。<a href="api/benchmarks">查看广州基准数据（JSON）</a></p>
+  </section>
+
+  <section class="panel" aria-labelledby="external-title">
+    <h2 id="external-title">与公开单机报告对照</h2>
+    <p>VictoriaMetrics 团队于 2024 年 2 月 13 日发表了 Prometheus 与 VictoriaMetrics 的七天实测。两个单机实例使用相同配置，每 15 秒抓取 1,000 个 Node Exporter 目标，每 30 秒执行一组告警查询，约每秒 1 个查询。每 10 分钟替换 5% 目标的标签，以模拟实例更替。广州两列选用上表 16 路并发的数据。</p>
+    <div class="table-wrap">
+      <table aria-label="Hourwing 广州实测与 VictoriaMetrics 公开七天报告">
+        <thead>
+          <tr><th rowspan="2" scope="col">测量项</th><th colspan="2" scope="colgroup">广州 R2 · 全速写入</th><th colspan="2" scope="colgroup">厂商七天报告 · 持续抓取与告警查询</th></tr>
+          <tr><th scope="col">Hourwing</th><th scope="col">VictoriaMetrics</th><th scope="col">VictoriaMetrics</th><th scope="col">Prometheus</th></tr>
+        </thead>
+        <tbody id="published-comparison">
+          <tr><th scope="row">每套硬件</th><td colspan="2">4 vCPU / 16 GiB</td><td colspan="2">3 vCPU / 12 GiB</td></tr>
+          <tr><th scope="row">每轮上报的序列数</th><td colspan="2">250,000</td><td colspan="2">约 1,200,000</td></tr>
+          <tr><th scope="row">写入（点/秒）</th><td>1,299,705</td><td>1,024,007</td><td>约 80,000</td><td>约 80,000</td></tr>
+          <tr><th scope="row">平均 CPU（核）</th><td colspan="2">本轮未报告</td><td>0.76</td><td>0.79</td></tr>
+          <tr><th scope="row">峰值内存（GiB）</th><td colspan="2">本轮未报告</td><td>4.5</td><td>8.12</td></tr>
+          <tr><th scope="row">七天占盘（GiB）</th><td colspan="2">本轮未测</td><td>33</td><td>83.5</td></tr>
+          <tr><th scope="row">告警查询 P50</th><td colspan="2">本轮未测</td><td>4.3 毫秒</td><td>70.5 毫秒</td></tr>
+          <tr><th scope="row">告警查询 P99</th><td colspan="2">本轮未测</td><td>3.6 秒</td><td>7 秒</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>公开报告中的约 8 万点/秒是两款产品跟上固定采集节奏时的平均值。广州数字衡量全速回放的确认速率。速度差值应在同一组硬件、数据和负载里计算。告警查询 P99 表示约 99% 的请求在该时长内完成。最近一小时的趋势图需要单独测量。<a href="https://victoriametrics.com/blog/reducing-costs-p1/#benchmark-setup">厂商原始配置与结果表</a></p>
+  </section>
+
+  <section class="panel" aria-labelledby="live-title">
+    <h2 id="live-title">用持续读写验证最近一小时</h2>
+    <p>10 万条活跃序列每 15 秒各写一个点，一小时计划写入 2,400 万点，平均约 6,667 点/秒。这是负载目标。判断实际表现时，应看确认点数、漏发轮次以及写入时的查询延迟。空库写满一小时后，再取完整一小时窗口的查询结果。<a href="./#benchmark-form">打开用户实测</a></p>
+    <p>三个开源实现提供了可复用的方法。VictoriaMetrics 用真实主机指标和告警规则同时施加读写负载。Timescale TSBS 固定随机种子，将单主机和多主机的一小时查询分别计时。Grafana Mimir 写入可按时间戳重新计算的值，用瞬时和范围查询核对结果。<a href="https://github.com/VictoriaMetrics/prometheus-benchmark">VictoriaMetrics 测试工具</a> · <a href="https://github.com/timescale/tsbs#appendix-i-query-types">TSBS 查询清单</a> · <a href="https://github.com/grafana/mimir/blob/main/pkg/continuoustest/write_read_series.go">Mimir 读回校验</a></p>
+  </section>
+</main>
+</body>
+</html>

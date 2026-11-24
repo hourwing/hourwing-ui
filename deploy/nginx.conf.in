@@ -109,7 +109,7 @@ server {
     location = /user/index.html { return 302 /bench/; }
     location = /bench { return 308 /bench/; }
 
-    location ~ ^/bench/(?:live\.(?:css|js)|api/benchmarks)?$ {
+    location ~ ^/bench/(?:live\.(?:css|js)|report-2026-11-24\.html|api/benchmarks)?$ {
         if ($request_method != GET) { return 405; }
         rewrite ^/bench(/.*)$ $1 break;
         proxy_set_header Host 127.0.0.1:@BENCH_PORT@;

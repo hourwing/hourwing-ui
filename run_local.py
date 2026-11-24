@@ -27,16 +27,18 @@ def terminate(process):
 
 def run():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--engine-bin", default="cardinaldb",
-                        help="engine executable or name on PATH (default: cardinaldb)")
+    parser.add_argument("--engine-bin", help="engine executable (default: hourwing on PATH)")
     parser.add_argument("--state-dir", type=Path, default=HERE / "runtime",
                         help="dedicated demo state (default: runtime/ beside this script)")
     parser.add_argument("--port", type=int, default=18381, help="loopback UI port")
     parser.add_argument("--engine-port", type=int, default=19381, help="loopback engine port")
     args = parser.parse_args()
-    engine_bin = shutil.which(os.path.expanduser(args.engine_bin))
+    if args.engine_bin:
+        engine_bin = shutil.which(os.path.expanduser(args.engine_bin))
+    else:
+        engine_bin = shutil.which("hourwing") or shutil.which("cardinaldb")
     if engine_bin is None:
-        parser.error("pass the executable path with --engine-bin or add cardinaldb to PATH")
+        parser.error("pass the executable path with --engine-bin or add hourwing to PATH")
     engine_bin = str(Path(engine_bin).resolve())
     if args.port == args.engine_port or not all(1 <= p <= 65535 for p in (args.port, args.engine_port)):
         parser.error("choose two distinct ports between 1 and 65535")

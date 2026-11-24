@@ -227,6 +227,7 @@ def main():
         server.hosts = {f"{args.listen}:{args.port}", f"localhost:{args.port}", "live.hourwing.com"}
         server.assets = {url: ((HERE / name).read_bytes(), mime) for url, name, mime in [
             ("/", "index.html", "text/html; charset=utf-8"),
+            ("/report-2026-11-24.html", "report-2026-11-24.html", "text/html; charset=utf-8"),
             ("/live.css", "live.css", "text/css; charset=utf-8"),
             ("/live.js", "live.js", "text/javascript; charset=utf-8"),
             ("/api/benchmarks", "benchmarks.json", "application/json; charset=utf-8"),

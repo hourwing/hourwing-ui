@@ -80,17 +80,18 @@ PYTHON
 }
 
 install -d -m 0755 "$scratch/release"
-for file in server.py remote_write.py live_benchmark.py index.html live.css live.js benchmarks.json; do
+modules=(server.py remote_write.py live_benchmark.py benchmark_workload.py benchmark_queries.py benchmark_observability.py)
+for file in "${modules[@]}" index.html live.css live.js benchmarks.json report-2026-11-24.html; do
     install -m 0644 "$source_root/$file" "$scratch/release/$file"
 done
 python3 -B "$deploy/prometheus_static.py" --verify
 cp -R -- "$deploy/prometheus-ui" "$scratch/release/prometheus-ui"
 find "$scratch/release/prometheus-ui" -type d -exec chmod 0755 {} +
 find "$scratch/release/prometheus-ui" -type f -exec chmod 0644 {} +
-python3 -B -c 'import sys; from pathlib import Path
-for path in map(Path, sys.argv[1:]):
-    compile(path.read_bytes(), str(path), "exec")' \
-    "$scratch/release/server.py" "$scratch/release/remote_write.py" "$scratch/release/live_benchmark.py"
+(
+    cd -- "$scratch/release"
+    python3 -IB -c 'import sys; sys.path.insert(0, "."); import server'
+)
 if [[ -d "$release" ]]; then
     diff -r "$scratch/release" "$release"
 else
