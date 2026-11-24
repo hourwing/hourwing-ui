@@ -10,8 +10,17 @@
 <div class="panel verify"><h2>写入并读回</h2><p>输入一个数。引擎确认写入后，页面会按同一时间戳查询原值。</p>
 <form id="probe"><label>样本值<input id="value" type="number" value="42" step="any" max="1000000000000" min="-1000000000000" required></label><button class="primary" type="submit">写入并核对</button></form>
 <div id="receipt" role="status">等待写入</div><p class="quiet">体验写入共用一条公开演示序列。</p></div></section>
-<section class="panel bench"><div class="heading"><h2>单机基准对照</h2><small>广州 Linux · 2026-11-23 至 24</small></div>
-<p>25 万条活跃序列，每轮 2,000 万点，每档取三轮中位数。数据库机为 4 核、16 GiB 内存，使用 50 GiB SSD 和独立负载机。</p>
-<div class="table-wrap"><table><thead><tr><th rowspan="2">写入并发</th><th colspan="2">确认写入（点/秒）</th><th colspan="2">重启后占盘（字节/点）</th></tr><tr><th>时羽</th><th>VictoriaMetrics</th><th>时羽</th><th>VictoriaMetrics</th></tr></thead><tbody id="bench"></tbody></table></div>
-<p id="memory"></p><small>时羽在写前日志同步后返回确认，VictoriaMetrics v1.155.0 在内存接收后返回确认。内存来自单独的 30 分钟采样。</small></section>
+<section class="panel bench"><div class="heading"><h2>R2 单机基准对照</h2><small>广州 Linux · 2026-11-24</small></div>
+<p>25 万条活跃序列，每轮 2,000 万点，每档取三轮中位数。两款引擎轮流使用同一台 4 核、16 GiB 数据库机和 50 GiB SSD，由独立负载机发送同一批数据。</p>
+<div class="table-wrap"><table aria-label="R2 写入吞吐和占盘">
+<thead><tr><th rowspan="2" scope="col">写入并发</th><th colspan="2" scope="colgroup">确认写入（点/秒）</th><th colspan="2" scope="colgroup">运行 60 秒后占盘（字节/点）</th><th colspan="2" scope="colgroup">重启后占盘（字节/点）</th></tr>
+<tr><th scope="col">时羽</th><th scope="col">VictoriaMetrics</th><th scope="col">时羽</th><th scope="col">VictoriaMetrics</th><th scope="col">时羽</th><th scope="col">VictoriaMetrics</th></tr></thead>
+<tbody id="bench-r2"></tbody></table></div>
+<p class="quiet">写入结束后让进程继续运行 60 秒，再测量整库实际占盘。重启后在服务就绪、读回核验前再测一次。</p>
+<p class="quiet">时羽 45d99c9 在写前日志同步后返回 HTTP 204。VictoriaMetrics v1.155.0 在内存接收后返回 HTTP 204，随后异步落盘。</p>
+<p id="bench-error" class="error" role="status" hidden>压测结果暂不可用</p>
+<details class="baseline"><summary>早期基线与内存采样</summary>
+<p>2026-11-23 至 24 的早期引擎 d9d14ab。32 路来自更早的一批独立机器分配。</p>
+<div class="table-wrap"><table aria-label="早期吞吐和重启占盘"><thead><tr><th rowspan="2" scope="col">写入并发</th><th colspan="2" scope="colgroup">确认写入（点/秒）</th><th colspan="2" scope="colgroup">重启后占盘（字节/点）</th></tr><tr><th scope="col">时羽</th><th scope="col">VictoriaMetrics</th><th scope="col">时羽</th><th scope="col">VictoriaMetrics</th></tr></thead><tbody id="bench"></tbody></table></div>
+<p id="memory"></p></details></section>
 </main></body></html>

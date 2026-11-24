@@ -78,7 +78,9 @@ def verify_routes(http):
     require(headers.get("Content-Security-Policy"), "Hourwing Live CSP missing")
     for path in ("/bench/live.css", "/bench/live.js"):
         http.request(path)
-    require(http.data("/bench/api/benchmarks")["rows"], "Benchmark snapshot is empty")
+    benchmarks = http.data("/bench/api/benchmarks")
+    require([row["concurrency"] for row in benchmarks["r2"]["rows"]] == [8, 16, 64] and b'id="bench-r2"' in bench,
+            "R2 benchmark table or snapshot is missing")
     require(http.data("/bench/api/stats")["series"] > 0, "Hourwing stats has no data")
 
     http.request("/", host="unexpected.invalid", expect=403)

@@ -66,10 +66,31 @@ $("probe").addEventListener("submit",async e=>{
   }catch(err){$("receipt").textContent=err.message;$("receipt").className="error";}
   finally{button.disabled=false;}
 });
-async function benchmarks(){
-  try{const b=await api("api/benchmarks");for(const r of b.rows){const tr=document.createElement("tr");cells(tr,[r.concurrency,number.format(Math.round(r.cdb.rate)),number.format(Math.round(r.vm.rate)),r.cdb.disk.toFixed(4),r.vm.disk.toFixed(4)]);$("bench").append(tr);}
-      $("memory").textContent="每条活跃序列的稳态内存：时羽 "+b.rss.cdb.toFixed(1)+" 字节，VictoriaMetrics "+b.rss.vm.toFixed(1)+" 字节。";
-  }catch(e){$("memory").textContent="压测结果暂不可用";}
+function benchmarkRows(id, values) {
+  const body = $(id);
+  for (const row of values) {
+    const tr = document.createElement("tr");
+    cells(tr, row);
+    body.append(tr);
+  }
+}
+async function benchmarks() {
+  try {
+    const data = await api("api/benchmarks");
+    benchmarkRows("bench-r2", data.r2.rows.map(({concurrency, hourwing, vm}) => [
+      concurrency, number.format(hourwing.rate), number.format(vm.rate),
+      hourwing.running_disk.toFixed(4), vm.running_disk.toFixed(4),
+      hourwing.restarted_disk.toFixed(4), vm.restarted_disk.toFixed(4),
+    ]));
+    benchmarkRows("bench", data.rows.map(({concurrency, cdb, vm}) => [
+      concurrency, number.format(Math.round(cdb.rate)), number.format(Math.round(vm.rate)),
+      cdb.disk.toFixed(4), vm.disk.toFixed(4),
+    ]));
+    $("memory").textContent = "早期版本单独运行 30 分钟的稳态内存，每条活跃序列约占时羽 " +
+      data.rss.cdb.toFixed(1) + " 字节，VictoriaMetrics " + data.rss.vm.toFixed(1) + " 字节。";
+  } catch (error) {
+    $("bench-error").hidden = false;
+  }
 }
 $("prometheus-link").hidden = !window.location.pathname.startsWith("/bench/");
 selectKind();benchmarks();

@@ -55,4 +55,4 @@ python3 run_local.py --engine-bin ../hourwing-engine/engine/target/release/cardi
 - 访客可以向一条共享演示序列写入数值。页面等引擎确认后，按相同的毫秒时间戳读回并核对数值。
 - 采样器随每批样本重报模拟信号、主机负载、访客写入三种 GAUGE 的来源说明，供 Prometheus Metrics Explorer 展示。停止 `hourwing-live.service` 会暂停定期写入，独立引擎服务继续运行。
 - 页面展示已登记序列数、本次引擎启动后的确认点数、最近写入速度和数据目录的实际占盘。
-- 基准表取自 2026 年 11 月 23 日至 24 日的 Linux 单机对照实验，使用仓库中的 `benchmarks.json` 快照。引擎仓库记录了 8、16、64 路并发的逐项数据。[引擎验收报告](https://github.com/hourwing/hourwing/blob/bf77eede26faf2d151966968c62a4343e101ff52/engine/bench/RESULTS-2026-11-24.md)
+- 基准主表使用 2026 年 11 月 24 日广州 R2 的 8、16、64 路确认吞吐、运行态和重启占盘。早期吞吐、32 路与内存采样单列在折叠区。页面读取仓库中的 `benchmarks.json` 快照。[引擎验收报告](https://github.com/hourwing/hourwing/blob/eac4519f828f180e318c48f19df0b293b6cbb956/engine/bench/RESULTS-2026-11-24.md)

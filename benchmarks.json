@@ -3,6 +3,26 @@
   "series": 250000,
   "samples_per_run": 20000000,
   "rounds": 3,
+  "r2": {
+    "source": "https://github.com/hourwing/hourwing/blob/eac4519f828f180e318c48f19df0b293b6cbb956/engine/bench/RESULTS-2026-11-24.md#r2-with-live-wal-reclamation",
+    "rows": [
+      {
+        "concurrency": 8,
+        "hourwing": {"rate": 1238495, "running_disk": 0.7127, "restarted_disk": 0.7127},
+        "vm": {"rate": 1026390, "running_disk": 3.0620, "restarted_disk": 3.8423}
+      },
+      {
+        "concurrency": 16,
+        "hourwing": {"rate": 1299705, "running_disk": 0.7358, "restarted_disk": 0.7358},
+        "vm": {"rate": 1024007, "running_disk": 3.0237, "restarted_disk": 3.8035}
+      },
+      {
+        "concurrency": 64,
+        "hourwing": {"rate": 1221610, "running_disk": 0.7842, "restarted_disk": 0.7842},
+        "vm": {"rate": 1019804, "running_disk": 3.0589, "restarted_disk": 3.8468}
+      }
+    ]
+  },
   "rows": [
     {
       "concurrency": 8,
