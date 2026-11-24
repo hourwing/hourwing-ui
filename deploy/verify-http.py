@@ -221,8 +221,9 @@ def verify_ui_api(http, engine):
     return {"syntax_tree": True, "format_query": True, "ui_endpoints_match_hourwing": True}
 
 
-def verify_engine(http, engine):
-    require(METRICS <= set(http.data("/api/v1/label/__name__/values")), "Demo metric names missing")
+def verify_engine(http, engine, *, local_fixture=False):
+    expected_metrics = METRICS - {"hourwing_probe_value"} if local_fixture else METRICS
+    require(expected_metrics <= set(http.data("/api/v1/label/__name__/values")), "Demo metric names missing")
     require({"__name__", "instance", "source"} <= set(http.data("/api/v1/labels")), "Demo labels missing")
     require("simulated" in http.data("/api/v1/label/source/values"), "Simulated source missing")
     selector = urlencode({"match[]": DEMO})
@@ -301,13 +302,15 @@ def main():
     parser.add_argument("host")
     parser.add_argument("--routes-only", action="store_true")
     parser.add_argument("--live-smoke", action="store_true", help="run one tiny fixture through the loopback preview only")
+    parser.add_argument("--local-fixture", action="store_true", help="accept the local fixture without a historical probe series")
     args = parser.parse_args()
-    if args.live_smoke and (args.address, args.port, args.host) != ("127.0.0.1", 18080, "127.0.0.1:18080"):
-        parser.error("--live-smoke requires the dedicated loopback preview on port 18080")
+    loopback_preview = (args.address, args.port, args.host) == ("127.0.0.1", 18080, "127.0.0.1:18080")
+    if (args.live_smoke or args.local_fixture) and not loopback_preview:
+        parser.error("--live-smoke and --local-fixture require the dedicated loopback preview on port 18080")
     http = Http(args.address, args.port, args.host)
     proof = verify_routes(http)
     if not args.routes_only:
-        proof.update(verify_engine(http, Http("127.0.0.1", 19381, "127.0.0.1:19381")))
+        proof.update(verify_engine(http, Http("127.0.0.1", 19381, "127.0.0.1:19381"), local_fixture=args.local_fixture))
     if args.live_smoke:
         proof["preview_live_smoke"] = verify_live_smoke(http)
     print(json.dumps(proof, sort_keys=True))

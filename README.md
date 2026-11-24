@@ -74,11 +74,12 @@ NGINX
 nginx -p "$preview/" -c "$preview/nginx.conf" -g 'daemon off;'
 ```
 
-打开 [本机 PromQL 查询页](http://127.0.0.1:18080/query)、[TSDB 状态](http://127.0.0.1:18080/tsdb-status)或[基准页](http://127.0.0.1:18080/bench/)。可运行同一条 HTTP 验收命令，或在查询页用表格和图形查看示例指标，再打开指标浏览器和语法树。两项进程均可用 Ctrl+C 停止，隔离数据可供下一次预览复用。
+打开 [本机 PromQL 查询页](http://127.0.0.1:18080/query)、[TSDB 状态](http://127.0.0.1:18080/tsdb-status)或[基准页](http://127.0.0.1:18080/bench/)。首次运行的本机演示库只含模拟序列和负载监测样本，HTTP 验收使用 `--local-fixture`。两项进程均可用 Ctrl+C 停止，隔离数据可供下一次预览复用。
 
 已安装 Node.js、Playwright 和 Chromium 时，可自动复验原版浏览器交互。脚本只允许访问指定站点，检查查询表、图、格式化、语法树、元数据、各状态页、字体及 Consoles 链接。可用 `HOURWING_PLAYWRIGHT` 指定已有 Playwright 包路径，用 `HOURWING_CHROMIUM` 指定已有浏览器的可执行文件。
 
 ```sh
+python3 -B deploy/verify-http.py 127.0.0.1 18080 127.0.0.1:18080 --local-fixture
 node deploy/verify-browser.mjs http://127.0.0.1:18080
 python3 -B -m unittest -v test_live_benchmark
 ```
