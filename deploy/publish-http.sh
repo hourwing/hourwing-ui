@@ -40,6 +40,11 @@ load_nginx() {
     /usr/sbin/nginx -t && systemctl reload nginx.service
 }
 
+wait_for_bench_route() {
+    curl --noproxy '*' --fail --silent --retry 5 --retry-all-errors --retry-delay 1 \
+        --max-time 3 --header "Host: $3" --output /dev/null "http://$1:$2/bench/api/run"
+}
+
 snapshot_live() {
     local directory=$1
     mkdir -- "$directory"
@@ -75,6 +80,10 @@ case "${1:-}" in
             load_nginx "$stage" "$scratch/old-stage.conf"
             exit 1
         fi
+        if [[ $1 == stage ]] && ! wait_for_bench_route 127.0.0.1 18080 127.0.0.1:18080; then
+            load_nginx "$stage" "$scratch/old-stage.conf"
+            exit 1
+        fi
         if [[ $1 == unstage ]] && systemctl is-active --quiet hourwing-live-ui-preview.service; then
             systemctl stop hourwing-live-ui-preview.service
         fi
@@ -93,6 +102,7 @@ case "${1:-}" in
         tar -cf "$archive" -C "$scratch/before" nginx.conf ui.conf release
         "$deploy/install-demo.sh" "$4"
         if ! load_nginx "$live" "$scratch/rendered.conf" ||
+            ! wait_for_bench_route "$2" 80 "$3" ||
             ! python3 -B "$deploy/verify-http.py" "$2" 80 "$3" ||
             ! mv -Tf "$archive" "$previous"; then
             restore_live "$scratch/before" || echo "Failed to restore the previous UI and HTTP configuration" >&2
