@@ -1,0 +1,70 @@
+{
+  "as_of": "2026-11-24",
+  "series": 250000,
+  "samples_per_run": 20000000,
+  "rounds": 3,
+  "rows": [
+    {
+      "concurrency": 8,
+      "cdb": {
+        "rate": 1057250.092509383,
+        "disk": 0.7268352
+      },
+      "vm": {
+        "rate": 1016673.4444896299,
+        "disk": 3.9168
+      }
+    },
+    {
+      "concurrency": 16,
+      "cdb": {
+        "rate": 1209628.64400629,
+        "disk": 0.7354368
+      },
+      "vm": {
+        "rate": 1014250.2155281708,
+        "disk": 3.8742016
+      }
+    },
+    {
+      "concurrency": 32,
+      "cdb": {
+        "rate": 1235025.3180190194,
+        "disk": 0.7487488
+      },
+      "vm": {
+        "rate": 1013017.2719444867,
+        "disk": 3.8356992
+      }
+    },
+    {
+      "concurrency": 64,
+      "cdb": {
+        "rate": 1190688.8134785974,
+        "disk": 0.7774208
+      },
+      "vm": {
+        "rate": 1004116.8792047395,
+        "disk": 3.868672
+      }
+    }
+  ],
+  "rss": {
+    "cdb": 186.69568,
+    "vm": 933.748736
+  },
+  "sources": [
+    {
+      "report": "evidence/original-final/ingest-audit.json",
+      "sha256": "242e3b4f275e4fc00999209ce2ab0e6606bcc11c720d1887d69daf86e6c666c1"
+    },
+    {
+      "report": "audit/rss-independent.json",
+      "sha256": "1a0c8f22966a628b031f5747568bc3f54be06c7f9b399e4c4cbbdb701bc01994"
+    },
+    {
+      "report": "c81664-1124/audit/result.json",
+      "sha256": "006c13c5ad23bcd9565edd221cb36ecccaf73db27d2b3bce0a618e0bee462fd4"
+    }
+  ]
+}

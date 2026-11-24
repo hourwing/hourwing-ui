@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hourwing Live · 时羽实时观察</title><link rel="stylesheet" href="/live.css"><script defer src="/live.js"></script></head>
+<body><header><div class="brand"><span lang="en">Hourwing Live</span><span>时羽</span></div><div id="status" role="status">连接引擎中</div></header>
+<main><h1>实时观察</h1><div class="kpis" aria-label="当前引擎规模">
+<div><span>已登记序列</span><strong id="series">—</strong></div><div><span>本次启动确认点数</span><strong id="acked">—</strong></div><div><span>最近写入速度</span><strong id="rate">—</strong></div><div><span>数据目录占盘</span><strong id="disk">—</strong></div></div>
+<section class="workspace"><div class="panel query"><div class="heading"><h2>样本查询</h2><small id="count" aria-live="polite"></small></div>
+<form id="query"><label>指标<select id="kind"><option value="demo">模拟信号</option><option value="host">主机 1 分钟负载</option><option value="probe">访客写入值</option></select></label><label>实例<input id="instance" value="s0000" maxlength="12" spellcheck="false" required></label><label>最近<select id="minutes"><option value="5">5 分钟</option><option value="15" selected>15 分钟</option><option value="60">1 小时</option></select></label><button type="submit" class="secondary">查询</button></form>
+<p id="source"></p><div class="plot"><canvas id="chart" role="img" aria-label="查询时间段内的样本值"></canvas><span id="empty" hidden>所选时间内没有样本</span></div>
+<details><summary>查看原始点</summary><div class="table-wrap raw"><table><thead><tr><th>北京时间</th><th>采样值</th></tr></thead><tbody id="raw"></tbody></table></div></details></div>
+<div class="panel verify"><h2>写入并读回</h2><p>输入一个数。引擎确认写入后，页面会按同一时间戳查询原值。</p>
+<form id="probe"><label>样本值<input id="value" type="number" value="42" step="any" max="1000000000000" min="-1000000000000" required></label><button class="primary" type="submit">写入并核对</button></form>
+<div id="receipt" role="status">等待写入</div><p class="quiet">体验写入共用一条公开演示序列。</p></div></section>
+<section class="panel bench"><div class="heading"><h2>单机基准对照</h2><small>广州 Linux · 2026-11-23 至 24</small></div>
+<p>25 万条活跃序列，每轮 2,000 万点，每档取三轮中位数。数据库机为 4 核、16 GiB 内存，使用 50 GiB SSD 和独立负载机。</p>
+<div class="table-wrap"><table><thead><tr><th rowspan="2">写入并发</th><th colspan="2">确认写入（点/秒）</th><th colspan="2">重启后占盘（字节/点）</th></tr><tr><th>时羽</th><th>VictoriaMetrics</th><th>时羽</th><th>VictoriaMetrics</th></tr></thead><tbody id="bench"></tbody></table></div>
+<p id="memory"></p><small>时羽在写前日志同步后返回确认，VictoriaMetrics v1.155.0 在内存接收后返回确认。内存来自单独的 30 分钟采样。</small></section>
+</main></body></html>
