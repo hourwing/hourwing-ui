@@ -1,7 +1,0 @@
-scrape_configs: []
-
-remote_read:
-  - name: hourwing
-    url: http://127.0.0.1:19381/api/v1/read
-    read_recent: true
-    remote_timeout: 10s

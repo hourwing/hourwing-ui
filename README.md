@@ -8,44 +8,78 @@
 - [Prometheus TSDB Status](http://106.53.40.137/tsdb-status) 展示 Hourwing 的序列数、时间范围和四组基数排名。可直接打开或刷新。
 - [时羽基准](http://106.53.40.137/bench/) 也可从 Prometheus 导航栏的 **Consoles** 打开。实测表单可配置序列数、上报间隔和时长，显示 Hourwing 确认的吞吐、批次 ACK P95、进度和错误。
 
-Nginx 将 `/query`、`/tsdb-status` 网页和 PromQL 交给回环地址 `127.0.0.1:19090` 上的原版 Prometheus。Prometheus 使用 `read_recent: true` 从 `127.0.0.1:19381/api/v1/read` 读取演示数据，抓取任务为空。标签、标签值、序列、指标元数据以及 TSDB 状态 JSON 直接由 Hourwing 提供。
+Nginx 从发布目录提供原版 Prometheus 3.16.0 网页、脚本和字体。浏览器通过同源的 `/api/v1/` 调用 `127.0.0.1:19381` 上的 Hourwing，执行查询、语法分析和格式化，并读取标签、指标元数据和服务器状态。TSDB 页面使用 `/api/v1/status/tsdb`，持久化 part 可从 `/api/v1/status/tsdb/blocks` 查看。读写入口、导出、管理和重载接口仅供内部使用。
 
-`GET /api/v1/status/tsdb` 提供状态页数据。`GET /api/v1/status/tsdb/blocks` 单独列出已持久化的 Hourwing part。原版状态页读取状态和 Prometheus 的 `/api/v1/features`。基准页由 `127.0.0.1:18382` 上的 UI 服务提供，实测状态与启动共用同源的 `GET` 和 `POST /bench/api/run`。
+基准页由 `127.0.0.1:18382` 上的 `hourwing-live.service` 提供，实测状态与启动共用同源的 `GET` 和 `POST /bench/api/run`。数字 IP 的 Host 限制及实测 POST 的 Origin、方法和请求体限制由 Nginx 和基准服务共同执行。
+
+## 离线打包
+
+`deploy/prometheus-ui/` 随 UI 提交发布。其中的原版文件来自 [官方 Prometheus 3.16.0 Linux amd64 发行包](https://github.com/prometheus/prometheus/releases/tag/v3.16.0)。提取器只填充官方 HTML 的五个服务端占位符，脚本、样式、字体、图标及上游许可证保留原始内容。Codicon 的 CC BY 4.0 许可证也随包提供。[Codicons 许可证](https://github.com/microsoft/vscode-codicons/blob/main/LICENSE)
+
+部署、重启和重装所需的静态文件都在 Git 提交内。发布包仅需分发该 UI 提交，可用 `git archive --format=tar.gz --output=/tmp/hourwing-ui.tar.gz UI_GIT_COMMIT` 生成。每次发布校验完整文件清单和 SHA-256。
+
+已有官方离线包时，可用 Python 3.9+ 和 Go 工具链直接复建并比对。提取过程只读 Linux 二进制的嵌入文件表，可在 macOS 执行。
+
+```sh
+python3 -B deploy/prometheus_static.py --verify
+python3 -B deploy/prometheus_static.py --extract /path/to/prometheus-3.16.0.linux-amd64.tar.gz /tmp/prometheus-ui-reproduced
+diff -r deploy/prometheus-ui /tmp/prometheus-ui-reproduced
+```
 
 ## 广州部署
 
-查询服务使用 [官方 Prometheus 3.16.0 Linux amd64 发行包](https://github.com/prometheus/prometheus/releases/tag/v3.16.0)。`deploy/prometheus_release.py --verify ARCHIVE` 校验离线原包的大小和 SHA-256。首次安装查询服务时，以 root 运行 `deploy/install-prometheus.sh ARCHIVE`。
-
-在已有独立 UI、查询和引擎服务的广州机上，以 root 从待发布的 UI 提交运行预览。引擎须支持回环动态端口、Prometheus Remote Read、标签发现和 TSDB 状态接口。
+在固定广州机上，以 root 从待发布的 UI 提交执行。需要 Nginx、已运行的 `hourwing-live.service` 和监听 `127.0.0.1:19381` 的 `hourwing-live-engine.service`。引擎应支持原生 PromQL、语法、元数据、标签发现和状态接口。
 
 ```sh
 deploy/start-preview.sh
 deploy/publish-http.sh stage
-python3 -B deploy/verify-http.py 127.0.0.1 18080 127.0.0.1:18080 --live-smoke
+python3 -B deploy/verify-http.py 127.0.0.1 18080 127.0.0.1:18080
 ```
 
-预览使用回环 18080，下游 UI 使用 18083。复验核对 Prometheus 查询值和原始毫秒时间戳、标签发现、三种演示指标的 GAUGE 和说明，以及与引擎回环相符的 TSDB 数据。`--live-smoke` 只接受回环预览，在独立临时库中运行 1 条序列、1 秒间隔、2 秒时长。省略该选项只核验功能和路由。
+预览使用回环 18080，下游基准服务使用 18083。HTTP 验收核对原版各页面的直达与刷新、静态文件指纹、字体和许可证、查询值和原始毫秒时间戳、语法、标签发现、指标元数据、TSDB 状态及访问限制。需要验证实测执行器时，可追加 `--live-smoke`，一次只在该回环预览的独立临时库写入 1 条序列，间隔 1 秒，持续 2 秒。
 
-预览通过后，用已核验的内网和弹性公网 IPv4 及 UI 完整提交 SHA 激活。发布会核对进程中的实际 UI 版本、引擎可执行文件、演示库目录和实测目录，再复验数字 IP 虚拟主机。
+预览通过后，用已核验的内网和弹性公网 IPv4 及 UI 完整提交 SHA 激活。
 
 ```sh
 deploy/publish-http.sh activate PRIVATE_IPV4 EIP_IPV4 UI_GIT_COMMIT
 deploy/publish-http.sh unstage
 ```
 
-如需恢复，`deploy/publish-http.sh rollback` 会同时恢复前一版公网虚拟主机和 UI 发布。正式实测进程的 `TMPDIR` 是 `/var/lib/hourwing-live/benchmarks`，预览是 `/var/lib/hourwing-live/benchmarks-preview`。两者经已有挂载指向 `/data/hourwing/live/` 下对应的目录，每轮结束后清理自己的临时库。
+发布将静态文件安装到 `/opt/hourwing-live/ui-releases/UI_GIT_COMMIT/prometheus-ui`。Nginx 直接引用该目录。安装脚本检查运行中的引擎二进制、演示库实际目录、基准进程的 `TMPDIR` 和发布 SHA。激活失败时自动恢复当前公网配置和 UI。成功发布后，`deploy/publish-http.sh rollback` 可恢复上一个 UI 发布和对应的 Nginx 配置。首次静态发布的手动回退继续使用已验证的静态页面和 Hourwing API，并恢复上一版基准服务。发布和回退共用部署锁，不搬迁数据库。Nginx、引擎和基准服务各自可独立重启，静态版本上线后的验证使用以上 HTTP 验收命令。
 
-## 本机运行
+正式引擎和采样服务通过兼容路径访问 `/data/hourwing/db`。实测进程的 `TMPDIR=/var/lib/hourwing-live/benchmarks` 对应 `/data/hourwing/benchmarks/production`。迁移完成后的预览使用独立 DynamicUser 和 `StateDirectory=hourwing-live-preview`，进程内 `TMPDIR=/var/lib/hourwing-live-preview` 对应 `/data/hourwing/benchmarks/preview`。脚本也识别目录切换前的 `/data/hourwing/live/` 布局。每轮实测结束后清理自己的临时库。
 
-准备 Python 3.9 或更高版本，以及能在 `127.0.0.1:0` 启动并报告实际端口的时羽单机引擎。页面与实测执行器使用 Python 标准库。可用已构建的 `hourwing` 可执行文件启动。
+## 本机离线预览
+
+准备 Python 3.9+、Nginx 和支持原生 PromQL API 的 `hourwing` 二进制。先创建本机专用目录，再启动引擎及基准服务。首次运行会在隔离目录生成演示数据。
 
 ```sh
-python3 run_local.py --engine-bin /path/to/hourwing
+preview=$(mktemp -d)
+mkdir -p "$preview/benchmarks" "$preview/logs"
+TMPDIR="$preview/benchmarks" python3 -B run_local.py --engine-bin /path/to/hourwing \
+  --state-dir "$preview/state" --port 18083
 ```
 
-打开 [本机基准页](http://127.0.0.1:18381/)。启动器把页面和专用引擎绑定在回环，默认端口分别是 18381 和 19381。首启在 `runtime/` 建立演示数据，Ctrl+C 退出后可复用。可通过 `--state-dir`、`--port` 和 `--engine-port` 为另一份实例指定独立目录和端口。执行器单测使用小型替身进程。
+在另一个终端，使用上一步的目录启动仅监听回环的 Nginx。
 
 ```sh
+preview=/path/to/the/same/preview-directory
+deploy/publish-http.sh render-preview > "$preview/site.conf"
+cat > "$preview/nginx.conf" <<'NGINX'
+pid nginx.pid;
+error_log stderr;
+events {}
+http { include site.conf; }
+NGINX
+nginx -p "$preview/" -c "$preview/nginx.conf" -g 'daemon off;'
+```
+
+打开 [本机 PromQL 查询页](http://127.0.0.1:18080/query)、[TSDB 状态](http://127.0.0.1:18080/tsdb-status)或[基准页](http://127.0.0.1:18080/bench/)。可运行同一条 HTTP 验收命令，或在查询页用表格和图形查看示例指标，再打开指标浏览器和语法树。两项进程均可用 Ctrl+C 停止，隔离数据可供下一次预览复用。
+
+已安装 Node.js、Playwright 和 Chromium 时，可自动复验原版浏览器交互。脚本只允许访问指定站点，检查查询表、图、格式化、语法树、元数据、各状态页、字体及 Consoles 链接。可用 `HOURWING_PLAYWRIGHT` 指定已有 Playwright 包路径，用 `HOURWING_CHROMIUM` 指定已有浏览器的可执行文件。
+
+```sh
+node deploy/verify-browser.mjs http://127.0.0.1:18080
 python3 -B -m unittest -v test_live_benchmark
 ```
 

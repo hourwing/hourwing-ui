@@ -2,6 +2,7 @@
 """Verify the Hourwing Live HTTP preview or the numeric-IP public virtual host."""
 
 import argparse
+import hashlib
 import http.client
 import json
 import math
@@ -9,6 +10,8 @@ import re
 import time
 from pathlib import Path
 from urllib.parse import urlencode
+
+from prometheus_static import SOURCE as STATIC_UI, verify_bundle
 
 
 SOURCE = Path(__file__).resolve().parent.parent
@@ -18,6 +21,13 @@ DEMO_LABELS = {"__name__": "hourwing_demo_signal", "instance": "s0000", "source"
 FORM = "application/x-www-form-urlencoded"
 TSDB = "/api/v1/status/tsdb"
 BLOCKS = TSDB + "/blocks"
+PAGES = (
+    "/query", "/alerts", "/targets", "/rules", "/service-discovery", "/status",
+    "/tsdb-status", "/flags", "/config", "/alertmanager-discovery",
+)
+MIME = {".js": "application/javascript", ".css": "text/css", ".ttf": "font/ttf",
+        ".woff": "font/woff", ".woff2": "font/woff2", ".svg": "image/svg+xml",
+        ".png": "image/png", ".map": "application/json", ".json": "application/json"}
 RANKINGS = (
     "seriesCountByMetricName", "labelValueCountByLabelName",
     "memoryInBytesByLabelName", "seriesCountByLabelValuePair",
@@ -69,24 +79,36 @@ def seconds(timestamp):
     return f"{timestamp // 1000}.{timestamp % 1000:03d}"
 
 
-def verify_routes(http):
+def verify_static(http):
+    manifest = verify_bundle(STATIC_UI)
     redirect(http, "/", "/query", 302)
+    redirect(http, "/graph?g0.expr=up", "/query?g0.expr=up", 302)
     redirect(http, "/user/index.html", "/bench/", 302)
     redirect(http, "/bench", "/bench/", 308)
-    http.request("/-/ready")
-    html, _ = http.request("/query")
+    html = (STATIC_UI / "index.html").read_bytes()
     require(b"<title>Prometheus" in html and b"/user/index.html" in html, "Original Prometheus UI or Consoles link missing")
-    for _ in range(2):
-        tsdb, _ = http.request("/tsdb-status")
-        require(tsdb == html, "Direct TSDB Status navigation did not return the original Prometheus UI")
-    feature_api = http.data("/api/v1/features").get("api", {})
-    require(not feature_api.get("admin", False), "Prometheus admin controls must be disabled")
-    assets = set(re.findall(rb'=["\'](?:\./)?(/?assets/[^"\']+\.(?:js|css))["\']', html))
-    require({asset.rsplit(b".", 1)[1] for asset in assets} == {b"css", b"js"}, "Prometheus JS or CSS missing")
-    for asset in assets:
-        payload, _ = http.request("/" + asset.decode().lstrip("/"))
-        require(len(payload) > 100, "Prometheus asset response is incomplete")
+    for page in (*PAGES, "/tsdb-status"):
+        payload, headers = http.request(page)
+        require(payload == html and headers.get_content_type() == "text/html"
+                and headers.get("Cache-Control") == "no-cache", f"{page} did not return the static Prometheus UI")
+    for asset, digest in manifest["files"].items():
+        if asset == "index.html":
+            continue
+        payload, headers = http.request("/" + asset)
+        require(hashlib.sha256(payload).hexdigest() == digest, f"Published asset fingerprint does not match: {asset}")
+        require(headers.get_content_type() == MIME.get(Path(asset).suffix, "text/plain"), f"Wrong asset MIME: {asset}")
+    http.request("/assets/missing-module.js", expect=404)
+    http.request("/unknown-ui-page", expect=404)
+    http.request("/query", method="POST", expect=405)
+    return {"prometheus_version": manifest["version"], "static_files": len(manifest["files"]),
+            "native_consoles": True, "native_routes": len(PAGES), "native_tsdb_direct_and_refresh": True}
 
+
+def verify_routes(http):
+    proof = verify_static(http)
+    http.request("/-/ready")
+    feature_api = http.data("/api/v1/features")["api"]
+    require(feature_api.get("admin") is False, "Prometheus admin controls must be disabled")
     bench, headers = http.request("/bench/")
     require(bench == (SOURCE / "index.html").read_bytes(), "Benchmark page does not match this release")
     require(b"<title>Hourwing Benchmarks" in bench and b'src="live.js"' in bench and b'href="live.css"' in bench,
@@ -111,17 +133,16 @@ def verify_routes(http):
                  origin="http://unexpected.invalid", expect=403)
     http.request("/bench/api/run", body="{}", content_type="application/json", expect=403)
     http.request("/bench/api/run", method="PUT", expect=405)
-    for path in (TSDB, BLOCKS):
+    for path in (TSDB, BLOCKS, "/api/v1/status/config"):
         http.request(path, method="POST", expect=405)
     for path in (
         "/bench/api/sample", "/bench/api/series", "/bench/api/stats", "/bench/api/run/other",
-        "/api/v1/read", "/api/v1/write", "/api/v1/export", "/api/v1/status/config", BLOCKS + "/other",
+        "/api/v1/read", "/api/v1/write", "/api/v1/export", BLOCKS + "/other",
         "/api/v1/admin/tsdb/delete_series", "/api/v1/admin/tsdb/clean_tombstones", "/-/reload", "/metrics",
     ):
         http.request(path, expect=404)
     http.request("/bench/api/sample", method="POST", expect=404)
-    return {"prometheus_assets": len(assets), "native_consoles": True, "bench_assets_and_status": True,
-            "native_tsdb_direct_and_refresh": True, "prometheus_admin_disabled": True,
+    return {**proof, "bench_assets_and_status": True, "prometheus_admin_disabled": True,
             "host_and_origin_checks": True, "internal_endpoints_filtered": True}
 
 
@@ -162,6 +183,44 @@ def verify_tsdb(http, engine):
     return {"head": head, "rankings": len(RANKINGS), "persisted_parts": len(blocks["blocks"]), "matches_hourwing": True}
 
 
+def verify_ui_api(http, engine):
+    expression = 'sum( hourwing_demo_signal{instance="s0000"} )'
+    form = urlencode({"query": expression})
+    parse = "/api/v1/parse_query"
+    ast = http.data(parse + "?" + form)
+    require(ast["type"] == "aggregation" and ast["op"] == "sum"
+            and ast["expr"]["type"] == "vectorSelector", "PromQL syntax tree differs from the expression")
+    require(ast == engine.data(parse, body=form, content_type=FORM), "Syntax tree differs from Hourwing")
+    format_query = "/api/v1/format_query"
+    formatted = http.data(format_query, body=form, content_type=FORM)
+    require(formatted == 'sum(hourwing_demo_signal{instance="s0000"})'
+            and formatted == engine.data(format_query + "?" + form), "PromQL formatter differs from Hourwing")
+    bad, _ = http.request(parse + "?" + urlencode({"query": "sum("}), expect=400)
+    require(json.loads(bad)["errorType"] == "bad_data", "Invalid syntax did not return a PromQL error")
+    require(http.data("/api/v1/query_exemplars?" + urlencode({"query": DEMO})) == [],
+            "Hourwing float samples should return an empty exemplar list")
+
+    readiness = "/-/ready"
+    ready, _ = http.request(readiness)
+    require(ready == engine.request(readiness)[0], "Readiness differs from Hourwing")
+    notifications = "/api/v1/notifications/live"
+    for listener in (http, engine):
+        listener.request(notifications, expect=204)
+    paths = (
+        "/features", "/notifications", "/alertmanagers", "/rules", "/scrape_pools", "/targets",
+        "/status/buildinfo", "/status/flags", "/status/config", "/status/walreplay",
+    )
+    for path in paths:
+        path = "/api/v1" + path
+        require(http.data(path) == engine.data(path), f"{path} differs from Hourwing")
+    runtime = "/api/v1/status/runtimeinfo"
+    left, right = http.data(runtime), engine.data(runtime)
+    require(isinstance(left, dict) and left and left.keys() == right.keys()
+            and all(left[key] == right[key] for key in left if key != "serverTime"),
+            "Runtime status differs from Hourwing")
+    return {"syntax_tree": True, "format_query": True, "ui_endpoints_match_hourwing": True}
+
+
 def verify_engine(http, engine):
     require(METRICS <= set(http.data("/api/v1/label/__name__/values")), "Demo metric names missing")
     require({"__name__", "instance", "source"} <= set(http.data("/api/v1/labels")), "Demo labels missing")
@@ -175,6 +234,7 @@ def verify_engine(http, engine):
     for series in (http.data("/api/v1/series?" + selector), http.data("/api/v1/series", body=selector, content_type=FORM)):
         require(series == [DEMO_LABELS], "Hourwing series discovery did not match the demo selector")
     metadata = http.data("/api/v1/metadata")
+    require(metadata == engine.data("/api/v1/metadata"), "Published metric metadata differs from Hourwing")
     for name in METRICS:
         require(any(row["type"] == "gauge" and row["help"] for row in metadata.get(name, [])),
                 f"GAUGE/HELP missing for {name}")
@@ -190,11 +250,13 @@ def verify_engine(http, engine):
         require(http.data("/api/v1/series?" + urlencode(window)) == expected,
                 "Hourwing series discovery did not respect the exact timestamp window")
     for expression, expected in ((f"sum({DEMO})", value), (f"timestamp({DEMO})", stamp / 1000)):
-        instant = http.data("/api/v1/query?" + urlencode({"query": expression, "time": seconds(stamp)}))
+        instant_path = "/api/v1/query?" + urlencode({"query": expression, "time": seconds(stamp)})
+        instant = http.data(instant_path)
         result = instant["result"]
         require(instant["resultType"] == "vector" and len(result) == 1, "PromQL instant result is empty or ambiguous")
         require(round(result[0]["value"][0] * 1000) == stamp and float(result[0]["value"][1]) == expected,
                 "PromQL instant result differs from the Hourwing sample")
+        require(engine.data(instant_path)["result"] == result, "Published instant query differs from Hourwing")
     params = urlencode({"query": DEMO, "start": seconds(stamp - 45_000), "end": seconds(stamp), "step": "15"})
     ranged = http.data("/api/v1/query_range", body=params, content_type=FORM)
     result = ranged["result"]
@@ -202,9 +264,12 @@ def verify_engine(http, engine):
             "PromQL range result lacks the demo series")
     require(round(result[0]["values"][-1][0] * 1000) == stamp and float(result[0]["values"][-1][1]) == value,
             "PromQL range endpoint differs from the Hourwing sample")
+    require(engine.data("/api/v1/query_range?" + params)["result"] == result,
+            "Published range query differs from Hourwing")
     return {"metadata_gauges": sorted(METRICS), "labels_and_series": True,
             "instant": {"timestamp_ms": stamp, "value": value, "source_timestamp_matched": True},
-            "range_points": len(result[0]["values"]), "tsdb": verify_tsdb(http, engine)}
+            "range_points": len(result[0]["values"]), "tsdb": verify_tsdb(http, engine),
+            **verify_ui_api(http, engine)}
 
 
 def verify_live_smoke(http):

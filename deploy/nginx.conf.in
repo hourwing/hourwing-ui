@@ -35,55 +35,73 @@ server {
     proxy_read_timeout 20s;
     proxy_next_upstream off;
     proxy_pass_request_headers off;
-    proxy_set_header Host 127.0.0.1:19090;
+    proxy_set_header Host 127.0.0.1:19381;
     proxy_set_header Content-Type $http_content_type;
 
+    root "@UI_ROOT@";
     gzip on;
     gzip_types application/javascript application/json image/svg+xml text/css text/javascript;
 
-    location ~ ^/(?:query|tsdb-status|graph|manifest\.json|favicon\.(?:ico|svg))?$ {
+    location = / {
         if ($request_method !~ ^(GET|HEAD)$) { return 405; }
-        proxy_pass http://127.0.0.1:19090;
+        return 302 /query;
+    }
+
+    location = /graph {
+        if ($request_method !~ ^(GET|HEAD)$) { return 405; }
+        return 302 /query$is_args$args;
+    }
+
+    location ~ ^/(?:query|alerts|targets|rules|service-discovery|status|tsdb-status|flags|config|alertmanager-discovery)$ {
+        if ($request_method !~ ^(GET|HEAD)$) { return 405; }
+        types { text/html html; }
+        add_header Cache-Control no-cache;
+        try_files /index.html =404;
+    }
+
+    location = /favicon.svg {
+        if ($request_method !~ ^(GET|HEAD)$) { return 405; }
+        types { image/svg+xml svg; }
+        try_files $uri =404;
+    }
+
+    location ~ ^/(?:LICENSE|NOTICE)$ {
+        if ($request_method !~ ^(GET|HEAD)$) { return 405; }
+        default_type text/plain;
+        try_files $uri =404;
     }
 
     location ^~ /assets/ {
         if ($request_method !~ ^(GET|HEAD)$) { return 405; }
-        proxy_pass http://127.0.0.1:19090;
+        types {
+            application/javascript js;
+            text/css css;
+            text/plain txt;
+            application/json json map;
+            font/ttf ttf;
+            font/woff woff;
+            font/woff2 woff2;
+            image/svg+xml svg;
+            image/png png;
+        }
+        try_files $uri =404;
     }
 
-    location ~ ^/api/v1/(?:query|query_range|query_exemplars|parse_query|format_query)$ {
+    location ~ ^/api/v1/(?:query|query_range|query_exemplars|parse_query|format_query|labels|series|label/[^/]+/values)$ {
         if ($request_method !~ ^(GET|POST)$) { return 405; }
-        proxy_pass http://127.0.0.1:19090;
+        proxy_pass http://127.0.0.1:19381;
     }
 
-    location ~ ^/(?:-/ready|api/v1/(?:features|notifications))$ {
+    # Public, read-only UI endpoints. Hourwing supplies the compatibility responses.
+    location ~ ^/(?:-/ready|api/v1/(?:features|notifications|metadata|alerts|alertmanagers|rules|scrape_pools(?:/config)?|targets(?:/relabel_steps)?|status/(?:buildinfo|runtimeinfo|flags|config|self_metrics|walreplay|tsdb(?:/blocks)?)))$ {
         if ($request_method != GET) { return 405; }
-        proxy_pass http://127.0.0.1:19090;
+        proxy_pass http://127.0.0.1:19381;
     }
 
     location = /api/v1/notifications/live {
         if ($request_method != GET) { return 405; }
         proxy_buffering off;
         proxy_read_timeout 3m;
-        proxy_pass http://127.0.0.1:19090;
-    }
-
-    location ~ ^/api/v1/(?:labels|series|label/[^/]+/values)$ {
-        if ($request_method !~ ^(GET|POST)$) { return 405; }
-        proxy_set_header Host 127.0.0.1:19381;
-        proxy_set_header Content-Type $http_content_type;
-        proxy_pass http://127.0.0.1:19381;
-    }
-
-    location ~ ^/api/v1/(?:metadata|status/tsdb)$ {
-        if ($request_method != GET) { return 405; }
-        proxy_set_header Host 127.0.0.1:19381;
-        proxy_pass http://127.0.0.1:19381;
-    }
-
-    location = /api/v1/status/tsdb/blocks {
-        if ($request_method != GET) { return 405; }
-        proxy_set_header Host 127.0.0.1:19381;
         proxy_pass http://127.0.0.1:19381;
     }
 

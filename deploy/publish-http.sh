@@ -2,16 +2,38 @@
 set -euo pipefail
 
 deploy=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+source "$deploy/live-layout.sh"
 base=/opt/hourwing-live
 live=/etc/nginx/conf.d/hourwing-live-http.conf
 stage=/etc/nginx/conf.d/hourwing-live-prometheus-stage.conf
 service=hourwing-live.service
 ui_dropin="/etc/systemd/system/$service.d/40-hourwing-demo-release.conf"
 ui_current="$base/ui-current"
-previous="$base/prometheus/hourwing-live-http.previous.tar"
+previous="$base/hourwing-live-http.previous.tar"
 
-exec 9>/run/lock/hourwing-live-http.lock
-flock -x 9
+render() {
+    local mode=$1 listen=$2 host=$3 port=$4 bench_port=$5 origin=$6 root=$7
+    if [[ "$root" == *['$"\|&']* || "$root" == *$'\n'* || "$root" == *$'\r'* ]]; then
+        echo 'Invalid Nginx static UI path' >&2
+        return 1
+    fi
+    sed -e "s/@MODE@/$mode/g" -e "s/@LISTEN@/$listen/g" \
+        -e "s/@HOST@/$host/g" -e "s/@PORT@/$port/g" -e "s/@BENCH_PORT@/$bench_port/g" \
+        -e "s|@ORIGIN@|$origin|g" -e "s|@UI_ROOT@|$root|g" "$deploy/nginx.conf.in"
+}
+
+render_preview() {
+    python3 -B "$deploy/prometheus_static.py" --verify >&2
+    render stage 127.0.0.1 127.0.0.1 18080 18083 http://127.0.0.1:18080 "$deploy/prometheus-ui"
+}
+
+if [[ ${1:-} == render-preview ]]; then
+    [[ $# == 1 ]]
+    render_preview
+    exit 0
+fi
+
+live_lock
 archive=
 scratch=$(mktemp -d /etc/nginx/conf.d/.hourwing.XXXXXXXX)
 cleanup() {
@@ -19,13 +41,6 @@ cleanup() {
     if [[ -n "$archive" ]]; then rm -f -- "$archive"; fi
 }
 trap cleanup EXIT
-
-render() {
-    local mode=$1 listen=$2 host=$3 port=$4 bench_port=$5 origin=$6
-    sed -e "s/@MODE@/$mode/g" -e "s/@LISTEN@/$listen/g" \
-        -e "s/@HOST@/$host/g" -e "s/@PORT@/$port/g" -e "s/@BENCH_PORT@/$bench_port/g" -e "s|@ORIGIN@|$origin|g" \
-        "$deploy/nginx.conf.in" > "$scratch/rendered.conf"
-}
 
 load_nginx() {
     local target=$1 config=$2
@@ -40,9 +55,18 @@ load_nginx() {
     /usr/sbin/nginx -t && systemctl reload nginx.service
 }
 
-wait_for_bench_route() {
+wait_for_routes() {
+    local attempt
     curl --noproxy '*' --fail --silent --retry 5 --retry-all-errors --retry-delay 1 \
-        --max-time 3 --header "Host: $3" --output /dev/null "http://$1:$2/bench/api/run"
+        --max-time 3 --header "Host: $3" --output /dev/null "http://$1:$2/bench/api/run" || return 1
+    for attempt in {1..6}; do
+        if curl --noproxy '*' --fail --silent --max-time 3 --header "Host: $3" \
+            --dump-header - --output /dev/null "http://$1:$2/query" | grep -iq '^Cache-Control: no-cache'; then
+            return 0
+        fi
+        sleep 1
+    done
+    return 1
 }
 
 snapshot_live() {
@@ -74,13 +98,13 @@ case "${1:-}" in
             cp -p -- "$stage" "$scratch/old-stage.conf"
         fi
         if [[ $1 == stage ]]; then
-            render stage 127.0.0.1 127.0.0.1 18080 18083 http://127.0.0.1:18080
+            render_preview > "$scratch/rendered.conf"
         fi
         if ! load_nginx "$stage" "$scratch/rendered.conf"; then
             load_nginx "$stage" "$scratch/old-stage.conf"
             exit 1
         fi
-        if [[ $1 == stage ]] && ! wait_for_bench_route 127.0.0.1 18080 127.0.0.1:18080; then
+        if [[ $1 == stage ]] && ! wait_for_routes 127.0.0.1 18080 127.0.0.1:18080; then
             load_nginx "$stage" "$scratch/old-stage.conf"
             exit 1
         fi
@@ -92,17 +116,22 @@ case "${1:-}" in
         [[ $# == 4 && $4 =~ ^[0-9a-f]{40}$ ]]
         python3 -B -c 'import ipaddress, sys; ipaddress.IPv4Address(sys.argv[1]); ipaddress.IPv4Address(sys.argv[2])' "$2" "$3"
         python3 -B "$deploy/verify-http.py" 127.0.0.1 18080 127.0.0.1:18080
-        render public "$2" "$3" 80 18382 "http://$3"
+        render public "$2" "$3" 80 18382 "http://$3" "$base/ui-releases/$4/prometheus-ui" > "$scratch/rendered.conf"
         if [[ $(readlink "$ui_current") == "$base/ui-releases/$4" ]] && cmp -s "$scratch/rendered.conf" "$live"; then
             python3 -B "$deploy/verify-http.py" "$2" 80 "$3"
             exit 0
         fi
         snapshot_live "$scratch/before"
-        archive=$(mktemp "$base/prometheus/.http-rollback.XXXXXXXX")
-        tar -cf "$archive" -C "$scratch/before" nginx.conf ui.conf release
+        cp -R -- "$scratch/before" "$scratch/rollback"
+        if grep -Fq 'proxy_pass http://127.0.0.1:19090;' "$scratch/before/nginx.conf"; then
+            # The first static deployment keeps the prior bench release as its rollback target.
+            cp -- "$scratch/rendered.conf" "$scratch/rollback/nginx.conf"
+        fi
+        archive=$(mktemp "$base/.http-rollback.XXXXXXXX")
+        tar -cf "$archive" -C "$scratch/rollback" nginx.conf ui.conf release
         "$deploy/install-demo.sh" "$4"
         if ! load_nginx "$live" "$scratch/rendered.conf" ||
-            ! wait_for_bench_route "$2" 80 "$3" ||
+            ! wait_for_routes "$2" 80 "$3" ||
             ! python3 -B "$deploy/verify-http.py" "$2" 80 "$3" ||
             ! mv -Tf "$archive" "$previous"; then
             restore_live "$scratch/before" || echo "Failed to restore the previous UI and HTTP configuration" >&2
@@ -120,7 +149,7 @@ case "${1:-}" in
         fi
         ;;
     *)
-        echo "Usage: $0 stage | activate PRIVATE_IPV4 EIP_IPV4 UI_GIT_COMMIT | rollback | unstage" >&2
+        echo "Usage: $0 render-preview | stage | activate PRIVATE_IPV4 EIP_IPV4 UI_GIT_COMMIT | rollback | unstage" >&2
         exit 2
         ;;
 esac
