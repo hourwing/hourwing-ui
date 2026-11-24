@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
+import http.client
 import json
 import os
+import queue
+import struct
 import tempfile
 import threading
 import time
@@ -9,8 +12,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
-from live_benchmark import BenchmarkBusy, BenchmarkUnavailable, LiveBenchmark
-from remote_write import remote_write
+from benchmark_observability import Latencies, disk_usage
+from benchmark_queries import QUERY_KINDS, QueryOracle
+from benchmark_workload import BUCKET, AckLedger, ServiceWorkload, labels, sample_value
+from live_benchmark import BenchmarkBusy, BenchmarkUnavailable, LiveBenchmark, _Run
+from remote_write import remote_write, varint
+from server import Handler, PageServer
 
 
 _ENGINE = '''#!/usr/bin/env python3
@@ -300,6 +307,243 @@ class LiveBenchmarkTest(unittest.TestCase):
             winner.start(1, 1, 2)
         self.assertEqual(loser.start(1, 1, 2)["state"], "starting")
         loser.close()
+
+
+class BenchmarkAccountingTest(unittest.TestCase):
+    def test_default_plan_and_bounded_ledger(self):
+        run = _Run(100_000, 15, 3600, "service", 4, 1, 1000)
+        snapshot = run.snapshot()
+        self.assertEqual(snapshot["planned_samples"], 24_000_000)
+        self.assertEqual(snapshot["planned_requests"], 24_000)
+        self.assertEqual(snapshot["missing_samples"], snapshot["planned_samples"])
+        self.assertEqual(snapshot["settled_missing_samples"], 0)
+        self.assertIsNone(snapshot["p99_ack_ms"])
+
+        largest = _Run(100_000, 15, 21_600, "service", 16, 8, 20)
+        ledger = AckLedger(largest.ticks, largest.batches)
+        self.assertLess(len(ledger._bits), 1_000_000)
+        ledger.settle(1, batch=0, points=20)
+        ledger.settle(1, largest.batches - 1)
+        self.assertEqual(ledger.frontier, -1)
+        ledger.settle(0, batch=1, points=20)
+        ledger.settle(0, largest.batches - 1)
+        self.assertEqual(ledger.frontier, 1)
+        self.assertTrue(ledger.acknowledged(0, 1))
+        self.assertTrue(ledger.acknowledged(1, 0))
+        self.assertFalse(ledger.acknowledged(0, 0))
+        self.assertEqual(ledger.points[:2], [20, 20])
+
+    def test_series_identity_and_histogram_shape(self):
+        workload = ServiceWorkload(83, 15, 20, 1_700_000_000_123)
+        self.assertEqual([workload.count(batch, batch + 1) for batch in range(5)], [20, 20, 20, 20, 3])
+        self.assertEqual(workload.timestamp(2) - workload.timestamp(1), 15_000)
+        keys = {tuple(sorted(labels(index).items())) for index in range(320)}
+        self.assertEqual(len(keys), 320)
+        self.assertGreater(len({labels(index)["service"] for index in range(320)}), 4)
+        self.assertGreater(len({labels(index)["cluster"] for index in range(320)}), 2)
+        bucket_indices = [index for index in range(16) if labels(index)["__name__"] == BUCKET]
+        self.assertEqual(len(bucket_indices), 11)
+        for tick in (0, 1, 12, 1440):
+            counters = [sample_value(index, tick) for index in bucket_indices]
+            self.assertEqual(counters, sorted(counters))
+            self.assertEqual(counters[-1], sample_value(13, tick))
+        for index in [0, *bucket_indices, 13, 14, 15]:
+            values = [sample_value(index, tick) for tick in range(30)]
+            self.assertEqual(values, sorted(values))
+            self.assertGreater(values[-1], values[0])
+        self.assertNotEqual(sample_value(1, 0), sample_value(1, 1))
+        self.assertEqual(workload.batch(4, 2), workload.batch(4, 2))
+        self.assertNotEqual(workload.batch(4, 2)[0], workload.batch(4, 3)[0])
+
+    def test_query_oracle_flags_wrong_exact_values(self):
+        workload = ServiceWorkload(3, 1, 1000, 1_700_000_000_123)
+        ledger = AckLedger(2, 1)
+        ledger.settle(0, batch=0, points=3)
+        ledger.settle(1)
+        oracle = QueryOracle(workload, ledger)
+
+        class WrongValue:
+            @staticmethod
+            def range(_expression, start, end, step):
+                assert end - start == 3_600_000 and step == 1
+                return {
+                    "resultType": "matrix",
+                    "result": [{"metric": labels(1), "values": [[workload.timestamp(0) / 1000, "7"]]}],
+                }, 2.0
+
+        result = oracle.measure(WrongValue(), "instance_range", 1, 0, 0)
+        self.assertEqual(result.status, "incorrect")
+        self.assertEqual(result.count, 1)
+        self.assertEqual(result.elapsed_ms, 2.0)
+
+    def test_full_queues_drop_planned_batches_without_changing_cardinality(self):
+        benchmark = LiveBenchmark(None)
+        run = _Run(83, 1, 1, "service", 2, 1, 20)
+        workload = ServiceWorkload(run.series, run.interval_seconds, run.batch_size, 1_700_000_000_123)
+        ledger = AckLedger(run.ticks, run.batches)
+        oracle = QueryOracle(workload, ledger)
+        queues = [queue.Queue(maxsize=1), queue.Queue(maxsize=1)]
+        with patch.object(benchmark, "_wait_until", return_value=True), patch("live_benchmark.time.monotonic", return_value=0):
+            benchmark._schedule_batches(None, run, oracle, queues, 0, 1, threading.Event())
+        self.assertEqual([pending.get_nowait()[:2] for pending in queues], [(0, 0), (0, 1)])
+        self.assertEqual(run.snapshot()["dropped_batches"], 3)
+        self.assertEqual(run.snapshot()["settled_missing_samples"], 43)
+        self.assertEqual(ledger.frontier, -1)
+        for batch in range(2):
+            ledger.settle(0, batch=batch, points=20)
+        self.assertEqual(ledger.frontier, 0)
+        self.assertEqual(ledger.points, [40])
+
+    def test_latency_summary_uses_bounded_storage(self):
+        timings = Latencies()
+        for sample in range(1, 101):
+            timings.add(sample)
+        self.assertEqual(timings.quantiles(), (95, 99))
+        for sample in range(101, 5001):
+            timings.add(sample)
+        self.assertEqual(timings.count, 5000)
+        self.assertIsNone(timings._exact)
+        for actual, exact in zip(timings.quantiles(), (4750, 4950)):
+            self.assertGreaterEqual(actual, exact)
+            self.assertLessEqual(actual, exact * 1.02)
+
+    def test_disk_splits_persisted_pages_from_index_and_wal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "wal").mkdir()
+            (root / "data").mkdir()
+            (root / "wal/0000.wal").write_bytes(b"x" * 13)
+            (root / "MANIFEST").write_bytes(b"x" * 3)
+            (root / "data/cat-0000.cdc").write_bytes(b"labels")
+            pages, index = b"pages", b"index blocks"
+            fields = [1, 0, 1, 1, 16, 1, 0, 0, 1, 1, 1, 1, 1, 0, 0, len(pages)]
+            metadata = b"".join(map(varint, fields))
+            footer = struct.pack("<QII8s8s", len(pages) + len(index), len(metadata), 0, b"CDBPART1", b"")
+            (root / "data/part-0000.cdp").write_bytes(pages + index + metadata + footer)
+            usage = disk_usage(root)
+            self.assertEqual(usage["wal_bytes"], 13)
+            self.assertEqual(usage["data_bytes"], len(pages))
+            self.assertEqual(usage["index_bytes"], sum(map(len, (b"labels", index, metadata, footer))))
+            self.assertEqual(usage["other_bytes"], 3)
+            self.assertEqual(usage["unclassified_part_bytes"], 0)
+            self.assertEqual(usage["total_bytes"], sum(usage[key] for key in (
+                "wal_bytes", "index_bytes", "data_bytes", "other_bytes",
+            )))
+
+
+@unittest.skipUnless(os.environ.get("HOURWING_TEST_ENGINE"), "Set HOURWING_TEST_ENGINE to a native-query binary")
+class NativeBenchmarkTest(unittest.TestCase):
+    def wait_for_completion(self, benchmark):
+        deadline = time.monotonic() + 12
+        while time.monotonic() < deadline:
+            result = benchmark.status()
+            if result["state"] in ("completed", "failed"):
+                return result
+            time.sleep(0.03)
+        self.fail("Native benchmark did not finish")
+
+    def test_http_service_three_series_and_legacy_wire_contract(self):
+        server = PageServer(("127.0.0.1", 0), Handler, os.environ["HOURWING_TEST_ENGINE"])
+        host = "127.0.0.1:" + str(server.server_port)
+        server.hosts, server.assets = {host}, {}
+        worker = threading.Thread(target=server.serve_forever)
+        worker.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(worker.join)
+        self.addCleanup(server.shutdown)
+        self.addCleanup(server.benchmark.close)
+
+        def request(method, path="/api/run", body=None):
+            conn = http.client.HTTPConnection(host, timeout=2)
+            try:
+                conn.request(method, path, body=json.dumps(body) if body is not None else None, headers={
+                    "Origin": "http://" + host, "Content-Type": "application/json",
+                })
+                with conn.getresponse() as response:
+                    return response.status, json.load(response)
+            finally:
+                conn.close()
+
+        self.assertEqual(request("POST", body={"target": "localhost"})[0], 400)
+        self.assertEqual(request("POST", body={"query_concurrency": None})[0], 400)
+        self.assertEqual(request("POST", body={"query_concurrency": 9})[0], 400)
+        self.assertEqual(request("POST", body={"batch_size": 19})[0], 400)
+        old = {"series": 3, "interval_seconds": 1, "duration_seconds": 3}
+        code, starting = request("POST", body={**old, "profile": "service"})
+        self.assertEqual(code, 202)
+        self.assertEqual(starting["state"], "starting")
+        self.assertEqual((starting["write_concurrency"], starting["query_concurrency"]), (4, 1))
+        code, busy = request("POST", body=old)
+        self.assertEqual((code, busy["run_id"]), (409, starting["run_id"]))
+        path = "/api/run?run_id=" + starting["run_id"]
+        self.assertEqual(request("GET", path)[1]["run_id"], starting["run_id"])
+        self.assertEqual(request("GET", "/api/run?run_id=invalid")[0], 400)
+
+        result = self.wait_for_completion(server.benchmark)
+        self.assertEqual(result["state"], "completed", result)
+        self.assertEqual(result["planned_samples"], 9)
+        self.assertEqual(result["sent_samples"], 9)
+        self.assertEqual(result["acknowledged_samples"], 9)
+        self.assertEqual(result["history_coverage_seconds"], 2)
+        self.assertEqual(result["missing_samples"], 0)
+        self.assertEqual(result["failed_queries"], 0, result)
+        self.assertEqual(result["incorrect_queries"], 0, result)
+        self.assertEqual(result["queries"]["instance_range"]["last_result_count"], 3)
+        self.assertEqual(result["queries"]["service_rate"]["last_result_count"], 2)
+        for kind in QUERY_KINDS:
+            query = result["queries"][kind]
+            self.assertEqual(query["last_status"], "correct", query)
+            self.assertEqual(query["last_window_end_ms"] - query["last_window_start_ms"], 3_600_000)
+        verification = result["restart_verification"]
+        self.assertEqual((verification["status"], verification["expected"], verification["checked"]), ("passed", 9, 9))
+        self.assertEqual((verification["missing"], verification["incorrect"]), (0, 0))
+        self.assertTrue(all(row["expected"] == row["actual"] for row in verification["examples"]))
+        for scope in ("engine", "load_generator"):
+            samples = result["resources"][scope]
+            self.assertGreaterEqual(samples["samples"], 2, samples)
+            self.assertGreater(samples["rss_bytes"], 0)
+            self.assertGreaterEqual(samples["cpu_seconds"], 0)
+        for stage in ("disk_runtime", "disk_after_restart"):
+            self.assertGreater(result["resources"][stage]["wal_bytes"], 0)
+
+        code, legacy = request("POST", body=old)
+        self.assertEqual((code, legacy["profile"]), (202, "legacy"))
+        self.assertEqual(request("GET", path)[0], 404)
+        self.assertEqual(legacy["restart_verification"]["status"], "not_applicable")
+        result = self.wait_for_completion(server.benchmark)
+        self.assertEqual(result["state"], "completed", result)
+        self.assertEqual(result["acknowledged_samples"], 9)
+
+    def test_concurrent_batches_share_cardinality_and_can_disable_queries(self):
+        benchmark = LiveBenchmark(os.environ["HOURWING_TEST_ENGINE"])
+        self.addCleanup(benchmark.close)
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"TMPDIR": directory}):
+            benchmark.start(83, 1, 3, profile="service", write_concurrency=4, query_concurrency=0, batch_size=20)
+            result = self.wait_for_completion(benchmark)
+            self.assertEqual(list(Path(directory).iterdir()), [])
+        self.assertEqual(result["state"], "completed", result)
+        self.assertEqual(result["planned_requests"], 15)
+        self.assertEqual(result["sent_requests"], 15)
+        self.assertEqual(result["acknowledged_requests"], 15)
+        self.assertEqual(result["settled_samples"], 249)
+        self.assertEqual(result["acknowledged_samples"], 249)
+        self.assertEqual(result["settled_missing_samples"], 0)
+        self.assertEqual(result["query_requests"], 0)
+        self.assertIsNone(result["p95_query_ms"])
+        self.assertEqual(result["restart_verification"]["status"], "passed")
+
+    def test_close_reclaims_the_private_database_during_service_workload(self):
+        benchmark = LiveBenchmark(os.environ["HOURWING_TEST_ENGINE"])
+        self.addCleanup(benchmark.close)
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"TMPDIR": directory}):
+            benchmark.start(3, 15, 30, profile="service")
+            deadline = time.monotonic() + 5
+            while not benchmark.status()["acknowledged_samples"] and time.monotonic() < deadline:
+                time.sleep(0.03)
+            self.assertEqual(benchmark.status()["acknowledged_samples"], 3)
+            benchmark.close()
+            self.assertEqual(list(Path(directory).iterdir()), [])
+        self.assertEqual(benchmark.status()["state"], "closed")
 
 
 if __name__ == "__main__":
