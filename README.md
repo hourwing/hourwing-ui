@@ -10,7 +10,7 @@ Nginx 将 `/api/v1/query` 和 `/api/v1/query_range` 交给回环地址 `127.0.0.
 
 部署使用 [官方 Prometheus 3.16.0 Linux amd64 发行包](https://github.com/prometheus/prometheus/releases/tag/v3.16.0)。`deploy/prometheus_release.py` 固定原始包的大小和 SHA-256，可在网络通畅的机器取包，也可用 `--verify ARCHIVE` 校验离线副本。
 
-在已有独立 UI 和引擎服务的广州机上，以 root 从同一份 UI 仓库版本执行。UI 安装程序沿用运行中服务的启动参数和数据路径。将 `UI_GIT_COMMIT` 替换为当前提交的完整 SHA，将 `ARCHIVE` 替换为已校验压缩包的路径。
+在已有独立 UI 和引擎服务的广州机上，以 root 从同一份 UI 仓库版本执行。UI 安装程序沿用运行中服务的启动参数和数据路径，重启后核对实际进程版本和数据目录。将 `UI_GIT_COMMIT` 替换为当前提交的完整 SHA，将 `ARCHIVE` 替换为已校验压缩包的路径。
 
 ```sh
 deploy/install-demo.sh UI_GIT_COMMIT
