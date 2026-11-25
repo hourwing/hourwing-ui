@@ -211,6 +211,26 @@
 <tr><th scope="row">高换新 · 3 · Hourwing</th><td>36,000</td><td>36,000</td><td>36,000</td><td>12.984</td><td>16.25</td><td>0.17</td></tr>
 <tr><th scope="row">高换新 · 3 · VictoriaMetrics</th><td>36,000</td><td>36,000</td><td>36,000</td><td>71.268</td><td>76.05</td><td>1.22</td></tr>
 </tbody></table></div>
+<h3 id="stage1-guangzhou-churn-100k">广州固定机 10 万槽稳定与高换新试跑</h3>
+<p>广州固定机同机回环试跑，沿用冻结 W 的两款引擎。发送器与数据库共用 1.5 核限额。100,000 个活跃槽，每 15 秒各写一次，每秒 6,666 或 6,667 点。热身 15 秒，测量 60 秒。测量期稳定每秒换新 0 个，高换新每秒换新 1,000 个。两组使用同一逻辑输入和种子 66,000,425，各交错三对。</p>
+<p>每格 75 次 HTTP 204、确认 500,000 点，其中测量窗 400,000 点。Hourwing 在本机 WAL 同步后确认，VictoriaMetrics 默认在接纳到内存后确认并异步刷盘。p99 对 60 个测量请求取 ACK 延迟的最近秩，是该窗最大值。</p>
+<p>稳定组的三轮 p99 中位数为 Hourwing 19.746 ms、VictoriaMetrics 9.730 ms，VictoriaMetrics 较低。高换新组的三轮 p99 中位数为 Hourwing 27.911 ms、VictoriaMetrics 40.523 ms，Hourwing 较低。</p>
+<p>即时导出分十片，首片在末 ACK 后 0.978–0.994 秒开始，最后一片最迟在 2.94 秒结束。广州保存的原始响应经采集时和之后的只读来宾复核，两次都按标签、时间戳和浮点位核对了 600 万即时点和 600 万正常重开点。独立本地审计另从回执复算 ACK、时序和资源指标。</p>
+<p>本节 RSS 为每格 60 个 ACK 后的进程样本最大值。CPU 为同一测量窗的数据库进程用户态与内核态累计秒数。正式稳态对照读取 30 分钟回放后半段的 RSS 样本中位数。固定机试跑在附录单列。</p>
+<div class="table-wrap"><table aria-label="广州固定机 10 万槽稳定与高换新试跑"><thead><tr><th scope="col">负载 · 配对轮 · 引擎</th><th scope="col">HTTP 确认点</th><th scope="col">即时读回点</th><th scope="col">正常重开点</th><th scope="col">请求 p99（ms）</th><th scope="col">进程 RSS 采样峰值（MiB）</th><th scope="col">数据库进程 CPU（秒）</th></tr></thead><tbody>
+<tr><th scope="row">稳定 · 1 · Hourwing</th><td>500,000</td><td>500,000</td><td>500,000</td><td>20.915</td><td>61.10</td><td>0.85</td></tr>
+<tr><th scope="row">稳定 · 1 · VictoriaMetrics</th><td>500,000</td><td>500,000</td><td>500,000</td><td>9.730</td><td>122.42</td><td>1.01</td></tr>
+<tr><th scope="row">稳定 · 2 · Hourwing</th><td>500,000</td><td>500,000</td><td>500,000</td><td>19.746</td><td>60.79</td><td>0.86</td></tr>
+<tr><th scope="row">稳定 · 2 · VictoriaMetrics</th><td>500,000</td><td>500,000</td><td>500,000</td><td>9.582</td><td>114.37</td><td>1.04</td></tr>
+<tr><th scope="row">稳定 · 3 · Hourwing</th><td>500,000</td><td>500,000</td><td>500,000</td><td>19.004</td><td>61.38</td><td>0.86</td></tr>
+<tr><th scope="row">稳定 · 3 · VictoriaMetrics</th><td>500,000</td><td>500,000</td><td>500,000</td><td>25.166</td><td>112.59</td><td>1.03</td></tr>
+<tr><th scope="row">高换新 · 1 · Hourwing</th><td>500,000</td><td>500,000</td><td>500,000</td><td>27.911</td><td>71.75</td><td>1.26</td></tr>
+<tr><th scope="row">高换新 · 1 · VictoriaMetrics</th><td>500,000</td><td>500,000</td><td>500,000</td><td>40.523</td><td>163.83</td><td>4.06</td></tr>
+<tr><th scope="row">高换新 · 2 · Hourwing</th><td>500,000</td><td>500,000</td><td>500,000</td><td>25.859</td><td>72.95</td><td>1.15</td></tr>
+<tr><th scope="row">高换新 · 2 · VictoriaMetrics</th><td>500,000</td><td>500,000</td><td>500,000</td><td>74.905</td><td>162.77</td><td>4.07</td></tr>
+<tr><th scope="row">高换新 · 3 · Hourwing</th><td>500,000</td><td>500,000</td><td>500,000</td><td>30.106</td><td>72.89</td><td>1.19</td></tr>
+<tr><th scope="row">高换新 · 3 · VictoriaMetrics</th><td>500,000</td><td>500,000</td><td>500,000</td><td>36.708</td><td>168.33</td><td>4.01</td></tr>
+</tbody></table></div>
 <h3 id="stage1-evidence-notes">测量与控制补充</h3>
 <p>W 的 C8 空接收端和 fdatasync 无 swap 补测均通过，补测与同一次已完成的 W 运行绑定。</p>
 <p>首版补测脚本在创建测试用例前退出，修订后沿用原 W 运行。</p>
