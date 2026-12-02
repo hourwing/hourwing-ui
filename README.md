@@ -1,12 +1,14 @@
 # Hourwing UI
 
-广州数字 IP 提供原版 Prometheus 网页和时羽基准页。单机 Rust 引擎 Hourwing 执行 PromQL，并提供标签、序列和 TSDB 状态。基准页收录公开报告，也可以在现有广州机上启动一轮独立的持续读写测试。
+广州演示站提供原版 Prometheus 网页和时羽基准页。单机 Rust 引擎 Hourwing 执行 PromQL，并提供标签、序列和 TSDB 状态。基准页收录公开报告，也可以在广州固定机上启动一轮独立的持续读写测试。
 
 ## 广州入口
 
-- [Prometheus 查询页](http://106.53.40.137/query) 可试用 `hourwing_demo_signal{instance="s0000"}`。
-- [Prometheus TSDB Status](http://106.53.40.137/tsdb-status) 展示 Hourwing 的序列数、时间范围和四组基数排名。可直接打开或刷新。
-- [时羽基准](http://106.53.40.137/bench/) 也可从 Prometheus 导航栏的 **Consoles** 打开。在同一页可启动实测或阅读[公开基准报告](http://106.53.40.137/bench/report-2026-11-24.html)。
+将下列地址中的 `EIP_IPV4` 替换为部署时配置的公网 IPv4。
+
+- Prometheus 查询页 `http://EIP_IPV4/query` 可试用 `hourwing_demo_signal{instance="s0000"}`。
+- Prometheus TSDB Status `http://EIP_IPV4/tsdb-status` 展示 Hourwing 的序列数、时间范围和四组基数排名。可直接打开或刷新。
+- 时羽基准 `http://EIP_IPV4/bench/` 也可从 Prometheus 导航栏的 **Consoles** 打开。在同一页可启动实测或阅读公开基准报告 `http://EIP_IPV4/bench/report-2026-11-24.html`。
 
 标准长测默认每 15 秒上报 10 万条序列，持续 1 小时，使用 4 个写入线程和 1 个独立查询线程。可选 30 秒上报及 3 或 6 小时的时长，写入和查询并发分别可调。默认配置计划写入 2,400 万点。页面把计划点数与实际发送、收到 HTTP 204 确认以及缺少的点数分别列出。
 
@@ -51,7 +53,9 @@ deploy/publish-http.sh unstage
 
 发布将静态文件安装到 `/opt/hourwing/ui-releases/UI_GIT_COMMIT/prometheus-ui`。Nginx 直接引用该目录。安装脚本检查运行中的引擎二进制、演示库实际目录、基准进程的 `TMPDIR` 和发布 SHA。激活失败时自动恢复当前公网配置和 UI。成功发布后，`deploy/publish-http.sh rollback` 可恢复上一个 UI 发布和对应的 Nginx 配置。首次静态发布的手动回退继续使用已验证的静态页面和 Hourwing API，并恢复上一版基准服务。发布和回退共用部署锁，不搬迁数据库。Nginx、引擎和基准服务各自可独立重启，静态版本上线后的验证使用以上 HTTP 验收命令。
 
-更新公开报告及其 JSON 数据时，在经过校验的 `/opt/hourwing/ui-sources/REPORT_GIT_COMMIT` 中运行 `deploy/publish-http.sh report PRIVATE_IPV4 EIP_IPV4 REPORT_GIT_COMMIT`。它先逐文件比对当前基准服务、表单和原版网页，再让 Nginx 从该提交直接提供两份报告文件。基准进程可以继续服务同一个实测编号。HTTP 验收失败会自动恢复之前的 Nginx 配置。成功时，前一份配置保存在 `/opt/hourwing/hourwing-report.previous.conf`。
+每个发布目录自带公开报告和 `benchmarks.json`。Nginx 和基准服务直接使用 `/opt/hourwing/ui-releases/UI_GIT_COMMIT`，`/opt/hourwing/ui-current` 指向已激活的版本。更新报告或其 JSON 数据时，提交后按上面的预览和 `activate` 流程发布新版本。激活会重启基准服务，正在进行的实测会中断。
+
+首次迁移前，线上 Nginx 可能仍从 `ui-sources` 提供报告和 JSON。首次激活新版本时，旧配置会被保存到回退包。确认线上配置和回退包都已改用发布目录后，才可以清理旧源码目录。
 
 云盘挂载在 `/data/hourwing`，程序放在 `/opt/hourwing`。正式引擎和采样服务通过兼容路径访问 `/data/hourwing/live/db`。实测进程的 `TMPDIR=/var/lib/hourwing-live/benchmarks` 对应 `/data/hourwing/live/benchmarks/production`。预览使用独立 DynamicUser 和 `StateDirectory=hourwing-live-preview`，进程内 `TMPDIR=/var/lib/hourwing-live-preview` 对应 `/data/hourwing/live/benchmarks/preview`。构建和测试目录放在 `/data/hourwing/build`。每轮实测结束后清理自己的临时库。
 
