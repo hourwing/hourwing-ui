@@ -49,11 +49,11 @@ deploy/publish-http.sh activate PRIVATE_IPV4 EIP_IPV4 UI_GIT_COMMIT
 deploy/publish-http.sh unstage
 ```
 
-发布将静态文件安装到 `/opt/hourwing-live/ui-releases/UI_GIT_COMMIT/prometheus-ui`。Nginx 直接引用该目录。安装脚本检查运行中的引擎二进制、演示库实际目录、基准进程的 `TMPDIR` 和发布 SHA。激活失败时自动恢复当前公网配置和 UI。成功发布后，`deploy/publish-http.sh rollback` 可恢复上一个 UI 发布和对应的 Nginx 配置。首次静态发布的手动回退继续使用已验证的静态页面和 Hourwing API，并恢复上一版基准服务。发布和回退共用部署锁，不搬迁数据库。Nginx、引擎和基准服务各自可独立重启，静态版本上线后的验证使用以上 HTTP 验收命令。
+发布将静态文件安装到 `/opt/hourwing/ui-releases/UI_GIT_COMMIT/prometheus-ui`。Nginx 直接引用该目录。安装脚本检查运行中的引擎二进制、演示库实际目录、基准进程的 `TMPDIR` 和发布 SHA。激活失败时自动恢复当前公网配置和 UI。成功发布后，`deploy/publish-http.sh rollback` 可恢复上一个 UI 发布和对应的 Nginx 配置。首次静态发布的手动回退继续使用已验证的静态页面和 Hourwing API，并恢复上一版基准服务。发布和回退共用部署锁，不搬迁数据库。Nginx、引擎和基准服务各自可独立重启，静态版本上线后的验证使用以上 HTTP 验收命令。
 
-更新公开报告及其 JSON 数据时，在经过校验的 `/opt/hourwing-live/ui-sources/REPORT_GIT_COMMIT` 中运行 `deploy/publish-http.sh report PRIVATE_IPV4 EIP_IPV4 REPORT_GIT_COMMIT`。它先逐文件比对当前基准服务、表单和原版网页，再让 Nginx 从该提交直接提供两份报告文件。基准进程可以继续服务同一个实测编号。HTTP 验收失败会自动恢复之前的 Nginx 配置。成功时，前一份配置保存在 `/opt/hourwing-live/hourwing-report.previous.conf`。
+更新公开报告及其 JSON 数据时，在经过校验的 `/opt/hourwing/ui-sources/REPORT_GIT_COMMIT` 中运行 `deploy/publish-http.sh report PRIVATE_IPV4 EIP_IPV4 REPORT_GIT_COMMIT`。它先逐文件比对当前基准服务、表单和原版网页，再让 Nginx 从该提交直接提供两份报告文件。基准进程可以继续服务同一个实测编号。HTTP 验收失败会自动恢复之前的 Nginx 配置。成功时，前一份配置保存在 `/opt/hourwing/hourwing-report.previous.conf`。
 
-正式引擎和采样服务通过兼容路径访问 `/data/hourwing/db`。实测进程的 `TMPDIR=/var/lib/hourwing-live/benchmarks` 对应 `/data/hourwing/benchmarks/production`。迁移完成后的预览使用独立 DynamicUser 和 `StateDirectory=hourwing-live-preview`，进程内 `TMPDIR=/var/lib/hourwing-live-preview` 对应 `/data/hourwing/benchmarks/preview`。脚本也识别目录切换前的 `/data/hourwing/live/` 布局。每轮实测结束后清理自己的临时库。
+云盘挂载在 `/data/hourwing`，程序放在 `/opt/hourwing`。正式引擎和采样服务通过兼容路径访问 `/data/hourwing/live/db`。实测进程的 `TMPDIR=/var/lib/hourwing-live/benchmarks` 对应 `/data/hourwing/live/benchmarks/production`。预览使用独立 DynamicUser 和 `StateDirectory=hourwing-live-preview`，进程内 `TMPDIR=/var/lib/hourwing-live-preview` 对应 `/data/hourwing/live/benchmarks/preview`。构建和测试目录放在 `/data/hourwing/build`。每轮实测结束后清理自己的临时库。
 
 ## 本机离线预览
 

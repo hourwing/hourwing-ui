@@ -13,14 +13,10 @@ live_layout() {
     live_data="$live_state/data"
     live_bench=/var/lib/hourwing-live/benchmarks
     mountpoint -q /data/hourwing
-    if [[ "$live_data" -ef /data/hourwing/db ]]; then
-        disk_data=/data/hourwing/db
-        disk_bench=/data/hourwing/benchmarks/production
-        disk_preview=/data/hourwing/benchmarks/preview
-    elif [[ "$live_data" -ef /data/hourwing/live/data ]]; then
-        disk_data=/data/hourwing/live/data
-        disk_bench=/data/hourwing/live/benchmarks
-        disk_preview=/data/hourwing/live/benchmarks-preview
+    if [[ "$live_data" -ef /data/hourwing/live/db ]]; then
+        disk_data=/data/hourwing/live/db
+        disk_bench=/data/hourwing/live/benchmarks/production
+        disk_preview=/data/hourwing/live/benchmarks/preview
     else
         echo 'Hourwing data directory is not on the expected cloud disk' >&2
         return 1

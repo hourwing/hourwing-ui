@@ -3,7 +3,7 @@ set -euo pipefail
 
 deploy=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "$deploy/live-layout.sh"
-base=/opt/hourwing-live
+base=/opt/hourwing
 live=/etc/nginx/conf.d/hourwing-live-http.conf
 stage=/etc/nginx/conf.d/hourwing-live-prometheus-stage.conf
 service=hourwing-live.service

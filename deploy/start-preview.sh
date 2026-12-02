@@ -9,15 +9,9 @@ live_lock
 live_layout
 live_engine
 
-if [[ "$disk_data" == /data/hourwing/db ]]; then
-    state=hourwing-live-preview
-    bench_dir=/var/lib/hourwing-live-preview
-    mounts=(--property=RequiresMountsFor=/var/lib/private/hourwing-live-preview)
-else
-    state=hourwing-live
-    bench_dir=/var/lib/hourwing-live/benchmarks-preview
-    mounts=(--property="RequiresMountsFor=$live_state" --property="InaccessiblePaths=$live_data")
-fi
+state=hourwing-live-preview
+bench_dir=/var/lib/hourwing-live-preview
+mounts=(--property=RequiresMountsFor=/var/lib/private/hourwing-live-preview)
 
 if systemctl is-active --quiet "$unit"; then
     systemctl stop "$unit"

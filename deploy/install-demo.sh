@@ -9,7 +9,7 @@ fi
 deploy=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source_root=$(dirname -- "$deploy")
 source "$deploy/live-layout.sh"
-base=/opt/hourwing-live
+base=/opt/hourwing
 release="$base/ui-releases/$1"
 service=hourwing-live.service
 dropin_dir="/etc/systemd/system/$service.d"
