@@ -46,19 +46,19 @@
     <text x="143" y="22" text-anchor="middle" fill="#a7f3d0" font-family="Inter, -apple-system, sans-serif" font-size="14" font-weight="600" letter-spacing="0.08em">RUST DISTRIBUTED TSDB · RF=2</text>
     <text x="0" y="132" fill="#ffffff" font-family="Inter, -apple-system, sans-serif" font-size="80" font-weight="700" letter-spacing="-0.03em">Hour<tspan fill="#6ee7b7">wing</tspan></text>
     <text x="0" y="196" fill="#d1fae5" font-family="Inter, -apple-system, sans-serif" font-size="27" font-weight="400">Strong-Durability Distributed Time Series Database</text>
-    <text x="0" y="236" fill="#86efac" font-family="Inter, -apple-system, sans-serif" font-size="20" font-weight="500">Dual-Disk fdatasync · 100% PromQL 3.16.0 · Single Binary</text>
+    <text x="0" y="236" fill="#86efac" font-family="Helvetica Neue, Arial, sans-serif" font-size="20" font-weight="500">Dual-Disk fdatasync before ACK · PromQL 3.16.0 · Single Binary</text>
     <g transform="translate(0, 290)">
       <rect x="0" y="0" width="198" height="72" rx="12" fill="#ffffff" fill-opacity="0.06" stroke="#6ee7b7" stroke-opacity="0.2"/>
-      <text x="18" y="27" fill="#a7f3d0" font-family="Inter, -apple-system, sans-serif" font-size="13">2M-SERIES WRITE</text>
-      <text x="18" y="56" fill="#ffffff" font-family="Inter, -apple-system, sans-serif" font-size="24" font-weight="700">529,467 /s</text>
+      <text x="18" y="27" fill="#a7f3d0" font-family="Helvetica Neue, Arial, sans-serif" font-size="12.5">2M-SERIES 60S AVG</text>
+      <text x="18" y="56" fill="#ffffff" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="700">529,467 /s</text>
 
       <rect x="216" y="0" width="198" height="72" rx="12" fill="#ffffff" fill-opacity="0.06" stroke="#6ee7b7" stroke-opacity="0.2"/>
-      <text x="234" y="27" fill="#a7f3d0" font-family="Inter, -apple-system, sans-serif" font-size="13">WRITE p99 LATENCY</text>
-      <text x="234" y="56" fill="#fbbf24" font-family="Inter, -apple-system, sans-serif" font-size="24" font-weight="700">11.5x Lower</text>
+      <text x="234" y="27" fill="#a7f3d0" font-family="Helvetica Neue, Arial, sans-serif" font-size="12.5">WRITE p99 VS VM</text>
+      <text x="234" y="56" fill="#fbbf24" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="700">91.3% Lower</text>
 
       <rect x="432" y="0" width="198" height="72" rx="12" fill="#ffffff" fill-opacity="0.06" stroke="#6ee7b7" stroke-opacity="0.2"/>
-      <text x="450" y="27" fill="#a7f3d0" font-family="Inter, -apple-system, sans-serif" font-size="13">PROMQL 3.16.0</text>
-      <text x="450" y="56" fill="#6ee7b7" font-family="Inter, -apple-system, sans-serif" font-size="24" font-weight="700">100% Pass</text>
+      <text x="450" y="27" fill="#a7f3d0" font-family="Helvetica Neue, Arial, sans-serif" font-size="12.5">PROMQL 3.16.0 EVAL</text>
+      <text x="450" y="56" fill="#6ee7b7" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="700">2,434 / 2,434</text>
     </g>
   </g>
   <g transform="translate(932, 315)">

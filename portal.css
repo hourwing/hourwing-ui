@@ -367,6 +367,12 @@ h1 {
   border: 1px solid var(--line);
   border-radius: 999px;
   padding: 4px 11px;
+  text-decoration: none;
+}
+
+a.badge-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .proof-strip {

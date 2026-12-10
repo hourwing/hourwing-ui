@@ -27,6 +27,7 @@
     <a href="/bench/" data-i18n="nav_bench">Benchmarks</a>
     <a href="/grafana/" data-i18n="nav_grafana">Live Data (Grafana)</a>
     <a href="/console/" data-i18n="nav_console">Console</a>
+    <a href="https://github.com/hourwing/hourwing" target="_blank" rel="noopener noreferrer">GitHub</a>
     <button id="lang-toggle" type="button" class="lang-btn" aria-label="Switch language">中文</button>
   </nav>
 </header>
@@ -42,10 +43,10 @@
       <div class="hero-actions">
         <a class="btn btn-primary" href="/console/" data-i18n="cta_console">Open Live Console</a>
         <a class="btn btn-secondary" href="/bench/" data-i18n="cta_bench">View Benchmarks &amp; Reliability</a>
-        <a class="btn btn-ghost" href="#quickstart" data-i18n="cta_quick">Deployment Preview</a>
+        <a class="btn btn-ghost" href="#quickstart" data-i18n="cta_quick">30s Quickstart</a>
       </div>
       <div class="hero-badges" aria-label="Key specifications">
-        <span class="badge-chip" data-i18n="badge_license">Apache-2.0 (Pre-Release Prep)</span>
+        <a class="badge-chip" href="https://github.com/hourwing/hourwing" target="_blank" rel="noopener noreferrer" data-i18n="badge_license">Apache-2.0 · Open Source on GitHub ↗</a>
         <span class="badge-chip" data-i18n="badge_promql">PromQL 3.16.0 Official Eval Corpus 2,434 / 2,434 (100%)</span>
         <span class="badge-chip" data-i18n="badge_role">Optional Role Split (--role=all|gateway|storage)</span>
         <span class="badge-chip" data-i18n="badge_tla">TLA+ / TLC + 23,000-Seed Fault Simulation</span>
@@ -216,43 +217,44 @@
   <section class="panel" id="quickstart" aria-labelledby="quick-title">
     <div class="section-head">
       <div>
-        <div class="section-kicker" data-i18n="quick_kicker">DEPLOYMENT WORKFLOW PREVIEW</div>
-        <h2 id="quick-title" data-i18n="quick_title">Deployment Workflow Preview (Runnable Upon Public Release)</h2>
+        <div class="section-kicker" data-i18n="quick_kicker">QUICKSTART</div>
+        <h2 id="quick-title" data-i18n="quick_title">30-Second Quickstart (Local 3-Node RF=2 Cluster)</h2>
       </div>
       <a class="text-link" href="/bench/api/evolution" download="hourwing-benchmark-results.json" data-i18n="download_json">Download Structured Benchmark Results JSON ↓</a>
     </div>
     <p class="section-desc" data-i18n="quick_desc">
-      Repository release preparation is in its final stage (Apache-2.0 source and prebuilt binaries coming soon). Below is a preview of the local 3-node Docker Compose workflow (3 separate volumes on one host for evaluation — not physical multi-disk failure domains). Today, you can immediately explore the live cluster in <a href="/console/">/console/</a>, run ad-hoc PromQL in <a href="/grafana/explore">/grafana/explore</a>, or download the structured benchmark results JSON.
+      Apache-2.0 source is open on GitHub (github.com/hourwing/hourwing); tagged prebuilt binaries (v0.1.0) will follow once active M1 development wraps up. Run the local 3-node Docker Compose stack below (3 separate volumes on one host for evaluation — not physical multi-disk failure domains), or explore the live cluster in /console/ and /grafana/explore.
     </p>
     <div class="code-grid">
       <div class="code-card">
         <div class="code-head">
-          <span data-i18n="code1_title">1. Clone &amp; start local 3-node cluster + Prometheus + Grafana (upon public release)</span>
+          <span data-i18n="code1_title">1. Clone &amp; start local 3-node RF=2 cluster + stateless gateway + Grafana</span>
           <button type="button" class="copy-btn" data-copy-target="cmd-start" data-i18n="copy_btn">Copy</button>
         </div>
-        <pre id="cmd-start"><code># Preview workflow — executable once the Apache-2.0 repository goes public
-git clone https://github.com/hourwing/hourwing.git
+        <pre id="cmd-start"><code>git clone https://github.com/hourwing/hourwing.git
 cd hourwing/deploy/docker-compose
 docker compose up -d --build
 
-# Check readiness probes on all three nodes
-curl -s http://localhost:9201/-/ready
-curl -s http://localhost:9202/-/ready
-curl -s http://localhost:9203/-/ready</code></pre>
+# Check readiness probes on gateway (9200) and all three storage nodes
+curl -fsS http://localhost:9200/-/ready
+curl -fsS http://localhost:9201/-/ready
+curl -fsS http://localhost:9202/-/ready
+curl -fsS http://localhost:9203/-/ready</code></pre>
       </div>
       <div class="code-card">
         <div class="code-head">
-          <span data-i18n="code2_title">2. Query back, inspect cluster CLI &amp; test SIGKILL in-place recovery</span>
+          <span data-i18n="code2_title">2. Query back across nodes, inspect CLI &amp; test crash recovery</span>
           <button type="button" class="copy-btn" data-copy-target="cmd-verify" data-i18n="copy_btn">Copy</button>
         </div>
-        <pre id="cmd-verify"><code># Instant PromQL query (read via Node 2 from metrics written to Node 1)
-curl -sG 'http://localhost:9202/api/v1/query' --data-urlencode 'query=up'
+        <pre id="cmd-verify"><code># Cross-entry PromQL query (read via Node 2 from metrics written to Node 1)
+curl -fsSG 'http://localhost:9202/r/quickstart/api/v1/query' \
+  --data-urlencode 'query=sum(hourwing_write_requests)'
 
 # Inspect topology, Raft leader, RF=2 watermarks &amp; built-in self-monitoring
-hourwing status --url http://localhost:9201
+hourwing status --url http://localhost:9200
 
-# Abruptly SIGKILL Node 3 (writes fail-closed while under-replicated), then recover in place
-docker kill hourwing-3 &amp;&amp; docker compose up -d hourwing-3</code></pre>
+# Stop Node 3 abruptly, verify survivors keep serving, then rejoin its original disk
+docker compose stop -t 0 hourwing-3 &amp;&amp; docker compose start hourwing-3</code></pre>
       </div>
     </div>
   </section>
@@ -353,6 +355,7 @@ docker kill hourwing-3 &amp;&amp; docker compose up -d hourwing-3</code></pre>
       <a href="/bench/" data-i18n="nav_bench">Benchmarks</a>
       <a href="/grafana/" data-i18n="nav_grafana">Live Data (Grafana)</a>
       <a href="/console/" data-i18n="nav_console">Console</a>
+      <a href="https://github.com/hourwing/hourwing" target="_blank" rel="noopener noreferrer">GitHub</a>
       <a href="/LICENSE">LICENSE</a>
     </div>
   </div>
