@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Python Unit Tests & JS Syntax Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check JS syntax
+        run: |
+          node --check portal.js
+          node --check evolution.js
+          node --check console.js
+      - name: Validate evolution.json
+        run: python3 -m json.tool evolution.json >/dev/null
+      - name: Run Python unit tests
+        run: python3 -m unittest test_ui_release.py test_http_rollback.py test_live_benchmark.py -v

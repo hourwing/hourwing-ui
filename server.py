@@ -162,7 +162,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if not self.allowed_host():
-            return self.send_data(403, {"error": "请求地址不匹配"})
+            return self.send_data(403, {"error": "Host header mismatch"})
         url = urlsplit(self.path)
         path = url.path
         if path in ("/report-2026-11-24.html", "/evolution.html"):
@@ -178,38 +178,38 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/run":
             run_ids = parse_qs(url.query, keep_blank_values=True).get("run_id")
             if run_ids is not None and (len(run_ids) != 1 or not re.fullmatch(r"[0-9a-f]{32}", run_ids[0])):
-                return self.send_data(400, {"error": "实测编号无效"})
+                return self.send_data(400, {"error": "Invalid benchmark run ID"})
             if not self.server.benchmark_configured:
-                return self.send_data(200, {"state": "unavailable", "run_id": None, "error": "未配置实时实测引擎"})
+                return self.send_data(200, {"state": "unavailable", "run_id": None, "error": "Live benchmark engine is not configured"})
             snapshot = self.server.benchmark.status()
             if run_ids is not None and run_ids[0] != snapshot["run_id"]:
-                return self.send_data(404, {"error": "此实测记录已不可用"})
+                return self.send_data(404, {"error": "Benchmark run record is no longer available"})
             return self.send_data(200, snapshot)
-        self.send_data(404, {"error": "未找到"})
+        self.send_data(404, {"error": "Not found"})
 
     def do_POST(self):
         if urlsplit(self.path).path != "/api/run":
-            return self.send_data(404, {"error": "未找到"})
+            return self.send_data(404, {"error": "Not found"})
         host = self.headers.get("Host", "")
         origin = self.headers.get("Origin")
         if not self.allowed_host() or origin not in ("https://" + host, "http://" + host):
-            return self.send_data(403, {"error": "请求来源无效"})
+            return self.send_data(403, {"error": "Invalid request origin"})
         if self.headers.get_content_type() != "application/json" or self.headers.get("Transfer-Encoding"):
-            return self.send_data(415, {"error": "需要 JSON 格式的实测参数"})
+            return self.send_data(415, {"error": "JSON benchmark parameters required"})
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 256:
-                return self.send_data(413, {"error": "请求大小超限"})
+                return self.send_data(413, {"error": "Request payload too large"})
             data = json.loads(self.rfile.read(length))
             if not isinstance(data, dict) or data.keys() - BENCHMARK_PARAMETERS or any(value is None for value in data.values()):
                 raise ValueError("Invalid benchmark parameters")
             snapshot = self.server.benchmark.start(**data)
         except BenchmarkBusy:
-            return self.send_data(409, {"error": "已有实测正在运行，请稍候", "run_id": self.server.benchmark.status()["run_id"]})
+            return self.send_data(409, {"error": "A benchmark run is already in progress", "run_id": self.server.benchmark.status()["run_id"]})
         except BenchmarkUnavailable:
-            return self.send_data(503, {"error": "实时实测暂不可用"})
+            return self.send_data(503, {"error": "Live benchmark service is temporarily unavailable"})
         except ValueError:
-            return self.send_data(400, {"error": "实测参数无效，请检查序列数、间隔、时长、并发数和批次大小"})
+            return self.send_data(400, {"error": "Invalid benchmark parameters: check series, interval, duration, concurrency, and batch size"})
         self.send_data(202, snapshot)
 
     def log_message(self, fmt, *args):
