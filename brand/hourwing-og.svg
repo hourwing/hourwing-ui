@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="Hourwing — Strong-Durability Distributed TSDB in Rust">
+  <defs>
+    <linearGradient id="og-bg" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#071e19"/>
+      <stop offset="55%" stop-color="#0f362e"/>
+      <stop offset="100%" stop-color="#0a4a3d"/>
+    </linearGradient>
+    <radialGradient id="og-glow" cx="920" cy="315" r="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.22"/>
+      <stop offset="60%" stop-color="#10b981" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="og-top" x1="32" y1="10" x2="32" y2="27" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a7f3d0"/>
+      <stop offset="58%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+    <linearGradient id="og-mid" x1="32" y1="24" x2="32" y2="33" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5eead4"/>
+      <stop offset="100%" stop-color="#14b8a6"/>
+    </linearGradient>
+    <linearGradient id="og-bot" x1="32" y1="54" x2="32" y2="37" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="55%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="og-core" x1="32" y1="24" x2="32" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="52%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#og-bg)"/>
+  <rect width="1200" height="630" fill="url(#og-glow)"/>
+  <g stroke="#6ee7b7" stroke-opacity="0.08" stroke-width="1">
+    <line x1="0" y1="126" x2="1200" y2="126"/>
+    <line x1="0" y1="252" x2="1200" y2="252"/>
+    <line x1="0" y1="378" x2="1200" y2="378"/>
+    <line x1="0" y1="504" x2="1200" y2="504"/>
+    <line x1="760" y1="0" x2="760" y2="630"/>
+    <line x1="920" y1="0" x2="920" y2="630"/>
+    <line x1="1080" y1="0" x2="1080" y2="630"/>
+  </g>
+  <g transform="translate(88, 120)">
+    <rect x="0" y="0" width="286" height="34" rx="17" fill="#10b981" fill-opacity="0.16" stroke="#34d399" stroke-opacity="0.35"/>
+    <text x="143" y="22" text-anchor="middle" fill="#a7f3d0" font-family="Inter, -apple-system, sans-serif" font-size="14" font-weight="600" letter-spacing="0.08em">RUST DISTRIBUTED TSDB · RF=2</text>
+    <text x="0" y="132" fill="#ffffff" font-family="Inter, -apple-system, sans-serif" font-size="80" font-weight="700" letter-spacing="-0.03em">Hour<tspan fill="#6ee7b7">wing</tspan></text>
+    <text x="0" y="196" fill="#d1fae5" font-family="Inter, -apple-system, sans-serif" font-size="27" font-weight="400">Strong-Durability Distributed Time Series Database</text>
+    <text x="0" y="236" fill="#86efac" font-family="Inter, -apple-system, sans-serif" font-size="20" font-weight="500">Dual-Disk fdatasync · 100% PromQL 3.16.0 · Single Binary</text>
+    <g transform="translate(0, 290)">
+      <rect x="0" y="0" width="198" height="72" rx="12" fill="#ffffff" fill-opacity="0.06" stroke="#6ee7b7" stroke-opacity="0.2"/>
+      <text x="18" y="27" fill="#a7f3d0" font-family="Inter, -apple-system, sans-serif" font-size="13">2M-SERIES WRITE</text>
+      <text x="18" y="56" fill="#ffffff" font-family="Inter, -apple-system, sans-serif" font-size="24" font-weight="700">529,467 /s</text>
+
+      <rect x="216" y="0" width="198" height="72" rx="12" fill="#ffffff" fill-opacity="0.06" stroke="#6ee7b7" stroke-opacity="0.2"/>
+      <text x="234" y="27" fill="#a7f3d0" font-family="Inter, -apple-system, sans-serif" font-size="13">WRITE p99 LATENCY</text>
+      <text x="234" y="56" fill="#fbbf24" font-family="Inter, -apple-system, sans-serif" font-size="24" font-weight="700">11.5x Lower</text>
+
+      <rect x="432" y="0" width="198" height="72" rx="12" fill="#ffffff" fill-opacity="0.06" stroke="#6ee7b7" stroke-opacity="0.2"/>
+      <text x="450" y="27" fill="#a7f3d0" font-family="Inter, -apple-system, sans-serif" font-size="13">PROMQL 3.16.0</text>
+      <text x="450" y="56" fill="#6ee7b7" font-family="Inter, -apple-system, sans-serif" font-size="24" font-weight="700">100% Pass</text>
+    </g>
+  </g>
+  <g transform="translate(932, 315)">
+    <circle cx="0" cy="0" r="176" fill="none" stroke="#6ee7b7" stroke-opacity="0.14" stroke-width="1.5" stroke-dasharray="6 8"/>
+    <circle cx="0" cy="0" r="134" fill="#08241e" fill-opacity="0.7" stroke="#34d399" stroke-opacity="0.28" stroke-width="1.5"/>
+    <g transform="translate(-112, -112) scale(3.5)">
+      <path d="M29.2 26.2 L8.5 10.5 L21.8 10.5 L30.8 21.8 Z" fill="url(#og-top)"/>
+      <path d="M34.8 26.2 L55.5 10.5 L42.2 10.5 L33.2 21.8 Z" fill="url(#og-top)"/>
+      <path d="M23.8 32 L6 24.4 L17.4 24.4 L25.2 29.4 Z" fill="url(#og-mid)"/>
+      <path d="M40.2 32 L58 24.4 L46.6 24.4 L38.8 29.4 Z" fill="url(#og-mid)"/>
+      <path d="M29.2 37.8 L13.5 53.5 L24.8 53.5 L30.8 42.2 Z" fill="url(#og-bot)"/>
+      <path d="M34.8 37.8 L50.5 53.5 L39.2 53.5 L33.2 42.2 Z" fill="url(#og-bot)"/>
+      <path d="M32 24.8 L38.2 32 L32 39.2 L25.8 32 Z" fill="url(#og-core)"/>
+    </g>
+  </g>
+</svg>

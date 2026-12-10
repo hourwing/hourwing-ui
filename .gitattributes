@@ -1,0 +1,3 @@
+deploy/prometheus-ui/** -text -whitespace linguist-vendored
+deploy/prometheus-ui/assets/*.css -diff
+deploy/prometheus-ui/assets/*.js -diff

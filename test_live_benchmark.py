@@ -1,0 +1,727 @@
+# SPDX-License-Identifier: Apache-2.0
+import http.client
+import json
+import os
+import queue
+import struct
+import tempfile
+import threading
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest.mock import patch
+
+from benchmark_observability import Latencies, disk_usage
+from benchmark_queries import QUERY_KINDS, QueryOracle
+from benchmark_workload import BUCKET, AckLedger, ServiceWorkload, labels, sample_value
+from live_benchmark import BenchmarkBusy, BenchmarkUnavailable, LiveBenchmark, _Run
+from remote_write import remote_write, varint
+from server import Handler, PageServer
+
+
+_ENGINE = '''#!/usr/bin/env python3
+import json
+import os
+import signal
+import sys
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+mode = Path(__file__).parent.name
+log_path = Path(__file__).with_name("events.jsonl")
+assert sys.argv[1:4] == ["--listen", "127.0.0.1:0", "--data-dir"]
+assert sys.argv[5:] == ["--threads", "1"]
+data_dir = Path(sys.argv[4])
+assert data_dir.is_dir() and data_dir.stat().st_mode & 0o077 == 0
+(data_dir / "test-data").write_text("private benchmark data")
+
+def record(**event):
+    with log_path.open("a") as out:
+        out.write(json.dumps(event) + "\\n")
+
+if mode == "ignore-term":
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+record(pid=os.getpid(), data_dir=str(data_dir))
+if mode == "exit":
+    sys.exit(7)
+if mode == "bad-port":
+    print("hourwing: listening on 127.0.0.1:0", file=sys.stderr, flush=True)
+if mode in ("ignore-term", "bad-port", "no-port"):
+    time.sleep(30)
+    sys.exit(8)
+
+class Writer(BaseHTTPRequestHandler):
+    request_count = 0
+
+    def do_POST(self):
+        assert self.path == "/api/v1/write"
+        assert self.headers["Content-Type"] == "application/x-protobuf"
+        assert self.headers["Content-Encoding"] == "snappy"
+        assert self.headers["X-Prometheus-Remote-Write-Version"] == "0.1.0"
+        payload = self.rfile.read(int(self.headers["Content-Length"]))
+        Writer.request_count += 1
+        record(payload=payload.hex(), received_at=time.monotonic())
+        if mode == "exit-after-write":
+            os._exit(9)
+        if mode == "stall":
+            time.sleep(30)
+        if mode == "slow-first" and Writer.request_count == 1:
+            time.sleep(1.2)
+        if mode == "reject" and Writer.request_count == 2:
+            self.send_response(302)
+            self.send_header("Location", "/do-not-follow")
+        else:
+            self.send_response(204)
+        self.end_headers()
+
+with HTTPServer(("127.0.0.1", 0), Writer) as server:
+    print(f"hourwing: listening on 127.0.0.1:{server.server_port}", file=sys.stderr, flush=True)
+    server.serve_forever()
+'''
+
+
+class LiveBenchmarkTest(unittest.TestCase):
+    def setUp(self):
+        workspace = tempfile.TemporaryDirectory(prefix="test-live-benchmark-")
+        self.addCleanup(workspace.cleanup)
+        self.workspace = Path(workspace.name)
+
+    def engine(self, mode):
+        directory = self.workspace / mode
+        directory.mkdir()
+        binary = directory / "hourwing"
+        binary.write_text(_ENGINE)
+        binary.chmod(0o700)
+        return binary
+
+    def executor(self, binary):
+        benchmark = LiveBenchmark(binary)
+        self.addCleanup(benchmark.close)
+        return benchmark
+
+    @staticmethod
+    def events(binary):
+        log = binary.with_name("events.jsonl")
+        return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+
+    def wait_for(self, condition):
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            result = condition()
+            if result:
+                return result
+            time.sleep(0.01)
+        self.fail("Timed out waiting for benchmark progress")
+
+    def finished(self, benchmark):
+        def terminal_status():
+            progress = benchmark.status()
+            if progress["state"] in {"completed", "failed", "closed"}:
+                return progress
+
+        return self.wait_for(terminal_status)
+
+    def assert_cleaned(self, event):
+        self.assertFalse(Path(event["data_dir"]).parent.exists())
+        with self.assertRaises(ProcessLookupError):
+            os.kill(event["pid"], 0)
+
+    def test_validates_input_and_reports_unavailable_separately(self):
+        disabled = self.executor(None)
+        self.assertEqual(disabled.status()["state"], "idle")
+        for parameters in (
+            (True, 1, 2), (1.0, 1, 2), ("1", 1, 2), (0, 1, 2), (10001, 1, 2),
+            (1, False, 2), (1, 0, 2), (1, 31, 32), (1, 1, 1), (1, 1, 61), (1, 3, 2),
+        ):
+            with self.subTest(parameters=parameters), self.assertRaises(ValueError):
+                disabled.start(*parameters)
+        non_executable = self.workspace / "non-executable"
+        non_executable.touch()
+        for binary in (None, self.workspace / "missing", self.workspace, non_executable):
+            with self.subTest(binary=binary), self.assertRaises(BenchmarkUnavailable):
+                self.executor(binary).start(1, 1, 2)
+
+    def test_paced_batches_acknowledgements_and_restart(self):
+        binary = self.engine("ok")
+        benchmark = self.executor(str(binary))
+        benchmark_root = self.workspace / "benchmark-disk"
+        benchmark_root.mkdir()
+        timestamp_ms = 1_700_000_000_000
+        with patch.dict(os.environ, {"TMPDIR": str(benchmark_root)}), patch("live_benchmark._BATCH_SIZE", 2), patch(
+            "live_benchmark.time.time_ns", return_value=timestamp_ms * 1000000
+        ):
+            starting = benchmark.start(3, 1, 2)
+            self.assertEqual(starting["state"], "starting")
+            self.assertEqual(starting["acknowledged_requests"], 0)
+            self.assertIsNone(starting["p95_ack_ms"])
+            result = self.finished(benchmark)
+
+        self.assertEqual(result["state"], "completed", result)
+        self.assertEqual(result["run_id"], starting["run_id"])
+        self.assertEqual(result["sent_requests"], 4)
+        self.assertEqual(result["sent_samples"], 6)
+        self.assertEqual(result["acknowledged_requests"], 4)
+        self.assertEqual(result["acknowledged_samples"], 6)
+        self.assertEqual(result["failed_requests"], 0)
+        self.assertGreaterEqual(result["elapsed_seconds"], 2)
+        self.assertAlmostEqual(result["samples_per_second"], 6 / result["elapsed_seconds"])
+        self.assertGreater(result["p95_ack_ms"], 0)
+        self.assertEqual(benchmark.status(), result)
+        events = self.events(binary)
+        expected_payloads = [
+            remote_write([
+                {
+                    "labels": {"__name__": "hourwing_benchmark_sample", "series": f"s{index:05d}"},
+                    "value_bits": "3ff0000000000000",
+                    "timestamp_ms": timestamp_ms + tick,
+                }
+                for index in indices
+            ]).hex()
+            for tick in (0, 1)
+            for indices in ((0, 1), (2,))
+        ]
+        self.assertEqual([event["payload"] for event in events[1:]], expected_payloads)
+        self.assertEqual(Path(events[0]["data_dir"]).parent.parent, benchmark_root)
+        self.assert_cleaned(events[0])
+        self.assertEqual(list(benchmark_root.iterdir()), [])
+
+        restarted = benchmark.start(1, 2, 2)
+        self.assertNotEqual(restarted["run_id"], result["run_id"])
+        result = self.finished(benchmark)
+        self.assertEqual(result["state"], "completed", result)
+        self.assertEqual(result["acknowledged_samples"], 1)
+        second_start = self.events(binary)[len(events)]
+        self.assertNotEqual(events[0]["data_dir"], second_start["data_dir"])
+        self.assert_cleaned(second_start)
+
+    def test_configured_tmpdir_does_not_fall_back(self):
+        binary = self.engine("ok")
+        benchmark = self.executor(binary)
+        with patch.dict(os.environ, {"TMPDIR": str(self.workspace / "missing")}, clear=False):
+            benchmark.start(1, 1, 2)
+            result = self.finished(benchmark)
+        self.assertEqual(result["state"], "failed")
+        self.assertIn("FileNotFoundError", result["error"])
+        self.assertEqual(self.events(binary), [])
+
+    def test_only_http_204_increments_acknowledgements(self):
+        binary = self.engine("reject")
+        benchmark = self.executor(binary)
+        with patch("live_benchmark._BATCH_SIZE", 2):
+            benchmark.start(3, 1, 2)
+            result = self.finished(benchmark)
+        self.assertEqual(result["state"], "failed")
+        self.assertIn("HTTP 302", result["error"])
+        self.assertEqual(result["sent_requests"], 2)
+        self.assertEqual(result["sent_samples"], 3)
+        self.assertEqual(result["acknowledged_requests"], 1)
+        self.assertEqual(result["acknowledged_samples"], 2)
+        self.assertEqual(result["failed_requests"], 1)
+        events = self.events(binary)
+        self.assertEqual(len(events), 3)
+        self.assert_cleaned(events[0])
+
+    def test_slow_ack_skips_a_missed_tick(self):
+        binary = self.engine("slow-first")
+        benchmark = self.executor(binary)
+        with patch("live_benchmark._REQUEST_TIMEOUT", 2):
+            benchmark.start(1, 1, 3)
+            result = self.finished(benchmark)
+        self.assertEqual(result["state"], "completed", result)
+        self.assertEqual(result["acknowledged_samples"], 2)
+        self.assertGreaterEqual(result["p95_ack_ms"], 1200)
+        started, first, second = self.events(binary)
+        self.assertGreater(second["received_at"] - first["received_at"], 1.75)
+        self.assert_cleaned(started)
+
+    def test_close_stops_active_writes_and_removes_data(self):
+        binary = self.engine("ok")
+        benchmark = self.executor(binary)
+        benchmark.start(1, 30, 30)
+        self.wait_for(lambda: benchmark.status()["acknowledged_requests"] == 1)
+        benchmark.close()
+        result = benchmark.status()
+        self.assertEqual(result["state"], "closed")
+        self.assertEqual(result["acknowledged_samples"], 1)
+        started, _ = self.events(binary)
+        self.assert_cleaned(started)
+
+    def test_startup_failures_leave_no_process_or_data(self):
+        for mode, error in (("exit", "status 7"), ("bad-port", "invalid loopback port"), ("no-port", "startup timeout")):
+            with self.subTest(mode=mode):
+                binary = self.engine(mode)
+                benchmark = self.executor(binary)
+                benchmark.start(1, 1, 2)
+                result = self.finished(benchmark)
+                self.assertEqual(result["state"], "failed")
+                self.assertIn(error, result["error"])
+                self.assertEqual(result["acknowledged_samples"], 0)
+                self.assertEqual(result["failed_requests"], 0)
+                self.assert_cleaned(self.events(binary)[0])
+
+    def test_write_transport_failures_leave_no_process_or_data(self):
+        for mode in ("exit-after-write", "stall"):
+            with self.subTest(mode=mode):
+                binary = self.engine(mode)
+                benchmark = self.executor(binary)
+                benchmark.start(1, 1, 2)
+                result = self.finished(benchmark)
+                self.assertEqual(result["state"], "failed")
+                self.assertIn("Benchmark write failed", result["error"])
+                self.assertEqual(result["sent_requests"], 1)
+                self.assertEqual(result["acknowledged_requests"], 0)
+                self.assertEqual(result["failed_requests"], 1)
+                self.assertIsNone(result["p95_ack_ms"])
+                self.assert_cleaned(self.events(binary)[0])
+
+    def test_concurrent_executors_share_slot_until_close_cleans_up(self):
+        binary = self.engine("ignore-term")
+        first = self.executor(binary)
+        second = self.executor(binary)
+        barrier = threading.Barrier(2)
+
+        def race(benchmark):
+            barrier.wait(timeout=4)
+            try:
+                benchmark.start(1, 1, 2)
+            except BenchmarkBusy:
+                return None
+            return benchmark
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            attempts = [pool.submit(race, benchmark) for benchmark in (first, second)]
+            winners = [result for attempt in attempts if (result := attempt.result()) is not None]
+        self.assertEqual(len(winners), 1)
+        winner = winners[0]
+        loser = second if winner is first else first
+        event = self.wait_for(lambda: self.events(binary))[0]
+        with self.assertRaises(BenchmarkBusy):
+            winner.start(1, 1, 2)
+        winner.close()
+        winner.close()
+        self.assertEqual(winner.status()["state"], "closed")
+        self.assert_cleaned(event)
+        with self.assertRaises(BenchmarkUnavailable):
+            winner.start(1, 1, 2)
+        self.assertEqual(loser.start(1, 1, 2)["state"], "starting")
+        loser.close()
+
+
+class BenchmarkAccountingTest(unittest.TestCase):
+    def test_default_plan_and_bounded_ledger(self):
+        run = _Run(100_000, 15, 3600, "service", 4, 1, 1000)
+        snapshot = run.snapshot()
+        self.assertEqual(snapshot["planned_samples"], 24_000_000)
+        self.assertEqual(snapshot["planned_requests"], 24_000)
+        self.assertEqual(snapshot["missing_samples"], snapshot["planned_samples"])
+        self.assertEqual(snapshot["settled_missing_samples"], 0)
+        self.assertIsNone(snapshot["p99_ack_ms"])
+
+        largest = _Run(100_000, 15, 21_600, "service", 16, 8, 20)
+        ledger = AckLedger(largest.ticks, largest.batches)
+        self.assertLess(len(ledger._bits), 1_000_000)
+        ledger.settle(1, batch=0, points=20)
+        ledger.settle(1, largest.batches - 1)
+        self.assertEqual(ledger.frontier, -1)
+        ledger.settle(0, batch=1, points=20)
+        ledger.settle(0, largest.batches - 1)
+        self.assertEqual(ledger.frontier, 1)
+        self.assertTrue(ledger.acknowledged(0, 1))
+        self.assertTrue(ledger.acknowledged(1, 0))
+        self.assertFalse(ledger.acknowledged(0, 0))
+        self.assertEqual(ledger.points[:2], [20, 20])
+
+    def test_series_identity_and_histogram_shape(self):
+        workload = ServiceWorkload(83, 15, 20, 1_700_000_000_123)
+        self.assertEqual([workload.count(batch, batch + 1) for batch in range(5)], [20, 20, 20, 20, 3])
+        self.assertEqual(workload.timestamp(2) - workload.timestamp(1), 15_000)
+        keys = {tuple(sorted(labels(index).items())) for index in range(320)}
+        self.assertEqual(len(keys), 320)
+        self.assertGreater(len({labels(index)["service"] for index in range(320)}), 4)
+        self.assertGreater(len({labels(index)["cluster"] for index in range(320)}), 2)
+        bucket_indices = [index for index in range(16) if labels(index)["__name__"] == BUCKET]
+        self.assertEqual(len(bucket_indices), 11)
+        for tick in (0, 1, 12, 1440):
+            counters = [sample_value(index, tick) for index in bucket_indices]
+            self.assertEqual(counters, sorted(counters))
+            self.assertEqual(counters[-1], sample_value(13, tick))
+        for index in [0, *bucket_indices, 13, 14, 15]:
+            values = [sample_value(index, tick) for tick in range(30)]
+            self.assertEqual(values, sorted(values))
+            self.assertGreater(values[-1], values[0])
+        self.assertNotEqual(sample_value(1, 0), sample_value(1, 1))
+        self.assertEqual(workload.batch(4, 2), workload.batch(4, 2))
+        self.assertNotEqual(workload.batch(4, 2)[0], workload.batch(4, 3)[0])
+
+    def test_query_oracle_flags_wrong_exact_values(self):
+        workload = ServiceWorkload(3, 1, 1000, 1_700_000_000_123)
+        ledger = AckLedger(2, 1)
+        ledger.settle(0, batch=0, points=3)
+        ledger.settle(1)
+        oracle = QueryOracle(workload, ledger)
+
+        class WrongValue:
+            @staticmethod
+            def range(_expression, start, end, step):
+                assert end - start == 3_600_000 and step == 1
+                return {
+                    "resultType": "matrix",
+                    "result": [{"metric": labels(1), "values": [[workload.timestamp(0) / 1000, "7"]]}],
+                }, 2.0
+
+        result = oracle.measure(WrongValue(), "instance_range", 1, 0, 0)
+        self.assertEqual(result.status, "incorrect")
+        self.assertEqual(result.count, 1)
+        self.assertEqual(result.elapsed_ms, 2.0)
+
+    def test_full_queues_drop_planned_batches_without_changing_cardinality(self):
+        benchmark = LiveBenchmark(None)
+        run = _Run(83, 1, 1, "service", 2, 1, 20)
+        workload = ServiceWorkload(run.series, run.interval_seconds, run.batch_size, 1_700_000_000_123)
+        ledger = AckLedger(run.ticks, run.batches)
+        oracle = QueryOracle(workload, ledger)
+        queues = [queue.Queue(maxsize=1), queue.Queue(maxsize=1)]
+        with patch.object(benchmark, "_wait_until", return_value=True), patch("live_benchmark.time.monotonic", return_value=0):
+            benchmark._schedule_batches(None, run, oracle, queues, 0, 1, threading.Event())
+        self.assertEqual([pending.get_nowait()[:2] for pending in queues], [(0, 0), (0, 1)])
+        self.assertEqual(run.snapshot()["dropped_batches"], 3)
+        self.assertEqual(run.snapshot()["settled_missing_samples"], 43)
+        self.assertEqual(ledger.frontier, -1)
+        for batch in range(2):
+            ledger.settle(0, batch=batch, points=20)
+        self.assertEqual(ledger.frontier, 0)
+        self.assertEqual(ledger.points, [40])
+
+    def test_latency_summary_uses_bounded_storage(self):
+        timings = Latencies()
+        for sample in range(1, 101):
+            timings.add(sample)
+        self.assertEqual(timings.quantiles(), (95, 99))
+        for sample in range(101, 5001):
+            timings.add(sample)
+        self.assertEqual(timings.count, 5000)
+        self.assertIsNone(timings._exact)
+        for actual, exact in zip(timings.quantiles(), (4750, 4950)):
+            self.assertGreaterEqual(actual, exact)
+            self.assertLessEqual(actual, exact * 1.02)
+
+    def test_disk_splits_persisted_pages_from_index_and_wal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "wal").mkdir()
+            (root / "data").mkdir()
+            (root / "wal/0000.wal").write_bytes(b"x" * 13)
+            (root / "MANIFEST").write_bytes(b"x" * 3)
+            (root / "data/cat-0000.cdc").write_bytes(b"labels")
+            pages, index = b"pages", b"index blocks"
+            fields = [1, 0, 1, 1, 16, 1, 0, 0, 1, 1, 1, 1, 1, 0, 0, len(pages)]
+            metadata = b"".join(map(varint, fields))
+            footer = struct.pack("<QII8s8s", len(pages) + len(index), len(metadata), 0, b"CDBPART1", b"")
+            (root / "data/part-0000.cdp").write_bytes(pages + index + metadata + footer)
+            usage = disk_usage(root)
+            self.assertEqual(usage["wal_bytes"], 13)
+            self.assertEqual(usage["data_bytes"], len(pages))
+            self.assertEqual(usage["index_bytes"], sum(map(len, (b"labels", index, metadata, footer))))
+            self.assertEqual(usage["other_bytes"], 3)
+            self.assertEqual(usage["unclassified_part_bytes"], 0)
+            self.assertEqual(usage["total_bytes"], sum(usage[key] for key in (
+                "wal_bytes", "index_bytes", "data_bytes", "other_bytes",
+            )))
+
+
+class EvolutionDataTest(unittest.TestCase):
+    def test_evolution_dataset_schema_and_references(self):
+        root = Path(__file__).resolve().parent
+        raw_text = (root / "evolution.json").read_text(encoding="utf-8")
+        for forbidden in ("时羽", "广州固定"):
+            self.assertNotIn(forbidden, raw_text)
+        data = json.loads(raw_text)
+        self.assertEqual(data["schema_version"], 1)
+        models = {item["id"] for item in data["models"]}
+        self.assertTrue({"gpt-sol", "antigravity", "reference"} <= models)
+        self.assertGreaterEqual(len(data["rounds"]), 10)
+        seen_ids = set()
+        for entry in data["rounds"]:
+            self.assertNotIn(entry["id"], seen_ids)
+            seen_ids.add(entry["id"])
+            self.assertIn(entry["model_id"], models)
+            self.assertTrue(entry["commits"], entry["id"])
+            self.assertTrue(entry["optimizations"], entry["id"])
+            self.assertIn(entry["verdict"], {"PASS", "FAIL", "BASELINE", "REFERENCE", "LOCAL_AB"})
+        comp_ids = {comp["id"] for comp in data["comparisons"]}
+        self.assertIn(data["latest_comparison_id"], comp_ids)
+        for comp in data["comparisons"]:
+            keys = {cand["key"] for cand in comp["candidates"]}
+            for cand in comp["candidates"]:
+                self.assertIn(cand["model_id"], models)
+                self.assertGreater(cand["steady_sps"], 0)
+            self.assertEqual(len(comp["blocks"]), comp["trials"])
+            for block in comp["blocks"]:
+                self.assertEqual({row["key"] for row in block["rows"]}, keys)
+            self.assertTrue(comp.get("evidence_fingerprints"), comp["id"])
+        iso = data.get("isolation_comparison")
+        self.assertIsInstance(iso, dict)
+        iso_keys = {cand["key"] for cand in iso["candidates"]}
+        self.assertTrue({"hw-baseline", "vm", "v6", "v7"} <= iso_keys)
+        for cand in iso["candidates"]:
+            self.assertIn(cand["model_id"], models)
+            self.assertGreater(cand["query_b10_ms"], 0)
+            self.assertGreater(cand["query_b10_ratio"], 0)
+            self.assertGreater(cand["write_b10_ms"], 0)
+            self.assertGreater(cand["write_b10_ratio"], 0)
+        self.assertEqual(len(iso["windows"]), 9)
+        self.assertTrue(iso.get("evidence_fingerprints"))
+
+    def test_evolution_assets_redirects_and_strict_csp_served(self):
+        root = Path(__file__).resolve().parent
+        html_bytes = (root / "index.html").read_bytes()
+        js_bytes = (root / "evolution.js").read_bytes()
+        portal_html_bytes = (root / "portal.html").read_bytes()
+        portal_js_bytes = (root / "portal.js").read_bytes()
+        portal_css_bytes = (root / "portal.css").read_bytes()
+        console_html_bytes = (root / "console.html").read_bytes()
+        console_js_bytes = (root / "console.js").read_bytes()
+        console_css_bytes = (root / "console.css").read_bytes()
+        self.assertNotIn(b"style=", html_bytes)
+        self.assertNotIn(b"style=", portal_html_bytes)
+        self.assertNotIn(b"style=", console_html_bytes)
+        for blob in (
+            html_bytes.decode("utf-8"),
+            js_bytes.decode("utf-8"),
+            portal_html_bytes.decode("utf-8"),
+            portal_js_bytes.decode("utf-8"),
+            portal_css_bytes.decode("utf-8"),
+            console_html_bytes.decode("utf-8"),
+            console_js_bytes.decode("utf-8"),
+            console_css_bytes.decode("utf-8"),
+        ):
+            for forbidden in ("时羽", "广州固定"):
+                self.assertNotIn(forbidden, blob)
+        server = PageServer(("127.0.0.1", 0), Handler, None)
+        host = "127.0.0.1:" + str(server.server_port)
+        server.hosts = {host}
+        server.assets = {
+            "/": (html_bytes, "text/html; charset=utf-8"),
+            "/evolution.js": (js_bytes, "text/javascript; charset=utf-8"),
+            "/api/evolution": ((root / "evolution.json").read_bytes(), "application/json; charset=utf-8"),
+        }
+        worker = threading.Thread(target=server.serve_forever)
+        worker.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(worker.join)
+        self.addCleanup(server.shutdown)
+        self.addCleanup(server.benchmark.close)
+
+        for path, expected_file in (
+            ("/", "index.html"),
+            ("/evolution.js", "evolution.js"),
+            ("/api/evolution", "evolution.json"),
+        ):
+            conn = http.client.HTTPConnection(host, timeout=2)
+            try:
+                conn.request("GET", path)
+                with conn.getresponse() as resp:
+                    self.assertEqual(resp.status, 200, path)
+                    self.assertIn("script-src 'self'", resp.getheader("Content-Security-Policy", ""))
+                    self.assertEqual(resp.read(), (root / expected_file).read_bytes())
+            finally:
+                conn.close()
+
+        for old_path in ("/report-2026-11-24.html", "/evolution.html"):
+            conn = http.client.HTTPConnection(host, timeout=2)
+            try:
+                conn.request("GET", old_path)
+                with conn.getresponse() as resp:
+                    self.assertEqual(resp.status, 302, old_path)
+                    self.assertEqual(resp.getheader("Location"), "/")
+            finally:
+                conn.close()
+
+
+@unittest.skipUnless(os.environ.get("HOURWING_TEST_ENGINE"), "Set HOURWING_TEST_ENGINE to a native-query binary")
+class NativeBenchmarkTest(unittest.TestCase):
+    def wait_for_completion(self, benchmark):
+        deadline = time.monotonic() + 12
+        while time.monotonic() < deadline:
+            result = benchmark.status()
+            if result["state"] in ("completed", "failed"):
+                return result
+            time.sleep(0.03)
+        self.fail("Native benchmark did not finish")
+
+    def test_http_service_three_series_and_legacy_wire_contract(self):
+        server = PageServer(("127.0.0.1", 0), Handler, os.environ["HOURWING_TEST_ENGINE"])
+        host = "127.0.0.1:" + str(server.server_port)
+        server.hosts, server.assets = {host}, {}
+        worker = threading.Thread(target=server.serve_forever)
+        worker.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(worker.join)
+        self.addCleanup(server.shutdown)
+        self.addCleanup(server.benchmark.close)
+
+        def request(method, path="/api/run", body=None):
+            conn = http.client.HTTPConnection(host, timeout=2)
+            try:
+                conn.request(method, path, body=json.dumps(body) if body is not None else None, headers={
+                    "Origin": "http://" + host, "Content-Type": "application/json",
+                })
+                with conn.getresponse() as response:
+                    return response.status, json.load(response)
+            finally:
+                conn.close()
+
+        self.assertEqual(request("POST", body={"target": "localhost"})[0], 400)
+        self.assertEqual(request("POST", body={"query_concurrency": None})[0], 400)
+        self.assertEqual(request("POST", body={"query_concurrency": 9})[0], 400)
+        self.assertEqual(request("POST", body={"batch_size": 19})[0], 400)
+        old = {"series": 3, "interval_seconds": 1, "duration_seconds": 3}
+        code, starting = request("POST", body={**old, "profile": "service"})
+        self.assertEqual(code, 202)
+        self.assertEqual(starting["state"], "starting")
+        self.assertEqual((starting["write_concurrency"], starting["query_concurrency"]), (4, 1))
+        code, busy = request("POST", body=old)
+        self.assertEqual((code, busy["run_id"]), (409, starting["run_id"]))
+        path = "/api/run?run_id=" + starting["run_id"]
+        self.assertEqual(request("GET", path)[1]["run_id"], starting["run_id"])
+        self.assertEqual(request("GET", "/api/run?run_id=invalid")[0], 400)
+
+        result = self.wait_for_completion(server.benchmark)
+        self.assertEqual(result["state"], "completed", result)
+        self.assertEqual(result["planned_samples"], 9)
+        self.assertEqual(result["sent_samples"], 9)
+        self.assertEqual(result["acknowledged_samples"], 9)
+        self.assertEqual(result["history_coverage_seconds"], 2)
+        self.assertEqual(result["missing_samples"], 0)
+        self.assertEqual(result["failed_queries"], 0, result)
+        self.assertEqual(result["incorrect_queries"], 0, result)
+        self.assertEqual(result["queries"]["instance_range"]["last_result_count"], 3)
+        self.assertEqual(result["queries"]["service_rate"]["last_result_count"], 2)
+        for kind in QUERY_KINDS:
+            query = result["queries"][kind]
+            self.assertEqual(query["last_status"], "correct", query)
+            self.assertEqual(query["last_window_end_ms"] - query["last_window_start_ms"], 3_600_000)
+        verification = result["restart_verification"]
+        self.assertEqual((verification["status"], verification["expected"], verification["checked"]), ("passed", 9, 9))
+        self.assertEqual((verification["missing"], verification["incorrect"]), (0, 0))
+        self.assertTrue(all(row["expected"] == row["actual"] for row in verification["examples"]))
+        for scope in ("engine", "load_generator"):
+            samples = result["resources"][scope]
+            self.assertGreaterEqual(samples["samples"], 2, samples)
+            self.assertGreater(samples["rss_bytes"], 0)
+            self.assertGreaterEqual(samples["cpu_seconds"], 0)
+        for stage in ("disk_runtime", "disk_after_restart"):
+            self.assertGreater(result["resources"][stage]["wal_bytes"], 0)
+
+        code, legacy = request("POST", body=old)
+        self.assertEqual((code, legacy["profile"]), (202, "legacy"))
+        self.assertEqual(request("GET", path)[0], 404)
+        self.assertEqual(legacy["restart_verification"]["status"], "not_applicable")
+        result = self.wait_for_completion(server.benchmark)
+        self.assertEqual(result["state"], "completed", result)
+        self.assertEqual(result["acknowledged_samples"], 9)
+
+    def test_visitor_small_sample_receipt(self):
+        benchmark = LiveBenchmark(os.environ["HOURWING_TEST_ENGINE"])
+        self.addCleanup(benchmark.close)
+        receipt = benchmark.start(3, 1, 5, profile="service", write_concurrency=1, query_concurrency=1)
+        result = self.wait_for_completion(benchmark)
+        self.assertEqual(result["run_id"], receipt["run_id"])
+        self.assertEqual(result["state"], "completed", result["error"])
+        for field in ("planned_samples", "sent_samples", "acknowledged_samples"):
+            self.assertEqual(result[field], 15)
+        self.assertGreater(result["query_requests"], 0)
+        self.assertEqual(result["failed_queries"], 0)
+        self.assertEqual(result["incorrect_queries"], 0)
+        self.assertEqual(result["restart_verification"]["status"], "passed")
+
+    def test_concurrent_batches_share_cardinality_and_can_disable_queries(self):
+        benchmark = LiveBenchmark(os.environ["HOURWING_TEST_ENGINE"])
+        self.addCleanup(benchmark.close)
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"TMPDIR": directory}):
+            benchmark.start(83, 1, 3, profile="service", write_concurrency=4, query_concurrency=0, batch_size=20)
+            result = self.wait_for_completion(benchmark)
+            self.assertEqual(list(Path(directory).iterdir()), [])
+        self.assertEqual(result["state"], "completed", result)
+        self.assertEqual(result["planned_requests"], 15)
+        self.assertEqual(result["sent_requests"], 15)
+        self.assertEqual(result["acknowledged_requests"], 15)
+        self.assertEqual(result["settled_samples"], 249)
+        self.assertEqual(result["acknowledged_samples"], 249)
+        self.assertEqual(result["settled_missing_samples"], 0)
+        self.assertEqual(result["query_requests"], 0)
+        self.assertIsNone(result["p95_query_ms"])
+        self.assertEqual(result["restart_verification"]["status"], "passed")
+
+    def test_close_reclaims_the_private_database_during_service_workload(self):
+        benchmark = LiveBenchmark(os.environ["HOURWING_TEST_ENGINE"])
+        self.addCleanup(benchmark.close)
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"TMPDIR": directory}):
+            benchmark.start(3, 15, 30, profile="service")
+            deadline = time.monotonic() + 5
+            while not benchmark.status()["acknowledged_samples"] and time.monotonic() < deadline:
+                time.sleep(0.03)
+            self.assertEqual(benchmark.status()["acknowledged_samples"], 3)
+            benchmark.close()
+            self.assertEqual(list(Path(directory).iterdir()), [])
+        self.assertEqual(benchmark.status()["state"], "closed")
+
+
+class PortalAndDeployHardeningTests(unittest.TestCase):
+    def test_nginx_template_blocks_public_post_bench_run_and_allows_preview(self):
+        import subprocess
+
+        repo_root = Path(__file__).resolve().parent
+        publish = repo_root / "deploy" / "publish-http.sh"
+        preview = subprocess.run(
+            ["bash", str(publish), "render-preview"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        self.assertIn("listen 127.0.0.1:18080;", preview)
+        self.assertIn("location = /bench/api/run {\n        if ($request_method !~ ^(GET|POST)$) { return 405; }", preview)
+        self.assertIn('"http://127.0.0.1:18080" "http://127.0.0.1:18083";', preview)
+
+        rendered_public = subprocess.run(
+            ["bash", "-c", 'source "$1"; shift; render "$@"', "test", publish,
+             "public", "10.0.0.2", "192.0.2.1", "80", "18382", "http://192.0.2.1", "/opt/hw/ui", "/opt/hw/rep"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        self.assertIn("location = /bench/api/run {\n        if ($request_method !~ ^(GET)$) { return 405; }", rendered_public)
+        self.assertNotIn("if ($request_method !~ ^(GET|POST)$) { return 405; }\n        if ($http_transfer_encoding", rendered_public)
+        self.assertIn('"192.0.2.1:443" 1;', rendered_public)
+
+    def test_portal_has_no_internal_g7_route_and_matches_evolution_vm_numbers(self):
+        repo_root = Path(__file__).resolve().parent
+        portal_html = (repo_root / "portal.html").read_text(encoding="utf-8")
+        portal_js = (repo_root / "portal.js").read_text(encoding="utf-8")
+        evolution = json.loads((repo_root / "evolution.json").read_text(encoding="utf-8"))
+
+        self.assertNotIn("/g7/", portal_html)
+        self.assertNotIn("nav_monitor", portal_js)
+
+        latest_comp = next(c for c in evolution["comparisons"] if c["id"] == evolution["latest_comparison_id"])
+        vm_cand = next(c for c in latest_comp["candidates"] if c["key"] == "vm")
+        self.assertEqual(vm_cand["steady_sps"], 429733)
+        self.assertAlmostEqual(vm_cand["steady_p99_ms"], 3462.9, places=1)
+        self.assertIn("429.7k/s", portal_html)
+        self.assertIn("3,462.9 ms", portal_html)
+        self.assertIn("55.08 ms", portal_html)
+        self.assertNotIn("429.9k/s", portal_html)
+        self.assertNotIn("3,482 ms", portal_html)
+        self.assertNotIn("55.02 ms", portal_html)
+
+        soak_phases = evolution["soak_test"]["phases"]
+        self.assertEqual([p["query_503"] for p in soak_phases], [0, 84, 135, 36])
+        self.assertEqual(sum(p["queries_ok"] for p in soak_phases), 43_723)
+        self.assertEqual(sum(p["queries_ok"] + p["query_503"] for p in soak_phases), 43_978)
+        self.assertEqual(sum(p["fault_window_errors"] for p in soak_phases), 33)
+
+
+if __name__ == "__main__":
+    unittest.main()
