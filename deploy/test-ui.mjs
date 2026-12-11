@@ -83,10 +83,12 @@ try {
   assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), paths);
   await nav.locator('a[href="/console/"]').click();
   await page.locator('#health-pill', { hasText: 'HEALTHY' }).waitFor();
+  await page.locator('#host-spec-bar').getByText('Cluster offline-test', { exact: true }).waitFor();
   await page.locator('#query-tbody').getByText('hourwing_self_up', { exact: true }).waitFor();
   assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), paths);
   await page.locator('#console-lang-toggle').click();
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
+  await page.locator('#host-spec-bar').getByText('集群 offline-test', { exact: true }).waitFor();
   await page.locator('.preset-chip[data-scope="prod-k8s"]').click();
   await page.locator('#query-error', { hasText: '此入口未提供 prod-k8s 的查询路由。' }).waitFor();
   await page.locator('#console-lang-toggle').click();
