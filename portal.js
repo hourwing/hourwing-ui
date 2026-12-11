@@ -26,9 +26,31 @@ const I18N = {
     kpi3_delta: "预填 5m 历史 /api/v1/query 瞬时聚合快 VM 4.28× · 10× 邻居冲击 1.072×",
     kpi4_label: "60 秒窗口末 CPU 与内存效率",
     kpi4_delta: "6.80 µs/点 · 窗口末 RSS 4.28 GiB（较 VM 4.90 GiB 省 12.7%）",
-    arch_kicker: "ARCHITECTURE",
-    arch_title: "为什么 Hourwing 同时做到强一致与高性能？",
+    arch_kicker: "ARCHITECTURE & COMPONENTS",
+    arch_title: "组件拓扑：核心必选与按需可选一览",
     arch_more: "查看逐轮证据与 SHA-256 指纹 →",
+    svg_leg_req: "必选 — 核心单二进制（3 节点 RF=2 集群）",
+    svg_leg_opt: "可选 — 同二进制扩容与运维组件",
+    svg_leg_ext: "外部生态 — 复用现有监控栈",
+    svg_bypass: "一体化模式（--role=all）：客户端直连存储节点，无需额外部署无状态网关",
+    cm_h_comp: "组件",
+    cm_h_req: "必选 / 可选",
+    cm_h_what: "职责说明",
+    cm_h_when: "适用时机",
+    req_required: "必选",
+    req_prod: "生产必选",
+    req_optional: "可选",
+    req_external: "外部生态",
+    cm_r1_what: "核心单一 Rust 二进制：内嵌 OpenRaft 控制面、PacificA RF=2 双盘 WAL fdatasync、32 Tablet、按租户隔离 L0/L1 合并、PromQL 引擎与原子 Retention TTL。",
+    cm_r1_when: "始终必选。生产跨三台独立主机/磁盘部署实现 RF=2 高可用；本地开发可用 --tablet-cluster-dir 单进程启动。",
+    cm_r2_what: "内置 hourwing cert 子命令，生成集群 CA 与各节点/网关的双向 TLS 1.3 证书，加密节点间 RPC 通信。",
+    cm_r2_when: "多进程集群必选（Docker Compose 自动签发；单进程本地开发模式无需配置）。",
+    cm_r3_what: "同一二进制、零本地盘、零 Raft 投票：负责 HTTP 接入、RouteKey 租户路由、严格 Bearer RBAC 鉴权与分布式 PromQL 扇出汇聚。",
+    cm_r3_when: "初期小规模可省掉（--role=all 直接承接 HTTP）；查询并发升高或需要存算隔离扩容时按需增加。",
+    cm_r4_what: "零外部依赖的静态控制台与内置 CLI，直读 /api/v1/status/cluster 与隔离的 hourwing-internal 自监控租户。",
+    cm_r4_when: "推荐用于日常巡检与故障排查，不依赖外部 Prometheus，避免循环依赖。",
+    cm_r5_what: "现有采集器推送 Remote Write 1.0/2.0，看板/告警执行 PromQL，并可选用独立外部 Prometheus 抓取 /metrics。",
+    cm_r5_when: "直接复用团队现有 Prometheus / OTel 与 Grafana（Docker Compose 中已预置联动体验）。",
     p1_title: "RF=2 同步 WAL 确认，不以异步 ACK 换数字",
     p1_desc:
       "采用嵌入式 OpenRaft 控制面与 PacificA 主备复制协议：每批写入必须在主备双副本完成共享 WAL 组提交与 fdatasync 后才返回 HTTP 204；缺少第二个可持久化副本时按 fail-closed 拒绝写入，避免静默降级为内存确认。",
@@ -49,13 +71,21 @@ const I18N = {
     c2_d: "公开的 VictoriaMetrics 对照与 30 分钟长测均运行在单台 4 vCPU / 16 GiB Linux 主机同盘环境（3 个逻辑节点控制变量对照）。同机多目录或本地 Docker 卷不代表独立物理磁盘故障域。",
     c3_t: "3. 已验证故障模型与下一步",
     c3_d: "当前已公开验证：TLA+/TLC 形式化模型检验、23,000 种子故障仿真，以及真实三节点进程 SIGKILL / SIGTERM 与原盘重启恢复零丢数；跨物理机断电、永久失盘与广域网络分区将在独立三机集群阶段公开验证。",
-    quick_kicker: "QUICKSTART",
-    quick_title: "30 秒快速开始（本地 3 节点 RF=2 集群）",
+    quick_kicker: "QUICKSTART & DEPLOYMENT",
+    quick_title: "快速安装与部署：Docker Compose / 二进制 / Kubernetes",
     download_json: "下载结构化基准结果 JSON ↓",
     quick_desc:
-      "Apache-2.0 源码现已在 GitHub（github.com/hourwing/hourwing）开放，多平台预编译包将于当前阶段开发收尾后随 v0.1.0 发布。你可以直接克隆仓库启动下方本地 3 节点 Docker Compose（单机 3 独立数据卷用于体验，不等同物理三盘故障域），或直接访问在线 /console/ 与 /grafana/explore。",
-    code1_title: "1. 克隆仓库并启动本地 3 节点 RF=2 集群 + 无状态网关 + Grafana",
-    code2_title: "2. 跨节点查回、命令行巡检与强停原盘恢复",
+      "Apache-2.0 源码已在 GitHub（github.com/hourwing/hourwing）开放，多平台预编译包与 GHCR 镜像将随 v0.1.0 发布。可按场景切换：Docker Compose 30 秒体验本地 3 节点 RF=2 集群（单机 3 独立卷仅用于体验，不等同物理三盘故障域）、二进制/源码启动单进程本地开发或三机 mTLS 集群，或参考 Kubernetes StatefulSet + 无状态网关编排。",
+    tab_compose: "Docker Compose",
+    tab_binary: "二进制 / 源码",
+    tab_k8s: "Kubernetes",
+    quick_config_link: "完整配置与 mTLS 手册 ↗",
+    code1_title: "1. 克隆仓库并启动本地 3 节点 RF=2 集群 + 原生控制台 + Grafana",
+    code2_title: "2. 跨节点查回、容器内 CLI 巡检与单节点强停恢复",
+    code3_title: "1. 编译单二进制并零配置启动单进程本地开发模式",
+    code4_title: "2. 生产三机 Peer mTLS 集群与按需存算分离部署",
+    code5_title: "1. 存储层 StatefulSet（3 副本独立 PVC + mTLS）",
+    code6_title: "2. 无状态计算/查询网关 Deployment（水平扩缩容）",
     copy_btn: "复制",
     copied_btn: "已复制",
     cmp_kicker: "POSITIONING",
@@ -123,9 +153,31 @@ const I18N = {
     kpi3_delta: "Prefilled 5m instant /api/v1/query 4.28× faster than VM · 1.072× under 10× surge",
     kpi4_label: "End-of-Window CPU & Memory Efficiency",
     kpi4_delta: "6.80 µs/sample · 4.28 GiB RSS at window end (12.7% below VM 4.90 GiB)",
-    arch_kicker: "ARCHITECTURE",
-    arch_title: "Strong Durability and Predictable Latency in One Engine",
+    arch_kicker: "ARCHITECTURE & COMPONENTS",
+    arch_title: "Component Topology: What Is Required vs Optional",
     arch_more: "Inspect per-round receipts & SHA-256 fingerprints →",
+    svg_leg_req: "REQUIRED — Core single binary (3-node RF=2 cluster)",
+    svg_leg_opt: "OPTIONAL — Same-binary scale-out & ops UI",
+    svg_leg_ext: "EXTERNAL — Existing ecosystem (BYO)",
+    svg_bypass: "Converged mode (--role=all): clients connect directly to Storage nodes — no separate Gateway required",
+    cm_h_comp: "Component",
+    cm_h_req: "Requirement",
+    cm_h_what: "What It Does",
+    cm_h_when: "When You Need It",
+    req_required: "Required",
+    req_prod: "Required in Prod",
+    req_optional: "Optional",
+    req_external: "External (BYO)",
+    cm_r1_what: "Core single Rust binary: embedded OpenRaft consensus, PacificA RF=2 dual-disk WAL fdatasync, 32 tablets, per-scope L0/L1 compaction, PromQL engine, and manifest-atomic Retention TTL.",
+    cm_r1_when: "Always. Deploy 3 nodes across independent disks/hosts for RF=2 HA, or 1 process with --tablet-cluster-dir for local dev.",
+    cm_r2_what: "Built-in hourwing cert subcommand generating a cluster CA plus per-node and gateway mutual-TLS 1.3 certificates for encrypted inter-node RPCs.",
+    cm_r2_when: "Required for multi-process clusters (auto-provisioned in Docker Compose; not needed in single-process dev mode).",
+    cm_r3_what: "Same binary with zero disk and zero Raft voting: handles HTTP ingress, RouteKey routing, strict Bearer RBAC, and distributed PromQL fanout.",
+    cm_r3_when: "Skip when starting simple (--role=all handles HTTP directly); add when scaling query concurrency or isolating compute from storage.",
+    cm_r4_what: "Zero-dependency static web UI and built-in CLI inspecting /api/v1/status/cluster and isolated hourwing-internal self-monitoring metrics.",
+    cm_r4_when: "Recommended for day-2 ops and troubleshooting without circular dependency on external Prometheus.",
+    cm_r5_what: "Metric scrapers pushing Remote Write 1.0/2.0, dashboards/alerting querying PromQL, and optional independent external Prometheus scraping /metrics.",
+    cm_r5_when: "Bring your existing Prometheus/OTel & Grafana stack (bundled pre-wired in Docker Compose for instant local evaluation).",
     p1_title: "Synchronous RF=2 WAL ACK, Never Async Memory Buffering",
     p1_desc:
       "Built on embedded OpenRaft control plane and PacificA primary-backup replication: every batch returns HTTP 204 only after both replicas complete shared WAL group commit and fdatasync. When a second durable replica is unavailable, writes fail closed rather than silently degrading.",
@@ -146,13 +198,21 @@ const I18N = {
     c2_d: "Published VictoriaMetrics comparisons and the 30-minute soak run 3 logical nodes on a single 4 vCPU / 16 GiB Linux host sharing one SSD for apples-to-apples control. Local directories or Docker volumes on one host are not independent physical failure domains.",
     c3_t: "3. Verified Fault Model & Next Stage",
     c3_d: "Publicly verified today: TLA+/TLC model checking, 23,000 deterministic fault-fs seeds, and real 3-node SIGKILL / SIGTERM + in-place restart recovery with 0 acknowledged loss. Physical multi-host power loss, permanent disk loss, and real WAN partitions belong to the upcoming 3-host cluster validation.",
-    quick_kicker: "QUICKSTART",
-    quick_title: "30-Second Quickstart (Local 3-Node RF=2 Cluster)",
+    quick_kicker: "QUICKSTART & DEPLOYMENT",
+    quick_title: "Get Started: Docker Compose, Binary, or Kubernetes",
     download_json: "Download Structured Benchmark Results JSON ↓",
     quick_desc:
-      "Apache-2.0 source is open on GitHub (github.com/hourwing/hourwing); tagged prebuilt binaries (v0.1.0) will follow once active M1 development wraps up. Run the local 3-node Docker Compose stack below (3 separate volumes on one host for evaluation — not physical multi-disk failure domains), or explore the live cluster in /console/ and /grafana/explore.",
-    code1_title: "1. Clone & start local 3-node RF=2 cluster + stateless gateway + Grafana",
-    code2_title: "2. Query back across nodes, inspect CLI & test crash recovery",
+      "Apache-2.0 source is open on GitHub (github.com/hourwing/hourwing); tagged prebuilt binaries & GHCR images (v0.1.0) will publish once active M1 development wraps up. Choose Docker Compose for a 30-second local RF=2 cluster (3 local volumes on one host — not physical multi-disk failure domains), build the single binary for local dev or 3-host mTLS production, or inspect the Kubernetes StatefulSet + stateless Gateway topology.",
+    tab_compose: "Docker Compose",
+    tab_binary: "Binary / Source",
+    tab_k8s: "Kubernetes",
+    quick_config_link: "Full Config & mTLS Reference ↗",
+    code1_title: "1. Clone & start local 3-node RF=2 cluster + Console + Grafana",
+    code2_title: "2. Verify cross-node query, CLI status & single-node crash survival",
+    code3_title: "1. Build single binary & run zero-config single-process dev mode",
+    code4_title: "2. Production 3-host cluster with Peer mTLS & optional role split",
+    code5_title: "1. Storage StatefulSet (3 replicas, dedicated PVCs & mTLS)",
+    code6_title: "2. Stateless Gateway Deployment (horizontal query & ingest scaling)",
     copy_btn: "Copy",
     copied_btn: "Copied",
     cmp_kicker: "POSITIONING",
@@ -297,6 +357,22 @@ function renderLiveNumbers(data, lang) {
   }
 }
 
+function wireQuickstartTabs() {
+  const tabs = document.querySelectorAll(".quick-tab");
+  const panels = document.querySelectorAll("[data-quick-panel]");
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const target = tab.getAttribute("data-quick-tab");
+      tabs.forEach((btn) => {
+        btn.setAttribute("aria-pressed", btn === tab ? "true" : "false");
+      });
+      panels.forEach((panel) => {
+        panel.hidden = panel.getAttribute("data-quick-panel") !== target;
+      });
+    });
+  });
+}
+
 function wireCopyButtons() {
   document.querySelectorAll(".copy-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
@@ -331,6 +407,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     })
     .catch(() => {}); // The HTML and translations include the last verified figures.
+  wireQuickstartTabs();
   wireCopyButtons();
 
   const toggle = document.getElementById("lang-toggle");

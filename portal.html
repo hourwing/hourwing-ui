@@ -103,74 +103,150 @@
       <a class="text-link" href="/bench/" data-i18n="arch_more">Inspect per-round receipts &amp; SHA-256 fingerprints →</a>
     </div>
 
-    <div class="arch-diagram-wrap" aria-label="Hourwing distributed architecture diagram">
-      <svg class="arch-svg" viewBox="0 0 960 270" role="img" aria-labelledby="arch-svg-title">
-        <title id="arch-svg-title">Hourwing Single-Binary RF=2 Distributed Tablet Architecture</title>
+    <div class="arch-diagram-wrap" aria-label="Hourwing component architecture diagram showing required vs optional components">
+      <svg class="arch-svg" viewBox="0 0 980 356" role="img" aria-labelledby="arch-svg-title">
+        <title id="arch-svg-title">Hourwing Single-Binary Component Architecture: Required vs Optional Components</title>
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
             <path d="M 0 1 L 10 5 L 0 9 z" fill="#0b6856"></path>
           </marker>
+          <marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#4f746c"></path>
+          </marker>
         </defs>
 
-        <!-- Ingestion / Query Clients -->
-        <rect x="18" y="34" width="184" height="82" rx="10" class="svg-box svg-box-tint"></rect>
-        <text x="110" y="62" text-anchor="middle" class="svg-title">Prometheus / OTel</text>
-        <text x="110" y="82" text-anchor="middle" class="svg-sub">Remote Write 1.0 &amp; 2.0</text>
-        <text x="110" y="100" text-anchor="middle" class="svg-sub">Floats + Native Histograms</text>
+        <!-- Legend bar -->
+        <rect x="18" y="12" width="14" height="14" rx="3" class="svg-legend-req"></rect>
+        <text x="38" y="23" class="svg-legend-text" data-i18n="svg_leg_req">REQUIRED — Core single binary (3-node RF=2 cluster)</text>
+        <rect x="378" y="12" width="14" height="14" rx="3" class="svg-legend-opt"></rect>
+        <text x="398" y="23" class="svg-legend-text" data-i18n="svg_leg_opt">OPTIONAL — Same-binary scale-out &amp; ops UI</text>
+        <rect x="700" y="12" width="14" height="14" rx="3" class="svg-legend-ext"></rect>
+        <text x="720" y="23" class="svg-legend-text" data-i18n="svg_leg_ext">EXTERNAL — Existing ecosystem (BYO)</text>
 
-        <rect x="18" y="152" width="184" height="82" rx="10" class="svg-box svg-box-tint"></rect>
-        <text x="110" y="180" text-anchor="middle" class="svg-title">Grafana / Alerting</text>
-        <text x="110" y="200" text-anchor="middle" class="svg-sub">PromQL 3.16.0 Eval 2,434/2,434</text>
-        <text x="110" y="218" text-anchor="middle" class="svg-sub">Instant · Range · Discovery</text>
+        <!-- Column 1: External Ecosystem -->
+        <rect x="18" y="50" width="184" height="96" rx="10" class="svg-box svg-box-ext"></rect>
+        <rect x="72" y="59" width="76" height="18" rx="9" class="svg-badge-ext"></rect>
+        <text x="110" y="72" text-anchor="middle" class="svg-badge-ext-txt">EXTERNAL</text>
+        <text x="110" y="98" text-anchor="middle" class="svg-title">Prometheus / OTel</text>
+        <text x="110" y="117" text-anchor="middle" class="svg-sub">Remote Write 1.0 &amp; 2.0</text>
+        <text x="110" y="134" text-anchor="middle" class="svg-sub">Floats + Native Histograms</text>
 
-        <!-- Stateless Router / HTTP Entry -->
-        <rect x="256" y="34" width="210" height="200" rx="12" class="svg-box svg-box-accent"></rect>
-        <text x="361" y="62" text-anchor="middle" class="svg-title-strong">Stateless Gateway Tier</text>
-        <text x="361" y="84" text-anchor="middle" class="svg-sub">--role=gateway (0 Disk · Scale Out)</text>
-        <rect x="274" y="100" width="174" height="34" rx="6" class="svg-pill"></rect>
-        <text x="361" y="121" text-anchor="middle" class="svg-pill-text">/r/&lt;tenant&gt; RouteKey Router</text>
-        <rect x="274" y="144" width="174" height="34" rx="6" class="svg-pill"></rect>
-        <text x="361" y="165" text-anchor="middle" class="svg-pill-text">PromQL + Local Pushdown</text>
-        <rect x="274" y="188" width="174" height="34" rx="6" class="svg-pill"></rect>
-        <text x="361" y="209" text-anchor="middle" class="svg-pill-text">/console/ &amp; hourwing-internal</text>
+        <rect x="18" y="164" width="184" height="96" rx="10" class="svg-box svg-box-ext"></rect>
+        <rect x="72" y="173" width="76" height="18" rx="9" class="svg-badge-ext"></rect>
+        <text x="110" y="186" text-anchor="middle" class="svg-badge-ext-txt">EXTERNAL</text>
+        <text x="110" y="212" text-anchor="middle" class="svg-title">Grafana / Alerting</text>
+        <text x="110" y="231" text-anchor="middle" class="svg-sub">PromQL 3.16.0 (2,434/2,434)</text>
+        <text x="110" y="248" text-anchor="middle" class="svg-sub">Queries · External /metrics</text>
 
-        <!-- 3-Node RF=2 Tablet Storage -->
-        <rect x="524" y="22" width="418" height="226" rx="12" class="svg-box svg-box-outer"></rect>
-        <text x="733" y="48" text-anchor="middle" class="svg-title-strong">3-Node RF=2 Storage Tier (--role=storage | all)</text>
+        <!-- Column 2: Optional Tier -->
+        <rect x="256" y="50" width="212" height="154" rx="12" class="svg-box svg-box-opt"></rect>
+        <rect x="284" y="59" width="156" height="18" rx="9" class="svg-badge-opt"></rect>
+        <text x="362" y="72" text-anchor="middle" class="svg-badge-opt-txt">OPTIONAL · SAME BINARY</text>
+        <text x="362" y="97" text-anchor="middle" class="svg-title-strong">Stateless Gateway Tier</text>
+        <text x="362" y="115" text-anchor="middle" class="svg-sub">--role=gateway (0 Disk · Scale Out)</text>
+        <rect x="274" y="126" width="176" height="28" rx="6" class="svg-pill"></rect>
+        <text x="362" y="144" text-anchor="middle" class="svg-pill-text">/r/&lt;tenant&gt; RouteKey &amp; RBAC</text>
+        <rect x="274" y="162" width="176" height="28" rx="6" class="svg-pill"></rect>
+        <text x="362" y="180" text-anchor="middle" class="svg-pill-text">PromQL Fanout &amp; Pushdown</text>
 
-        <rect x="544" y="64" width="118" height="164" rx="8" class="svg-node"></rect>
-        <text x="603" y="88" text-anchor="middle" class="svg-node-title">Node 1</text>
-        <text x="603" y="110" text-anchor="middle" class="svg-sub">Primary T0..T10</text>
-        <text x="603" y="128" text-anchor="middle" class="svg-sub">Backup T22..T31</text>
-        <text x="603" y="156" text-anchor="middle" class="svg-tag">Shared WAL fsync</text>
-        <text x="603" y="176" text-anchor="middle" class="svg-tag">Per-Scope L0 / L1</text>
-        <text x="603" y="196" text-anchor="middle" class="svg-tag">Retention TTL</text>
-        <text x="603" y="216" text-anchor="middle" class="svg-sub">jemalloc + Zstd</text>
+        <rect x="256" y="218" width="212" height="80" rx="12" class="svg-box svg-box-opt"></rect>
+        <rect x="290" y="227" width="144" height="18" rx="9" class="svg-badge-opt"></rect>
+        <text x="362" y="240" text-anchor="middle" class="svg-badge-opt-txt">OPTIONAL · ZERO DEPS</text>
+        <text x="362" y="264" text-anchor="middle" class="svg-title">Native Console &amp; CLI</text>
+        <text x="362" y="283" text-anchor="middle" class="svg-sub">/console/ · hourwing status</text>
 
-        <rect x="674" y="64" width="118" height="164" rx="8" class="svg-node"></rect>
-        <text x="733" y="88" text-anchor="middle" class="svg-node-title">Node 2</text>
-        <text x="733" y="110" text-anchor="middle" class="svg-sub">Primary T11..T21</text>
-        <text x="733" y="128" text-anchor="middle" class="svg-sub">Backup T0..T10</text>
-        <text x="733" y="156" text-anchor="middle" class="svg-tag">Shared WAL fsync</text>
-        <text x="733" y="176" text-anchor="middle" class="svg-tag">Per-Scope L0 / L1</text>
-        <text x="733" y="196" text-anchor="middle" class="svg-tag">Retention TTL</text>
-        <text x="733" y="216" text-anchor="middle" class="svg-sub">jemalloc + Zstd</text>
+        <!-- Column 3: Required Core Storage Cluster -->
+        <rect x="524" y="42" width="438" height="256" rx="12" class="svg-box svg-box-req"></rect>
+        <rect x="641" y="51" width="204" height="20" rx="10" class="svg-badge-req"></rect>
+        <text x="743" y="65" text-anchor="middle" class="svg-badge-req-txt">REQUIRED · SINGLE RUST BINARY</text>
+        <text x="743" y="90" text-anchor="middle" class="svg-title-strong">3-Node RF=2 Storage Cluster (--role=all | storage)</text>
 
-        <rect x="804" y="64" width="118" height="164" rx="8" class="svg-node"></rect>
-        <text x="863" y="88" text-anchor="middle" class="svg-node-title">Node 3</text>
-        <text x="863" y="110" text-anchor="middle" class="svg-sub">Primary T22..T31</text>
-        <text x="863" y="128" text-anchor="middle" class="svg-sub">Backup T11..T21</text>
-        <text x="863" y="156" text-anchor="middle" class="svg-tag">Shared WAL fsync</text>
-        <text x="863" y="176" text-anchor="middle" class="svg-tag">Per-Scope L0 / L1</text>
-        <text x="863" y="196" text-anchor="middle" class="svg-tag">Retention TTL</text>
-        <text x="863" y="216" text-anchor="middle" class="svg-sub">jemalloc + Zstd</text>
+        <rect x="542" y="100" width="402" height="26" rx="6" class="svg-cp-bar"></rect>
+        <text x="743" y="117" text-anchor="middle" class="svg-cp-text">Embedded OpenRaft Control Plane · Peer mTLS 1.3 (hourwing cert)</text>
 
-        <!-- Arrows -->
-        <line x1="202" y1="75" x2="254" y2="75" class="svg-edge" marker-end="url(#arrow)"></line>
-        <line x1="202" y1="193" x2="254" y2="193" class="svg-edge" marker-end="url(#arrow)"></line>
-        <line x1="466" y1="108" x2="522" y2="108" class="svg-edge" marker-end="url(#arrow)"></line>
-        <line x1="522" y1="168" x2="466" y2="168" class="svg-edge" marker-end="url(#arrow)"></line>
+        <rect x="542" y="136" width="124" height="148" rx="8" class="svg-node"></rect>
+        <text x="604" y="157" text-anchor="middle" class="svg-node-title">Node 1</text>
+        <text x="604" y="176" text-anchor="middle" class="svg-sub">Primary T0..T10</text>
+        <text x="604" y="193" text-anchor="middle" class="svg-sub">Backup T22..T31</text>
+        <text x="604" y="216" text-anchor="middle" class="svg-tag">Shared WAL fdatasync</text>
+        <text x="604" y="234" text-anchor="middle" class="svg-tag">Per-Scope L0 / L1</text>
+        <text x="604" y="252" text-anchor="middle" class="svg-tag">PromQL · Retention</text>
+        <text x="604" y="270" text-anchor="middle" class="svg-sub">jemalloc + Zstd</text>
+
+        <rect x="681" y="136" width="124" height="148" rx="8" class="svg-node"></rect>
+        <text x="743" y="157" text-anchor="middle" class="svg-node-title">Node 2</text>
+        <text x="743" y="176" text-anchor="middle" class="svg-sub">Primary T11..T21</text>
+        <text x="743" y="193" text-anchor="middle" class="svg-sub">Backup T0..T10</text>
+        <text x="743" y="216" text-anchor="middle" class="svg-tag">Shared WAL fdatasync</text>
+        <text x="743" y="234" text-anchor="middle" class="svg-tag">Per-Scope L0 / L1</text>
+        <text x="743" y="252" text-anchor="middle" class="svg-tag">PromQL · Retention</text>
+        <text x="743" y="270" text-anchor="middle" class="svg-sub">jemalloc + Zstd</text>
+
+        <rect x="820" y="136" width="124" height="148" rx="8" class="svg-node"></rect>
+        <text x="882" y="157" text-anchor="middle" class="svg-node-title">Node 3</text>
+        <text x="882" y="176" text-anchor="middle" class="svg-sub">Primary T22..T31</text>
+        <text x="882" y="193" text-anchor="middle" class="svg-sub">Backup T11..T21</text>
+        <text x="882" y="216" text-anchor="middle" class="svg-tag">Shared WAL fdatasync</text>
+        <text x="882" y="234" text-anchor="middle" class="svg-tag">Per-Scope L0 / L1</text>
+        <text x="882" y="252" text-anchor="middle" class="svg-tag">PromQL · Retention</text>
+        <text x="882" y="270" text-anchor="middle" class="svg-sub">jemalloc + Zstd</text>
+
+        <!-- Data & Control Arrows -->
+        <line x1="202" y1="98" x2="254" y2="98" class="svg-edge" marker-end="url(#arrow)"></line>
+        <line x1="202" y1="184" x2="254" y2="184" class="svg-edge" marker-end="url(#arrow)"></line>
+        <line x1="468" y1="108" x2="522" y2="108" class="svg-edge" marker-end="url(#arrow)"></line>
+        <line x1="522" y1="164" x2="468" y2="164" class="svg-edge" marker-end="url(#arrow)"></line>
+        <line x1="468" y1="258" x2="522" y2="258" class="svg-edge-opt" marker-end="url(#arrow-muted)"></line>
+
+        <!-- Direct bypass path for converged all-in-one mode -->
+        <path d="M 110 260 L 110 326 L 743 326 L 743 300" fill="none" class="svg-edge-opt" marker-end="url(#arrow-muted)"></path>
+        <text x="426" y="344" text-anchor="middle" class="svg-bypass-txt" data-i18n="svg_bypass">Converged mode (--role=all): clients connect directly to Storage nodes — no separate Gateway required</text>
       </svg>
+    </div>
+
+    <div class="comp-matrix-wrap">
+      <table class="portal-table comp-table" aria-label="Hourwing component breakdown">
+        <thead>
+          <tr>
+            <th scope="col" data-i18n="cm_h_comp">Component</th>
+            <th scope="col" data-i18n="cm_h_req">Requirement</th>
+            <th scope="col" data-i18n="cm_h_what">What It Does</th>
+            <th scope="col" data-i18n="cm_h_when">When You Need It</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Hourwing Storage</strong><br><code>--role=all | storage</code></td>
+            <td><span class="req-pill req-yes" data-i18n="req_required">Required</span></td>
+            <td data-i18n="cm_r1_what">Core single Rust binary: embedded OpenRaft consensus, PacificA RF=2 dual-disk WAL <code>fdatasync</code>, 32 tablets, per-scope L0/L1 compaction, PromQL engine, and manifest-atomic Retention TTL.</td>
+            <td data-i18n="cm_r1_when">Always. Deploy 3 nodes across independent disks/hosts for RF=2 HA, or 1 process with <code>--tablet-cluster-dir</code> for local dev.</td>
+          </tr>
+          <tr>
+            <td><strong>Peer mTLS Identities</strong><br><code>hourwing cert</code></td>
+            <td><span class="req-pill req-prod" data-i18n="req_prod">Required in Prod</span></td>
+            <td data-i18n="cm_r2_what">Built-in CLI subcommand generating a cluster CA plus per-node and gateway mutual-TLS 1.3 certificates for encrypted inter-node RPCs.</td>
+            <td data-i18n="cm_r2_when">Required for multi-process clusters (auto-provisioned in Docker Compose; not needed in single-process dev mode).</td>
+          </tr>
+          <tr>
+            <td><strong>Stateless Gateway</strong><br><code>--role=gateway</code></td>
+            <td><span class="req-pill req-opt" data-i18n="req_optional">Optional</span></td>
+            <td data-i18n="cm_r3_what">Same binary with zero disk and zero Raft voting: handles HTTP ingress, <code>RouteKey</code> routing, strict Bearer RBAC, and distributed PromQL fanout.</td>
+            <td data-i18n="cm_r3_when">Skip when starting simple (<code>--role=all</code> handles HTTP directly); add when scaling query concurrency or isolating compute from storage.</td>
+          </tr>
+          <tr>
+            <td><strong>Native Console &amp; CLI</strong><br><code>/console/</code> · <code>hourwing status</code></td>
+            <td><span class="req-pill req-opt" data-i18n="req_optional">Optional</span></td>
+            <td data-i18n="cm_r4_what">Zero-dependency static web UI and built-in CLI inspecting <code>/api/v1/status/cluster</code> and isolated <code>hourwing-internal</code> self-monitoring metrics.</td>
+            <td data-i18n="cm_r4_when">Recommended for day-2 ops and troubleshooting without circular dependency on external Prometheus.</td>
+          </tr>
+          <tr>
+            <td><strong>Prometheus / OTel &amp; Grafana</strong></td>
+            <td><span class="req-pill req-ext" data-i18n="req_external">External (BYO)</span></td>
+            <td data-i18n="cm_r5_what">Metric scrapers pushing Remote Write 1.0/2.0, dashboards/alerting querying PromQL, and optional independent external Prometheus scraping <code>/metrics</code>.</td>
+            <td data-i18n="cm_r5_when">Bring your existing Prometheus/OTel &amp; Grafana stack (bundled pre-wired in Docker Compose for instant local evaluation).</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
 
     <div class="pillar-grid">
@@ -217,44 +293,140 @@
   <section class="panel" id="quickstart" aria-labelledby="quick-title">
     <div class="section-head">
       <div>
-        <div class="section-kicker" data-i18n="quick_kicker">QUICKSTART</div>
-        <h2 id="quick-title" data-i18n="quick_title">30-Second Quickstart (Local 3-Node RF=2 Cluster)</h2>
+        <div class="section-kicker" data-i18n="quick_kicker">QUICKSTART &amp; DEPLOYMENT</div>
+        <h2 id="quick-title" data-i18n="quick_title">Get Started: Docker Compose, Binary, or Kubernetes</h2>
       </div>
       <a class="text-link" href="/bench/api/evolution" download="hourwing-benchmark-results.json" data-i18n="download_json">Download Structured Benchmark Results JSON ↓</a>
     </div>
     <p class="section-desc" data-i18n="quick_desc">
-      Apache-2.0 source is open on GitHub (github.com/hourwing/hourwing); tagged prebuilt binaries (v0.1.0) will follow once active M1 development wraps up. Run the local 3-node Docker Compose stack below (3 separate volumes on one host for evaluation — not physical multi-disk failure domains), or explore the live cluster in /console/ and /grafana/explore.
+      Apache-2.0 source is open on GitHub (github.com/hourwing/hourwing); tagged prebuilt binaries &amp; GHCR images (v0.1.0) will publish once active M1 development wraps up. Choose Docker Compose for a 30-second local RF=2 cluster (3 local volumes on one host — not physical multi-disk failure domains), build the single binary for local dev or 3-host mTLS production, or inspect the Kubernetes StatefulSet + stateless Gateway topology.
     </p>
-    <div class="code-grid">
+    <div class="quick-bar">
+      <div class="quick-tabs" role="group" aria-label="Deployment mode">
+        <button type="button" class="quick-tab" data-quick-tab="compose" aria-pressed="true" data-i18n="tab_compose">Docker Compose</button>
+        <button type="button" class="quick-tab" data-quick-tab="binary" aria-pressed="false" data-i18n="tab_binary">Binary / Source</button>
+        <button type="button" class="quick-tab" data-quick-tab="k8s" aria-pressed="false" data-i18n="tab_k8s">Kubernetes</button>
+      </div>
+      <a class="text-link quick-config-link" href="https://github.com/hourwing/hourwing/blob/main/docs/configuration.md" target="_blank" rel="noopener noreferrer" data-i18n="quick_config_link">Full Config &amp; mTLS Reference ↗</a>
+    </div>
+
+    <div class="code-grid" data-quick-panel="compose">
       <div class="code-card">
         <div class="code-head">
-          <span data-i18n="code1_title">1. Clone &amp; start local 3-node RF=2 cluster + stateless gateway + Grafana</span>
-          <button type="button" class="copy-btn" data-copy-target="cmd-start" data-i18n="copy_btn">Copy</button>
+          <span data-i18n="code1_title">1. Clone &amp; start local 3-node RF=2 cluster + Console + Grafana</span>
+          <button type="button" class="copy-btn" data-copy-target="cmd-compose-start" data-i18n="copy_btn">Copy</button>
         </div>
-        <pre id="cmd-start"><code>git clone https://github.com/hourwing/hourwing.git
+        <pre id="cmd-compose-start"><code>git clone https://github.com/hourwing/hourwing.git
 cd hourwing/deploy/docker-compose
-docker compose up -d --build
+docker compose up -d --build --wait
 
-# Check readiness probes on gateway (9200) and all three storage nodes
-curl -fsS http://localhost:9200/-/ready
-curl -fsS http://localhost:9201/-/ready
-curl -fsS http://localhost:9202/-/ready
-curl -fsS http://localhost:9203/-/ready</code></pre>
+# Open Native Console:  http://localhost:18381/console/  (run hourwing_self_up)
+# Open Grafana:         http://localhost:3000/d/hourwing-overview</code></pre>
       </div>
       <div class="code-card">
         <div class="code-head">
-          <span data-i18n="code2_title">2. Query back across nodes, inspect CLI &amp; test crash recovery</span>
-          <button type="button" class="copy-btn" data-copy-target="cmd-verify" data-i18n="copy_btn">Copy</button>
+          <span data-i18n="code2_title">2. Verify cross-node query, CLI status &amp; single-node crash survival</span>
+          <button type="button" class="copy-btn" data-copy-target="cmd-compose-verify" data-i18n="copy_btn">Copy</button>
         </div>
-        <pre id="cmd-verify"><code># Cross-entry PromQL query (read via Node 2 from metrics written to Node 1)
+        <pre id="cmd-compose-verify"><code># Cross-entry PromQL query (written to Node 1, read from Node 2)
 curl -fsSG 'http://localhost:9202/r/quickstart/api/v1/query' \
   --data-urlencode 'query=sum(hourwing_write_requests)'
 
-# Inspect topology, Raft leader, RF=2 watermarks &amp; built-in self-monitoring
-hourwing status --url http://localhost:9200
+# Inspect topology, Raft leader, RF=2 watermarks &amp; self-monitoring
+docker compose exec hourwing-gateway hourwing status --url http://127.0.0.1:9200
 
-# Stop Node 3 abruptly, verify survivors keep serving, then rejoin its original disk
-docker compose stop -t 0 hourwing-3 &amp;&amp; docker compose start hourwing-3</code></pre>
+# Stop Node 3 abruptly, verify survivors keep serving, then rejoin original disk
+docker compose stop -t 0 hourwing-3
+curl -fsSG --retry 10 --retry-delay 2 'http://localhost:9202/r/quickstart/api/v1/query' \
+  --data-urlencode 'query=sum(hourwing_write_requests)'
+docker compose start hourwing-3</code></pre>
+      </div>
+    </div>
+
+    <div class="code-grid" data-quick-panel="binary" hidden>
+      <div class="code-card">
+        <div class="code-head">
+          <span data-i18n="code3_title">1. Build single binary &amp; run zero-config single-process dev mode</span>
+          <button type="button" class="copy-btn" data-copy-target="cmd-bin-dev" data-i18n="copy_btn">Copy</button>
+        </div>
+        <pre id="cmd-bin-dev"><code># Build from source (Rust 1.88.0; prebuilt release archives coming with v0.1.0)
+git clone https://github.com/hourwing/hourwing.git
+cd hourwing/engine
+cargo build --release --locked -p hourwing --bin hourwing
+
+# Zero-config local dev cluster (3 logical RF=2 nodes; add --tablet-nodes 1 for RF=1)
+./target/release/hourwing \
+  --tablet-cluster-dir /tmp/hourwing-dev \
+  --self-monitoring --listen 127.0.0.1:9201</code></pre>
+      </div>
+      <div class="code-card">
+        <div class="code-head">
+          <span data-i18n="code4_title">2. Production 3-host cluster with Peer mTLS &amp; optional role split</span>
+          <button type="button" class="copy-btn" data-copy-target="cmd-bin-prod" data-i18n="copy_btn">Copy</button>
+        </div>
+        <pre id="cmd-bin-prod"><code># Generate cluster CA + per-node/gateway mTLS identities (keep ca.key offline)
+hourwing cert --out ./hourwing-tls
+
+# Storage node 1..3 (--role all converged, or --role storage; --tablet-bootstrap once)
+hourwing --tablet-cluster-dir /var/lib/hourwing --tablet-config /etc/hourwing/cluster.json \
+  --peer-tls-dir /etc/hourwing/tls/node-1 --tablet-node 1 --role storage \
+  --listen 0.0.0.0:9201 --tablet-bootstrap
+
+# Optional stateless compute/query gateway (zero disk, scale horizontally)
+hourwing --role gateway --tablet-config /etc/hourwing/cluster.json \
+  --peer-tls-dir /etc/hourwing/tls/gateway --listen 0.0.0.0:9200</code></pre>
+      </div>
+    </div>
+
+    <div class="code-grid" data-quick-panel="k8s" hidden>
+      <div class="code-card">
+        <div class="code-head">
+          <span data-i18n="code5_title">1. Storage StatefulSet (3 replicas, dedicated PVCs &amp; mTLS)</span>
+          <button type="button" class="copy-btn" data-copy-target="cmd-k8s-storage" data-i18n="copy_btn">Copy</button>
+        </div>
+        <pre id="cmd-k8s-storage"><code># Minimal topology pattern (official Helm chart planned after v0.1.0;
+# build image from deploy/docker-compose/Dockerfile or pull ghcr.io/hourwing/hourwing)
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: hourwing-storage }
+spec:
+  serviceName: hourwing-peer
+  replicas: 3                        # Place across 3 nodes via podAntiAffinity
+  template:
+    spec:
+      containers:
+        - name: hourwing
+          image: hourwing:local
+          env:
+            - { name: HOURWING_ROLE, value: storage }
+            - { name: HOURWING_LISTEN, value: "0.0.0.0:9201" }
+          readinessProbe: { httpGet: { path: /-/ready, port: 9201 } }
+          livenessProbe:  { httpGet: { path: /-/healthy, port: 9201 } }
+  volumeClaimTemplates:              # Dedicated physical volume per storage node
+    - metadata: { name: data }</code></pre>
+      </div>
+      <div class="code-card">
+        <div class="code-head">
+          <span data-i18n="code6_title">2. Stateless Gateway Deployment (horizontal query &amp; ingest scaling)</span>
+          <button type="button" class="copy-btn" data-copy-target="cmd-k8s-gateway" data-i18n="copy_btn">Copy</button>
+        </div>
+        <pre id="cmd-k8s-gateway"><code># Zero-disk stateless gateways behind a Kubernetes Service (HPA-friendly)
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: hourwing-gateway }
+spec:
+  replicas: 2
+  template:
+    spec:
+      containers:
+        - name: hourwing
+          image: hourwing:local
+          env:
+            - { name: HOURWING_ROLE, value: gateway }
+            - { name: HOURWING_LISTEN, value: "0.0.0.0:9200" }
+          readinessProbe: { httpGet: { path: /-/ready, port: 9200 } }
+          livenessProbe:  { httpGet: { path: /-/healthy, port: 9200 } }
+# Mount cluster.json (ConfigMap) + node/gateway mTLS Secret generated by `hourwing cert`</code></pre>
       </div>
     </div>
   </section>
