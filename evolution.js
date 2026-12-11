@@ -185,11 +185,14 @@ const BENCH_I18N = {
   },
 };
 
+const LANG_STORAGE_KEY = "hourwing_lang_pref";
+
 function detectBenchLang() {
   try {
+    localStorage.removeItem("hourwing_lang");
     const param = new URLSearchParams(window.location.search).get("lang");
     if (param === "en" || param === "zh") return param;
-    const saved = localStorage.getItem("hourwing_lang");
+    const saved = localStorage.getItem(LANG_STORAGE_KEY);
     if (saved === "en" || saved === "zh") return saved;
   } catch {
     // ignore storage errors
@@ -197,7 +200,7 @@ function detectBenchLang() {
   return "en";
 }
 
-function applyBenchLang(lang) {
+function applyBenchLang(lang, persist = false) {
   activeLang = lang === "en" ? "en" : "zh";
   const dict = BENCH_I18N[activeLang];
   document.documentElement.lang = activeLang === "en" ? "en" : "zh-CN";
@@ -212,10 +215,12 @@ function applyBenchLang(lang) {
   if (dataset && $("evo-updated")) {
     $("evo-updated").textContent = dict.updated_prefix + (dataset.updated_at || "—");
   }
-  try {
-    localStorage.setItem("hourwing_lang", activeLang);
-  } catch {
-    // ignore
+  if (persist) {
+    try {
+      localStorage.setItem(LANG_STORAGE_KEY, activeLang);
+    } catch {
+      // ignore
+    }
   }
 }
 
@@ -1408,7 +1413,7 @@ async function init() {
   const langBtn = $("bench-lang-toggle");
   if (langBtn) {
     langBtn.addEventListener("click", () => {
-      applyBenchLang(activeLang === "en" ? "zh" : "en");
+      applyBenchLang(activeLang === "en" ? "zh" : "en", true);
       if (dataset) {
         renderComparison(activeComparisonId || dataset.latest_comparison_id);
         renderIsolationComparison();

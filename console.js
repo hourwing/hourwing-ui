@@ -125,11 +125,14 @@ function el(tag, className, text) {
   return node;
 }
 
+const LANG_STORAGE_KEY = "hourwing_lang_pref";
+
 function detectLang() {
   try {
+    localStorage.removeItem("hourwing_lang");
     const param = new URLSearchParams(window.location.search).get("lang");
     if (param === "en" || param === "zh") return param;
-    const saved = localStorage.getItem("hourwing_lang");
+    const saved = localStorage.getItem(LANG_STORAGE_KEY);
     if (saved === "en" || saved === "zh") return saved;
   } catch {
     // ignore
@@ -137,7 +140,7 @@ function detectLang() {
   return "en";
 }
 
-function applyLang(lang) {
+function applyLang(lang, persist = false) {
   activeLang = lang === "en" ? "en" : "zh";
   const dict = I18N[activeLang];
   document.documentElement.lang = activeLang === "en" ? "en" : "zh-CN";
@@ -148,10 +151,12 @@ function applyLang(lang) {
   });
   const btn = $("console-lang-toggle");
   if (btn) btn.textContent = activeLang === "en" ? "中文" : "EN";
-  try {
-    localStorage.setItem("hourwing_lang", activeLang);
-  } catch {
-    // ignore
+  if (persist) {
+    try {
+      localStorage.setItem(LANG_STORAGE_KEY, activeLang);
+    } catch {
+      // ignore
+    }
   }
   if (lastClusterData) renderCluster(lastClusterData);
   if (lastTsdbData) renderTsdb(lastTsdbData);
@@ -187,14 +192,14 @@ function roleBadge(role) {
 
 function fmtHostSpec(hostObj) {
   if (!hostObj || typeof hostObj !== "object") return "—";
-  const vcpus = Number(hostObj.vcpus || 0);
+  const vcpus = Number(hostObj.vcpus);
   const mem = Number(hostObj.memory_total_bytes || 0);
   const memGib = mem > 0 ? Math.round(mem / 1073741824) + " GiB" : "—";
-  const arch = hostObj.arch || "x86_64";
+  const arch = hostObj.arch || "—";
   const model = hostObj.cpu_model && hostObj.cpu_model !== "General Processors"
     ? hostObj.cpu_model.replace(/\(R\)|CPU @.*$/g, "").trim()
     : (hostObj.cpu_vendor === "AuthenticAMD" ? "AMD EPYC" : arch);
-  return `${vcpus} vCPU / ${memGib} RAM (${model})`;
+  return `${vcpus > 0 ? vcpus : "—"} vCPU / ${memGib} RAM (${model})`;
 }
 
 function renderCluster(data) {
@@ -210,36 +215,26 @@ function renderCluster(data) {
   const leasesOk = tablets.filter((t) => t.primary_lease_valid).length;
   const allHealthy = Boolean(selfInfo.healthy) && healthyNodes === nodes.length && nodes.length > 0;
   const totalActiveSeries = Number(summary.total_active_series || 0);
-  const storageHost = summary.storage_host || nodes[0]?.host || selfInfo.host;
-  const gatewayHost = summary.gateway_host || selfInfo.host;
+  const clusterName = data.cluster || "hourwing";
+  const isGateway = selfInfo.role === "gateway";
+  const storageHost = summary.storage_host || nodes[0]?.host || (!isGateway ? selfInfo.host : null);
+  const gatewayHost = summary.gateway_host || (isGateway ? selfInfo.host : null);
 
   const hostBar = $("host-spec-bar");
   if (hostBar) {
-    const sameHost = storageHost && gatewayHost &&
-      storageHost.vcpus === gatewayHost.vcpus &&
-      storageHost.memory_total_bytes === gatewayHost.memory_total_bytes;
-    const envPill = el(
-      "span",
-      "spec-pill",
-      activeLang === "en"
-        ? `Live Public Demo · Build ${data.build || "3258d52"} (${allHealthy ? "Running" : "Recovering"})`
-        : `公网在线演示集群 · 构建 ${data.build || "3258d52"}（${allHealthy ? "运行中" : "恢复中"}）`,
-    );
-    if (sameHost) {
-      hostBar.replaceChildren(
-        el("span", "spec-pill spec-pill-storage", (activeLang === "en" ? "Cluster Host (Storage + Gateways): " : "集群宿主机（存储 + 网关）：") + fmtHostSpec(storageHost)),
-        el("span", "spec-pill", `RF=2 Dual-Disk fdatasync · ${tablets.length} Tablets`),
-        envPill,
-        el("span", "spec-pill", activeLang === "en" ? "Public Edge & Observer: Independent Host (Nginx + Prometheus + Grafana)" : "公网入口与外部观测：独立宿主机（Nginx + Prometheus + Grafana）"),
-      );
-    } else {
-      hostBar.replaceChildren(
-        el("span", "spec-pill spec-pill-storage", (activeLang === "en" ? "Storage Host: " : "存储宿主机：") + fmtHostSpec(storageHost)),
-        el("span", "spec-pill", (activeLang === "en" ? "Gateway & Site Host: " : "网关与站点主机：") + fmtHostSpec(gatewayHost)),
-        el("span", "spec-pill", `RF=2 Dual-Disk fdatasync · ${tablets.length} Tablets`),
-        envPill,
-      );
+    const en = activeLang === "en";
+    const build = data.build ? ` · ${en ? "Build" : "构建"} ${data.build}` : "";
+    const pills = [
+      el("span", "spec-pill", `${en ? "Cluster" : "集群"} ${clusterName}${build}`),
+      el("span", "spec-pill", `RF=2 · ${tablets.length} Tablets`),
+    ];
+    if (storageHost) {
+      pills.push(el("span", "spec-pill spec-pill-storage", `${en ? "Storage" : "存储"} · ${fmtHostSpec(storageHost)}`));
     }
+    if (gatewayHost) {
+      pills.push(el("span", "spec-pill", `${en ? "Gateway" : "网关"} · ${fmtHostSpec(gatewayHost)}`));
+    }
+    hostBar.replaceChildren(...pills);
   }
 
   const pill = $("health-pill");
@@ -279,7 +274,7 @@ function renderCluster(data) {
     },
     {
       label: dict.kpi_cluster,
-      val: data.cluster || "hourwing",
+      val: clusterName,
       sub: `role=${selfInfo.role || "all"} · ${data.allocator || "system"} · up ${fmtInt(selfInfo.uptime_seconds || 0)}s`,
     },
     {
@@ -697,7 +692,7 @@ document.addEventListener("DOMContentLoaded", () => {
   resetAutoRefresh();
 
   $("console-lang-toggle")?.addEventListener("click", () => {
-    applyLang(activeLang === "en" ? "zh" : "en");
+    applyLang(activeLang === "en" ? "zh" : "en", true);
   });
   $("refresh-btn")?.addEventListener("click", () => {
     fetchStatus();

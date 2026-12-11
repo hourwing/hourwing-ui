@@ -197,11 +197,15 @@ const I18N = {
   },
 };
 
+const LANG_STORAGE_KEY = "hourwing_lang_pref";
+
 function currentLang() {
   try {
+    // Clear legacy pre-English-First auto-saved key so returning visitors start in English.
+    localStorage.removeItem("hourwing_lang");
     const param = new URLSearchParams(window.location.search).get("lang");
     if (param === "en" || param === "zh") return param;
-    const saved = localStorage.getItem("hourwing_lang");
+    const saved = localStorage.getItem(LANG_STORAGE_KEY);
     if (saved === "en" || saved === "zh") return saved;
   } catch {
     // ignore storage errors
@@ -209,8 +213,8 @@ function currentLang() {
   return "en";
 }
 
-function applyLang(lang) {
-  const dict = I18N[lang] || I18N.zh;
+function applyLang(lang, persist = false) {
+  const dict = I18N[lang] || I18N.en;
   document.documentElement.lang = lang === "en" ? "en" : "zh-CN";
   document.title = dict.page_title;
   document.querySelectorAll("[data-i18n]").forEach((node) => {
@@ -221,10 +225,12 @@ function applyLang(lang) {
   });
   const btn = document.getElementById("lang-toggle");
   if (btn) btn.textContent = lang === "en" ? "中文" : "EN";
-  try {
-    localStorage.setItem("hourwing_lang", lang);
-  } catch {
-    // ignore
+  if (persist) {
+    try {
+      localStorage.setItem(LANG_STORAGE_KEY, lang);
+    } catch {
+      // ignore
+    }
   }
 }
 
@@ -331,7 +337,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (toggle) {
     toggle.addEventListener("click", () => {
       lang = lang === "en" ? "zh" : "en";
-      applyLang(lang);
+      applyLang(lang, true);
       if (data) renderLiveNumbers(data, lang);
     });
   }
