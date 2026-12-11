@@ -38,6 +38,7 @@
       <div class="evo-hero-meta">
         <div class="evo-hero-stamp" id="evo-updated">Updated: —</div>
         <a class="evo-hero-stamp evo-hero-download" href="api/evolution" download="hourwing-benchmark-results.json" data-i18n="download_results_json">Download Structured Benchmark Results JSON ↓</a>
+        <a class="evo-hero-stamp evo-hero-download" href="https://github.com/hourwing/hourwing/tree/main/bench/product-path" target="_blank" rel="noopener noreferrer" data-i18n="repro_harness_link">Repro Harness on GitHub ↗</a>
       </div>
     </div>
     <p id="evo-subtitle" class="evo-hero-sub" data-i18n="hero_subtitle">Same-host, same-disk comparison against VictoriaMetrics covering 2M-series 60s post-cold-write ingest, write tail latency, CPU/RSS efficiency, 5k-series instant PromQL, 10× multi-tenant isolation, and 30-minute soak behavior; earlier commits live in the ledger below.</p>
@@ -220,6 +221,45 @@
       <summary data-i18n="soak_fp_summary">Show 30-Minute Soak Evidence Fingerprints (SHA-256)</summary>
       <ul id="soak-fingerprints" class="evo-fingerprint-list"></ul>
     </details>
+  </section>
+
+  <section class="panel evo-section" id="m1-evidence-panel" aria-labelledby="m1-evidence-title">
+    <div class="heading evo-panel-head">
+      <div>
+        <h2 id="m1-evidence-title" data-i18n="m1_ev_title">Latest M1 Engineering Hardening Reports (2026-12-11 · main)</h2>
+        <p class="quiet evo-tight" data-i18n="m1_ev_sub">Controlled A/B reports on a local Apple Silicon 48 GiB loopback 3-process RF=2 cluster (compare each A/B pair within its own report — separate from the 4 vCPU Linux VM comparison above).</p>
+      </div>
+      <a class="evo-grafana-btn" href="https://github.com/hourwing/hourwing/tree/main/docs/evidence" target="_blank" rel="noopener noreferrer" data-i18n="m1_ev_all">All Evidence Reports on GitHub ↗</a>
+    </div>
+    <div class="evo-m1-grid">
+      <article class="evo-m1-card">
+        <div class="evo-m1-head">
+          <span class="evo-m1-tag" data-i18n="m1_c1_tag">Query Index</span>
+          <a class="evo-m1-link" href="https://github.com/hourwing/hourwing/blob/main/docs/evidence/2026-12-11-m1-label-index-query-latency.md" target="_blank" rel="noopener noreferrer" data-i18n="m1_read_report">Read Report ↗</a>
+        </div>
+        <h3 data-i18n="m1_c1_title">Product-Path Label Inverted Index</h3>
+        <div class="evo-m1-metric" data-i18n="m1_c1_metric">34 ms @ 1M · 108 ms @ 3M</div>
+        <p class="evo-m1-desc" data-i18n="m1_c1_desc">40 QPS 7-query dashboard mix p99 (down from 338 ms / 1,087 ms at 2 QPS and 69% HTTP 503 at 40 QPS). Roaring bitmap postings (~40 B/series), byte-identical answers, unchanged ingest p99.</p>
+      </article>
+      <article class="evo-m1-card">
+        <div class="evo-m1-head">
+          <span class="evo-m1-tag" data-i18n="m1_c2_tag">Security &amp; Availability</span>
+          <a class="evo-m1-link" href="https://github.com/hourwing/hourwing/blob/main/docs/evidence/2026-12-11-m1-peer-mtls-and-readiness.md" target="_blank" rel="noopener noreferrer" data-i18n="m1_read_report">Read Report ↗</a>
+        </div>
+        <h3 data-i18n="m1_c2_title">Peer Mutual TLS 1.3 &amp; Readiness Gate</h3>
+        <div class="evo-m1-metric" data-i18n="m1_c2_metric">0 Refused Writes · Within Noise</div>
+        <p class="evo-m1-desc" data-i18n="m1_c2_desc">Per-cluster CA (hourwing cert, --peer-tls-dir) with certificate-bound identities (-1.4% mean / +0.9% median vs shared key); latched /-/ready removes the 9.2 s post-restart refusal window (2,203–2,316 → 0).</p>
+      </article>
+      <article class="evo-m1-card">
+        <div class="evo-m1-head">
+          <span class="evo-m1-tag" data-i18n="m1_c3_tag">Transport &amp; Consensus</span>
+          <a class="evo-m1-link" href="https://github.com/hourwing/hourwing/blob/main/docs/evidence/2026-12-11-m1-peer-mux-and-openraft-0.10.md" target="_blank" rel="noopener noreferrer" data-i18n="m1_read_report">Read Report ↗</a>
+        </div>
+        <h3 data-i18n="m1_c3_title">HWPEER04 Mux &amp; OpenRaft 0.10.2</h3>
+        <div class="evo-m1-metric" data-i18n="m1_c3_metric">≤ 8 Sockets · -5.4% CPU/sample</div>
+        <p class="evo-m1-desc" data-i18n="m1_c3_desc">2 long-lived TLS lanes per peer (control + data) replacing 2,664 connection reopens per 1M ingest; openraft 0.10.2 removes chrono (RUSTSEC-2026-0543) with verified 0.9 → 0.10 restart upgrade.</p>
+      </article>
+    </div>
   </section>
 
   <section class="panel evo-section" id="visitor-panel" aria-labelledby="visitor-title">
