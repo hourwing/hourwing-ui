@@ -25,7 +25,7 @@ const I18N = {
     kpi3_delta: "预填 5m /api/v1/query 快 VM 4.28× · 10× 突发 1.072×",
     kpi4_label: "窗口末 CPU 与常驻内存",
     kpi4_delta: "6.80 µs/点 · RSS 4.28 GiB（低于 VM 4.90 GiB 12.7%）",
-    arch_kicker: "ARCHITECTURE & COMPONENTS",
+    arch_kicker: "架构与组件",
     arch_title: "组件拓扑：核心必选与按需可选一览",
     arch_more: "逐轮证据与 SHA-256 →",
     svg_leg_req: "必选 — 核心单二进制（3 节点 RF=2 集群）",
@@ -41,7 +41,7 @@ const I18N = {
     cs2_d: "扩容查询并发时按需加零盘 --role=gateway，搭配零依赖 /console/ 与 hourwing status 完成自监控巡检。",
     cs3_t: "采集器与 Grafana",
     cs3_d: "直接对接现有 Prometheus / Grafana Alloy / OTel 远写与 Grafana 看板，无任何定制采集器绑定。",
-    contract_kicker: "DURABILITY & VERIFICATION BOUNDARY",
+    contract_kicker: "持久性与验证边界",
     contract_title: "持久化契约与已验证边界",
     c1_t: "1. 同步写入契约",
     c1_d: "主备双副本 WAL fdatasync 落盘后返回 HTTP 204；换主由 Raft Lease Fencing 隔离旧主；缺第二副本时 fail-closed 拒写。",
@@ -49,7 +49,7 @@ const I18N = {
     c2_d: "公开的 VM 对照与 30m 长测均在单台 4 vCPU / 16 GiB SSD 主机运行 3 逻辑节点；单机卷不等同物理多盘故障域。",
     c3_t: "3. 已验证与下一阶段",
     c3_d: "已验 TLA+/TLC、23k 故障种子及真实 SIGKILL/SIGTERM 原盘重启零丢数；跨物理机断电与失盘将在独立三机 G7 验证。",
-    quick_kicker: "QUICKSTART & DEPLOYMENT",
+    quick_kicker: "快速开始与部署",
     quick_title: "快速安装与部署：Docker Compose / 二进制 / Kubernetes",
     download_json: "下载基准结果 JSON ↓",
     quick_desc:
@@ -66,7 +66,7 @@ const I18N = {
     code6_title: "2. 无状态计算/查询网关 Deployment（水平扩缩容）",
     copy_btn: "复制",
     copied_btn: "已复制",
-    cmp_kicker: "POSITIONING",
+    cmp_kicker: "架构定位",
     cmp_title: "与主流时序方案的核心取舍",
     col_dim: "维度",
     row1_k: "写入确认",
@@ -268,19 +268,24 @@ function renderLiveNumbers(data, lang) {
     ? `Prefilled 5m /api/v1/query ${speed}× faster than VM · ${noise}× at 10×`
     : `预填 5m /api/v1/query 快 VM ${speed}× · 10× 突发 ${noise}×`);
 
-  const cpuSave = format((1 - hw.cpu_us_per_sample / vm.cpu_us_per_sample) * 100, 1);
-  const memSave = format((1 - hw.rss_gib / vm.rss_gib) * 100, 1);
-  set("kpi-efficiency", `-${cpuSave}% CPU`);
-  set("kpi-eff-delta", en
-    ? `${format(hw.cpu_us_per_sample, 2)} µs/pt · ${format(hw.rss_gib, 2)} GiB RSS (${memSave}% below VM ${format(vm.rss_gib, 2)} GiB)`
-    : `${format(hw.cpu_us_per_sample, 2)} µs/点 · RSS ${format(hw.rss_gib, 2)} GiB（低于 VM ${format(vm.rss_gib, 2)} GiB ${memSave}%）`);
+  if (Number.isFinite(hw.steady_cpu_us) && Number.isFinite(vm.steady_cpu_us) && vm.steady_cpu_us > 0
+      && Number.isFinite(hw.rss_steady_gib) && Number.isFinite(vm.rss_steady_gib) && vm.rss_steady_gib > 0) {
+    const cpuDelta = (hw.steady_cpu_us / vm.steady_cpu_us - 1) * 100;
+    const cpuSign = cpuDelta > 0 ? "+" : "";
+    const memSave = format((1 - hw.rss_steady_gib / vm.rss_steady_gib) * 100, 1);
+    set("kpi-efficiency", `${cpuSign}${format(cpuDelta, 1)}% CPU`);
+    set("kpi-eff-delta", en
+      ? `${format(hw.steady_cpu_us, 2)} µs/pt · ${format(hw.rss_steady_gib, 2)} GiB RSS (${memSave}% below VM ${format(vm.rss_steady_gib, 2)} GiB)`
+      : `${format(hw.steady_cpu_us, 2)} µs/点 · RSS ${format(hw.rss_steady_gib, 2)} GiB（低于 VM ${format(vm.rss_steady_gib, 2)} GiB ${memSave}%）`);
+  }
 
   for (const [key, write, query] of [["hw", hw, hwQuery], ["vm", vm, vmQuery]]) {
+    if (!Number.isFinite(write.rss_steady_gib)) continue;
     const steady = format(write.steady_sps / 1000, 1) + "k/s";
     const last30 = format(write.last30_sps / 1000, 1) + "k";
     const p99 = format(write.steady_p99_ms, 1) + " ms";
     const queryP99 = format(query.query_alone_ms, 2) + " ms";
-    const rss = format(write.rss_gib, 2) + " GiB";
+    const rss = format(write.rss_steady_gib, 2) + " GiB";
     const metrics = en
       ? [`${steady} (last 30s ${last30})`, `write p99 ${p99}`, `5k query ${queryP99}`, rss]
       : [`${steady}（后 30s ${last30}）`, `写 p99 ${p99}`, `5k 瞬时 ${queryP99}`, rss];
