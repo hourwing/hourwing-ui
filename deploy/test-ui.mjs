@@ -121,9 +121,23 @@ try {
   await page.locator('#plot-type').click();
   assert.match(await page.locator('#load-title').textContent(), /Memory/);
   assert.equal(await page.locator('#coverage-map .ok').count(), 64);
+  for (const tablet of tablets) {
+    delete tablet.primary_caught_up;
+    delete tablet.secondary_caught_up;
+  }
+  await page.locator('#refresh-btn').click();
+  await page.locator('#health-pill', { hasText: 'Partial data' }).waitFor();
+  assert.equal(await page.locator('#coverage-map .unknown').count(), 64);
+  assert.equal(await page.locator('#coverage-tally').textContent(), '64 / 64 matching commit positions');
+  assert.equal(await page.locator('#alerts').isVisible(), false);
   recovering = true;
   await page.locator('#refresh-btn').click();
   await page.locator('#health-pill', { hasText: 'Degraded' }).waitFor();
+  assert.equal(await page.locator('#alerts').textContent(), '1');
+  for (const tablet of tablets) {
+    tablet.primary_caught_up = true;
+    tablet.secondary_caught_up = true;
+  }
   await page.locator('#coverage-map .issue').click();
   await page.locator('.tablet-card.warn', { hasText: 'Backfilling' }).waitFor();
   assert.equal(await page.locator('#tablet-filter').inputValue(), '43');

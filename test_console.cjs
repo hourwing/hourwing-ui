@@ -17,12 +17,18 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(state({ secondary_caught_up: true }), "Synced");
   const pair = { ...replica, primary_node: 1, primary_lease_valid: true, primary_healthy: true,
     primary_caught_up: true, secondary_caught_up: true };
-  assert.equal(sandbox.isPairSynced(pair), true);
-  for (const missing of ["primary_node", "primary_lease_valid", "primary_healthy", "primary_caught_up",
-    "secondary_healthy", "secondary_node", "secondary_caught_up", "secondary_committed_seq"]) {
-    assert.equal(sandbox.isPairSynced({ ...pair, [missing]: undefined }), false, missing);
+  assert.equal(sandbox.pairState(pair), "ok");
+  for (const missing of ["primary_lease_valid", "primary_healthy", "primary_caught_up",
+    "secondary_healthy", "secondary_caught_up", "primary_committed_seq", "secondary_committed_seq"]) {
+    assert.equal(sandbox.pairState({ ...pair, [missing]: undefined }), "unknown", missing);
   }
-  assert.equal(sandbox.isPairSynced({ ...pair, primary_node: pair.secondary_node }), false);
+  const unknown = { ...pair, primary_caught_up: undefined, secondary_caught_up: undefined };
+  assert.equal(sandbox.selectTablets([unknown], "", true, 0).total, 0);
+  for (const issue of [{ primary_node: pair.secondary_node }, { primary_node: null }, { secondary_node: null },
+    { primary_lease_valid: false }, { primary_healthy: false }, { secondary_healthy: false },
+    { primary_caught_up: false }, { secondary_caught_up: false }, { secondary_committed_seq: 25 }]) {
+    assert.equal(sandbox.pairState({ ...unknown, ...issue }), "issue", JSON.stringify(issue));
+  }
   const tablets = Array.from({ length: 62 }, (_, tablet_id) => ({ ...pair, tablet_id }));
   tablets[37].secondary_caught_up = false;
   assert.equal(sandbox.selectTablets(tablets, "", false, 3).current, 2);
