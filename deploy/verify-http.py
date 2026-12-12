@@ -166,8 +166,11 @@ def verify_routes(http, loopback_preview):
         asset, _ = http.request("/bench/" + filename)
         require(asset == (SOURCE / filename).read_bytes(), "Benchmark asset does not match this release")
     evolution = http.data("/bench/api/evolution")
-    require(evolution == json.loads((SOURCE / "evolution.json").read_bytes()) and len(evolution.get("rounds", [])) > 0
-            and len(evolution.get("comparisons", [])) > 0, "Evolution dataset does not match this release")
+    require(evolution == json.loads((SOURCE / "evolution.json").read_bytes())
+            and evolution.get("schema_version") == 2
+            and [stage["nodes"] for stage in evolution["stages"]] == [3, 4, 4, 5, 5, 6, 6]
+            and evolution["acknowledged_points"] == evolution["verified_points"],
+            "Online expansion measurements do not match this release")
     run = http.data("/bench/api/run")
     require(run["state"] in BENCH_STATES, "Benchmark executor is unavailable")
 

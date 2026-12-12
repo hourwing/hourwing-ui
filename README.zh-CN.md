@@ -1,5 +1,7 @@
 # Hourwing UI
 
+[![Hourwing](brand/hourwing-og.png)](https://hourwing.com/)
+
 **[Hourwing](https://github.com/hourwing/hourwing)** 的公开产品门户、结构化基准报告与零依赖原生集群控制台。
 
 [English](README.md) | 简体中文
@@ -15,24 +17,26 @@
 
 ### 方式一：随 Hourwing Docker Compose 一键启动（推荐）
 
-[Hourwing](https://github.com/hourwing/hourwing) 主仓的 `deploy/docker-compose/` 已直接内置原生控制台，与 3 节点 RF=2 集群、Prometheus、Grafana 一起拉起：
+[Hourwing](https://github.com/hourwing/hourwing) 主仓的 `deploy/docker-compose/` 已内置首页、原生控制台和只读压测报告。它们会随三节点双副本集群、Prometheus 和 Grafana 一起启动。
 
 ```bash
 git clone https://github.com/hourwing/hourwing.git
 cd hourwing/deploy/docker-compose
 docker compose up -d --build --wait
-# 浏览器打开 http://localhost:18381/console/ 与 http://localhost:3000/d/hourwing-overview
+# 浏览器打开 http://localhost:18381/console/#query 与 http://localhost:3000/d/hourwing-overview
 ```
 
-### 方式二：零依赖独立挂接到任意 Hourwing 节点或网关
+[首页](http://localhost:18381/?lang=zh)、[压测报告](http://localhost:18381/bench/?lang=zh)和[控制台](http://localhost:18381/console/?lang=zh)都在本机。压测报告读取仓库中的实测记录，不会向你的集群提交压测任务。
 
-如果你是直接用二进制/源码启动的 Hourwing（单进程本地开发或三机集群），直接用 Python 3 运行内置代理脚本即可打开 `/console/`（无需 Node 构建、无需 Docker）：
+### 方式二　连接已有的 Hourwing 查询入口
+
+用 Python 3 启动本地服务，将它指向已有的查询节点或网关。无需安装 Node 或 Docker。
 
 ```bash
 git clone https://github.com/hourwing/hourwing-ui.git
 cd hourwing-ui
 python3 serve_console.py --hourwing-url http://127.0.0.1:9201 --port 18381
-# 浏览器打开 http://127.0.0.1:18381/console/
+# 浏览器打开 http://127.0.0.1:18381/console/#query
 ```
 
 如果目标集群开启了严格 Bearer 鉴权（`require_route_key: true`），追加 `--bearer-token-file /path/to/admin.token` 即可。
@@ -43,10 +47,12 @@ python3 serve_console.py --hourwing-url http://127.0.0.1:9201 --port 18381
 
 支持一键 `EN / 中文` 双语切换（及 `?lang=en|zh`）、严格 `Content-Security-Policy`（零内联脚本/样式），且无需前端构建步骤：
 
-- **`/`（`portal.html`、`portal.js`、`portal.css`）** — 产品介绍、必选/可选组件架构图、持久化契约与验证边界、多形态安装部署指南（Docker Compose / 二进制 / Kubernetes）、架构对比，以及直接从 `/bench/api/evolution` 同步的基准卡片。
-- **`/bench/`（`index.html`、`evolution.js`、`live.css`、`evolution.json`）** — Hourwing 与 VictoriaMetrics Cluster 的结构化对照报告（200 万序列冷写后 60 秒写入、p99、CPU/RSS、预填 5 分钟瞬时 `sum()` 与 10× 租户隔离、30 分钟长测与 Retention TTL、SHA-256 证据指纹及访客小样本验收 `POST /bench/api/run`）。
-- **`/console/`（`console.html`、`console.js`、`console.css`）** — 零依赖原生集群控制台，直读 `/api/v1/status/cluster` 与 `hourwing-internal` 自监控租户，实时巡检 Gateway/Storage 角色、Raft 共识、RF=2 Tablet 分布、RouteKey 基数并执行 PromQL 查询。
-- **`/grafana/`** — 反向代理至独立外部 Prometheus + Grafana 栈，提供实时长测曲线与匿名只读 PromQL Explore（`/grafana/explore`）。
+- [首页](https://hourwing.com/?lang=zh)解释双副本写入的确认条件。离线开关只改变图示，不会修改集群。快速开始提供启动、查询和停止三组可复制的命令。
+- [控制台](https://hourwing.com/console/?lang=zh#overview)按节点展示活跃序列、内存和主备健康度。点选分片能看到租约、任期和提交水位。直接打开[查询页](https://hourwing.com/console/?lang=zh#query)会执行 `hourwing_self_up`。自监控需要在引擎上开启。
+- [压测报告](https://hourwing.com/bench/?lang=zh)读取仓库中的 [evolution.json](evolution.json)。点选扩容阶段可查看序列分布，切换 P50 和 P99 可比较各阶段延迟。下载文件含源码提交、二进制校验和、逐请求耗时和每一轮的逾期记录。
+- [Grafana](https://hourwing.com/grafana/) 提供独立的时间范围查询。只运行本地 Python 服务时隐藏此入口。
+
+本地预览使用同一个 HTTP 端口。运行上面的 Python 命令后，打开[首页](http://127.0.0.1:18381/?lang=zh)、[压测页](http://127.0.0.1:18381/bench/?lang=zh)或[查询页](http://127.0.0.1:18381/console/?lang=zh#query)。前两个页面使用静态文件，控制台需要可访问的 Hourwing。写入验证仅在已配置隔离执行器的本地压测后端开放。
 
 ---
 
@@ -65,6 +71,15 @@ export HOURWING_TEST_ENGINE="$PWD/../hourwing/engine/target/debug/hourwing"
 python3 -m unittest test_ui_release.py test_http_rollback.py test_live_benchmark.py -v
 node --check portal.js && node --check evolution.js && node --check console.js
 node test_console.cjs
+```
+
+浏览器回归只使用本地数据。先安装 Playwright Core，设置 Chrome 可执行文件的路径，然后运行测试。应用运行时不依赖这些工具。
+
+```bash
+runner=$(mktemp -d)
+npm install --prefix "$runner" --ignore-scripts --no-fund --no-audit --no-package-lock playwright-core@1.57.0
+HOURWING_PLAYWRIGHT="$runner/node_modules/playwright-core" \
+HOURWING_CHROMIUM="$(command -v google-chrome)" node deploy/test-ui.mjs
 ```
 
 ## 许可证

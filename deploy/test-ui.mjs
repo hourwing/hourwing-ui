@@ -24,6 +24,15 @@ try {
   const context = await browser.newContext({ locale: 'en-US', serviceWorkers: 'block' });
   const page = await context.newPage();
   const failures = [];
+  page.setDefaultTimeout(7000);
+  let stale = false;
+  let recovering = false;
+  const tablets = Array.from({ length: 64 }, (_, index) => ({
+    tablet_id: index + 1, slot_start: index * 100, slot_end: index * 100 + 99, epoch: 3,
+    primary_node: 1, primary_healthy: true, primary_caught_up: true, primary_lease_valid: true,
+    secondary_node: 2, secondary_healthy: true, secondary_caught_up: true,
+    primary_committed_seq: 44, secondary_committed_seq: 44,
+  }));
   page.on('pageerror', error => failures.push(error.message));
   const id = 'a'.repeat(32);
   const requests = [];
@@ -36,11 +45,23 @@ try {
     const url = new URL(req.url());
     if (url.origin === origin) {
       if (assets.has(url.pathname)) {
-        return route.fulfill({ path: fileURLToPath(new URL(assets.get(url.pathname), root)) });
+        return route.fulfill({
+          path: fileURLToPath(new URL(assets.get(url.pathname), root)),
+          headers: { 'Content-Security-Policy': "default-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'" },
+        });
       }
       if (url.pathname === '/api/v1/status/cluster') {
-        return route.fulfill({ json: { status: 'success', data: { cluster: 'offline-test',
-          self: { healthy: true }, nodes: [{ node_id: 1, healthy: true }], raft: { leader: 1 } } } });
+        if (stale) return route.fulfill({ status: 503, body: 'offline' });
+        const members = [1, 2, 3];
+        return route.fulfill({ json: { status: 'success', data: {
+          cluster: 'offline-test', self: { healthy: true },
+          nodes: members.map(node_id => ({ node_id, healthy: true, reachable: true, rss_bytes: 1048576, active_series: 100 })),
+          raft: { leader: 1, members, cluster_version: 1 },
+          tablets: tablets.map(tablet => recovering && tablet.tablet_id === 43
+            ? { ...tablet, secondary_caught_up: false, secondary_backfill_started: true } : tablet),
+          routes: [{ route_key: 'prod-k8s', scope_id: 4 }, { route_key: 'prod-edge', scope_id: 5 }],
+          summary: { total_active_series: 300 },
+        } } });
       }
       if (url.pathname === '/api/v1/status/tsdb') {
         return route.fulfill({ json: { status: 'success', data: { headStats: { numSeries: 15 } } } });
@@ -78,17 +99,57 @@ try {
     await route.abort();
   });
   await page.goto(origin);
-  const paths = ['/','/bench/','/grafana/','/console/'];
+  const paths = ['/','/bench/','/console/','/grafana/'];
+  await page.locator('#results').waitFor();
+  assert.equal(await page.locator('#ack-code').textContent(), 'HTTP 204');
+  await page.locator('#simulate').click();
+  assert.equal(await page.locator('#ack-code').textContent(), 'HTTP 503');
+  await page.locator('#lang-toggle').click();
+  assert.match(await page.locator('#ack-status').textContent(), /无法确认/);
+  await page.locator('#simulate').click();
+  await page.locator('#lang-toggle').click();
+  await page.locator('[data-step=query]').click();
+  assert.match(await page.locator('pre:visible').textContent(), /job="hourwing-cluster"/);
+  await page.locator('[data-step=stop]').click();
+  assert.equal(await page.locator('pre:visible').textContent(), 'docker compose stop');
   const nav = page.locator('header nav');
   assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), paths);
   await nav.locator('a[href="/console/"]').click();
-  await page.locator('#health-pill', { hasText: 'HEALTHY' }).waitFor();
+  await page.locator('#health-pill', { hasText: 'Healthy' }).waitFor();
   await page.locator('#host-spec-bar').getByText('Cluster offline-test', { exact: true }).waitFor();
+  await page.locator('#auto-refresh').uncheck();
+  await page.locator('#plot-type').click();
+  assert.match(await page.locator('#load-title').textContent(), /Memory/);
+  assert.equal(await page.locator('#coverage-map .ok').count(), 64);
+  recovering = true;
+  await page.locator('#refresh-btn').click();
+  await page.locator('#health-pill', { hasText: 'Degraded' }).waitFor();
+  await page.locator('#coverage-map .issue').click();
+  await page.locator('.tablet-card.warn', { hasText: 'Backfilling' }).waitFor();
+  assert.equal(await page.locator('#tablet-filter').inputValue(), '43');
+  await page.locator('#tablet-filter').fill('');
+  assert.equal(await page.locator('.tablet-card').count(), 24);
+  await page.locator('#next').click();
+  assert.match(await page.locator('#page-count').textContent(), /25–48/);
+  await page.locator('#needs-attention').check();
+  assert.equal(await page.locator('.tablet-card').count(), 1);
+  await page.locator('.views a[href="#overview"]').click();
+  recovering = false;
+  stale = true;
+  await page.locator('#refresh-btn').click();
+  await page.locator('#health-pill', { hasText: 'Stale' }).waitFor();
+  await page.locator('#console-lang-toggle').click();
+  assert.equal(await page.locator('#health-pill').textContent(), '数据已过期');
+  stale = false;
+  await page.locator('#refresh-btn').click();
+  await page.locator('#health-pill', { hasText: '健康' }).waitFor();
+  await page.locator('#console-lang-toggle').click();
+  await page.locator('.views a[href="#query"]').click();
   await page.locator('#query-tbody').getByText('hourwing_self_up', { exact: true }).waitFor();
   assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), paths);
   await page.locator('#console-lang-toggle').click();
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
-  await page.locator('#host-spec-bar').getByText('集群 offline-test', { exact: true }).waitFor();
+  assert.equal(await page.locator('#console-title').textContent(), 'offline-test');
   await page.locator('.preset-chip[data-scope="prod-k8s"]').click();
   await page.locator('#query-error', { hasText: '此入口未提供 prod-k8s 的查询路由。' }).waitFor();
   await page.locator('#console-lang-toggle').click();
@@ -98,20 +159,19 @@ try {
   assert.equal(await page.title(), 'Grafana fixture');
   await page.goBack();
   await nav.locator('a[href="/bench/"]').click();
-  await page.locator('#soak-phases-body tr').first().waitFor();
-  const expected = ['1,793 (0 / 0 / 0)', '23,322 (0 / 0 / 84)', '9,377 (0 / 0 / 135)', '9,231 (0 / 33 / 36)'];
-  for (const lang of ['en', 'zh']) {
-    assert.deepEqual(await page.locator('#soak-phases-body td:nth-child(5)').allTextContents(), expected);
-    assert.match(await page.locator('#isolation-table-body').innerText(), /55\.08 ms/);
-    const callout = await page.locator('#soak-callout').innerText();
-    for (const count of ['255', '43,978', '0.58%', '33']) assert.ok(callout.includes(count));
-    assert.match(await page.locator('[data-i18n="soak_col_queries"]').innerText(),
-      lang === 'en' ? /fault-window errors/ : /故障窗口错误/);
-    await page.locator('#bench-lang-toggle').click();
-  }
+  await page.locator('#stages tr').first().waitFor();
+  assert.equal(await page.locator('#stages tr').count(), 7);
+  assert.equal(await page.locator('#write-latency').textContent(), data.during_joins.write.p99_ms.toFixed(2) + ' ms');
+  await page.locator('[data-percentile=p50_ms]').click();
+  assert.equal(await page.locator('.bar-row:first-child .point.write').textContent(), data.stages[0].write.p50_ms.toFixed(2));
+  await page.locator('.bar-row').nth(3).click();
+  assert.equal(await page.locator('#distribution meter').count(), 5);
+  await page.locator('#bench-lang-toggle').click();
+  assert.equal(await page.locator('.bar-row[aria-pressed=true] .axis').textContent(), '4 → 5');
+  assert.equal(await page.locator('#distribution meter').count(), 5);
+  await page.locator('#bench-lang-toggle').click();
   assert.deepEqual(requests, []);
-  await page.locator('a[href="#visitor-panel"]').click();
-  const start = page.getByRole('button', { name: 'Start small-sample test' });
+  const start = page.locator('#visitor-start');
   await start.click();
   await page.getByText('Test complete · ACK / planned 15/15').waitFor();
   assert.deepEqual(requests, [{ series: 3, interval_seconds: 1, duration_seconds: 5, profile: 'service',
@@ -140,39 +200,39 @@ try {
   assert.equal(requests.length, submitted);
   assert.equal(polls, previousPolls);
   await page.goto(origin);
-  const vmRow = page.locator('[data-i18n=row5_vm]');
-  const vmQuery = data.isolation_comparison.candidates.find(c => c.key === 'vm');
-  assert.deepEqual([vmQuery.query_alone_ms, vmQuery.query_b1_ms, vmQuery.query_b10_ms],
-    [55.08, 46.49, 55.41]);
-  for (const lang of ['en', 'zh']) {
-    assert.match(await vmRow.innerText(), /55\.08 ms/);
-    const isolation = await page.locator('[data-i18n=row4_hw]').innerText();
-    assert.match(isolation, lang === 'en' ? /query p99 1\.072×, write p99 1\.281×/ : /查询 p99 为 1\.072×，写入 p99 为 1\.281×/);
-    await page.locator('#lang-toggle').click();
-  }
-  // A changed fixture catches reads of nonexistent p99_ms, stale translations or the stock baseline.
   evolution = structuredClone(data);
-  const comp = evolution.comparisons.find(c => c.id === evolution.latest_comparison_id);
-  comp.candidates.find(c => c.key === comp.version).steady_p99_ms = 207.4;
-  comp.candidates.find(c => c.key === 'vm').steady_p99_ms = 1987.6;
-  evolution.isolation_comparison.candidates.find(c => c.key === 'vm').query_alone_ms = 62.34;
-  await page.goto(origin);
-  for (const lang of ['en', 'zh']) {
-    await page.getByText('207.4 ms', { exact: true }).waitFor();
-    assert.match(await page.locator('#kpi-write-p99-delta').innerText(), /1,987\.6 ms/);
-    const row = await page.locator('[data-i18n=row5_vm]').innerText();
-    for (const figure of ['429.7k/s', '1,987.6 ms', '62.34 ms']) assert.ok(row.includes(figure));
+  evolution.during_joins.write.p99_ms = 207.4;
+  await page.reload();
+  for (const language of ['en', 'zh']) {
+    await page.getByText('207.40 ms', { exact: true }).waitFor();
+    assert.equal(await page.locator('#verified').textContent(), data.verified_points.toLocaleString('en-US'));
     await page.locator('#lang-toggle').click();
   }
-  evolution = null;
-  await page.reload();
-  for (const lang of ['en', 'zh']) {
-    const row = await page.locator('[data-i18n=row5_vm]').innerText();
-    for (const figure of ['429.7k/s', '3,462.9 ms', '55.08 ms']) assert.ok(row.includes(figure));
-    await page.locator('#lang-toggle').click();
+  for (const missing of [null, { ...data, schema_version: 1 }, { ...data, during_joins: {} }]) {
+    evolution = missing;
+    await page.goto(origin);
+    await page.locator('#bench-error').waitFor();
+    assert.ok(await page.locator('#results').isHidden());
+    await page.goto(origin + '/bench/');
+    await page.locator('#evo-error').waitFor();
+    assert.ok(await page.locator('#report').isHidden());
+  }
+  evolution = data;
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [path, ready] of [['/', '#results'], ['/bench/', '#report'], ['/console/', '#coverage-tally strong'],
+      ['/console/#query', '#query-tbody tr'], ['/console/#replicas', '.tablet-card']]) {
+      await page.goto(origin + path);
+      await page.locator(ready).first().waitFor();
+      for (const language of ['en', 'zh']) {
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+          'Page overflows at ' + path + ' ' + width + 'px ' + language);
+        await page.locator('.lang-btn').click();
+      }
+    }
   }
   assert.deepEqual(failures, []);
-  console.log('Passed four-entry navigation, native console, bilingual metrics, and visitor success, failure, busy, unavailable and read-only states.');
+  console.log('Passed navigation, responsive layouts, RF=2 simulation, replica states, query scopes, measurements and visitor runs.');
 } finally {
   await browser.close();
 }

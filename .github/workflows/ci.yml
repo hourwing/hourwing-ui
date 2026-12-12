@@ -33,6 +33,12 @@ jobs:
           node --check evolution.js
           node --check console.js
           node test_console.cjs
+      - name: Check dashboard and portal offline in Chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ui" --ignore-scripts --no-fund --no-audit --no-package-lock playwright-core@1.57.0
+          export HOURWING_PLAYWRIGHT="$RUNNER_TEMP/ui/node_modules/playwright-core"
+          export HOURWING_CHROMIUM="$(command -v google-chrome)"
+          node deploy/test-ui.mjs
       - name: Validate evolution.json
         run: python3 -m json.tool evolution.json >/dev/null
       - name: Run Python unit tests

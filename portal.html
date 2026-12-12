@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Hourwing — Distributed TSDB Where Every Write ACK Is Dual-Disk Durable</title>
-  <meta name="description" content="Hourwing is a single-binary distributed time series database in Rust where every write ACK requires RF=2 dual-replica WAL fdatasync durability, with 100% pass rate on the Prometheus 3.16.0 official PromQL eval corpus (2,434/2,434) and RouteKey multi-tenant isolation.">
+  <title>Hourwing · Distributed time series database</title>
+  <meta name="description" content="An open source time series database for Prometheus. Run a three-node cluster locally and see how Hourwing confirms writes on two replicas.">
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
-  <meta name="theme-color" content="#103b32">
-  <meta property="og:title" content="Hourwing — Distributed TSDB Where Every Write ACK Is Dual-Disk Durable">
-  <meta property="og:description" content="Single-binary Rust TSDB with synchronous RF=2 WAL fdatasync before ACK, 2,434/2,434 official PromQL 3.16.0 eval corpus pass rate, and RouteKey isolation.">
+  <meta name="theme-color" content="#f8faf6">
+  <meta property="og:title" content="Hourwing · Distributed time series database">
+  <meta property="og:description" content="An open source time series database for Prometheus. Run a three-node cluster locally and see how Hourwing confirms writes on two replicas.">
   <meta property="og:image" content="/brand/hourwing-og.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="/portal.css">
@@ -18,452 +18,189 @@
 </head>
 <body>
 <header class="site-header">
-  <a class="brand" href="/" lang="en" aria-label="Hourwing">
-    <img class="brand-mark" src="/brand/hourwing-mark.svg" width="30" height="30" alt="">
-    <span class="brand-wordmark">Hour<span class="brand-accent">wing</span></span>
-  </a>
-  <nav class="site-nav" aria-label="Main navigation">
-    <a href="/" class="nav-active" aria-current="page" data-i18n="nav_home">Home</a>
-    <a href="/bench/" data-i18n="nav_bench">Benchmarks</a>
-    <a href="/grafana/" data-i18n="nav_grafana">Live Data (Grafana)</a>
-    <a href="/console/" data-i18n="nav_console">Console</a>
-    <a href="https://github.com/hourwing/hourwing" target="_blank" rel="noopener noreferrer">GitHub</a>
-    <button id="lang-toggle" type="button" class="lang-btn" aria-label="Switch language">中文</button>
-  </nav>
+  <div class="header-inner">
+    <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark.svg" width="36" height="36" alt="">Hourwing</a>
+    <nav class="site-nav" aria-label="Navigation">
+      <a href="/" data-zh="首页" class="nav-active" aria-current="page">Home</a>
+      <a href="/bench/" data-zh="压测报告">Benchmarks</a>
+      <a href="/console/" data-zh="控制台">Console</a>
+      <a href="/grafana/" data-zh="Grafana">Grafana</a>
+    </nav>
+    <div class="tools">
+      <button id="lang-toggle" type="button" class="lang-btn" aria-label="Switch language">中文</button>
+      <a class="repo" href="https://github.com/hourwing/hourwing" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 22v-4c-4 .9-4-2-6-2m12 6v-3.87a3.4 3.4 0 0 0-1-2.63c3.28-.36 6.72-1.61 6.72-7.23A5.65 5.65 0 0 0 19.22 4.4 5.23 5.23 0 0 0 19.08 1S17.9.64 15 2.48a13.38 13.38 0 0 0-6 0C6.1.64 4.92 1 4.92 1a5.23 5.23 0 0 0-.14 3.4 5.65 5.65 0 0 0-1.5 3.87c0 5.62 3.44 6.87 6.72 7.23A3.4 3.4 0 0 0 9 18.13"/></svg><span>GitHub</span></a>
+    </div>
+  </div>
 </header>
-
-<main class="portal-main">
-  <section class="hero" aria-labelledby="hero-title">
-    <div class="hero-copy">
-      <div class="hero-kicker" data-i18n="hero_kicker">RUST DISTRIBUTED TSDB · SINGLE BINARY · SYNCHRONOUS RF=2</div>
-      <h1 id="hero-title" data-i18n="hero_title">A Distributed TSDB Where Every Write ACK Is Dual-Disk Durable</h1>
-      <p class="hero-lead" data-i18n="hero_lead">
-        Built for Prometheus and Grafana: every HTTP 204 waits for both replicas to <code>fdatasync</code> their WAL, with native PromQL, <code>RouteKey</code> tenant isolation, and optional compute/storage split in one binary.
-      </p>
-      <div class="hero-actions">
-        <a class="btn btn-primary" href="/console/" data-i18n="cta_console">Open Live Console</a>
-        <a class="btn btn-secondary" href="/bench/" data-i18n="cta_bench">View Benchmarks</a>
-        <a class="btn btn-ghost" href="#quickstart" data-i18n="cta_quick">Quickstart</a>
+<main>
+  <section class="wrap hero" aria-labelledby="hero-title">
+    <div class="intro">
+      <div class="eyebrow"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 13h4l3-9 5 16 3-9 2 2h3"/></svg><span data-zh="开源分布式时序数据库">Open source time series database</span></div>
+      <h1 id="hero-title"><span data-zh="一次写入，">One write.</span><br><em data-zh="两份落盘。">Two replicas.</em></h1>
+      <p data-zh="Hourwing 用 Rust 构建，接收 Prometheus 指标，支持 PromQL 查询。主备副本都把写入日志同步到磁盘后，才会确认写入。">A distributed database for Prometheus, built in Rust. Hourwing confirms each write only after both replicas sync their logs to disk.</p>
+      <div class="actions">
+        <a class="button primary" href="#quickstart"><span data-zh="开始使用">Get started</span><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+        <a class="button" href="/console/#query"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 5 7 7-7 7m9-1h7"/></svg><span data-zh="试用 PromQL">Try PromQL</span></a>
       </div>
-      <div class="hero-badges" aria-label="Key specifications">
-        <a class="badge-chip" href="https://github.com/hourwing/hourwing" target="_blank" rel="noopener noreferrer" data-i18n="badge_license">Apache-2.0 · Open Source on GitHub ↗</a>
-        <span class="badge-chip" data-i18n="badge_promql">PromQL 3.16.0 Eval 2,434 / 2,434 (100%)</span>
-        <span class="badge-chip" data-i18n="badge_tla">TLA+ / TLC + 23k Fault Seeds</span>
-      </div>
+      <div class="footnote"><a href="https://github.com/hourwing/hourwing/blob/main/LICENSE">Apache 2.0</a><span data-zh="开发预览版">Developer preview</span></div>
     </div>
-    <aside class="hero-emblem-card" aria-label="Hourwing brand emblem">
-      <div class="emblem-orbit">
-        <div class="emblem-ring-outer"></div>
-        <div class="emblem-ring-inner">
-          <img class="emblem-hero-svg" src="/brand/hourwing-mark.svg" width="108" height="108" alt="Hourwing geometric winged-hourglass emblem">
-        </div>
-      </div>
-      <div class="emblem-caption" lang="en">
-        <span class="emblem-name">Hour<span class="brand-accent">wing</span></span>
-        <span class="emblem-sub">CHRONO-DURABLE TSDB · RF=2</span>
-      </div>
-      <div class="emblem-pills" lang="en">
-        <span>Rust</span>
-        <span>Zero-Unsafe</span>
-        <span>Single Binary</span>
-      </div>
-    </aside>
+    <figure id="architecture" aria-labelledby="demo-title">
+        <svg class="machine" viewBox="0 0 600 402" fill="none" aria-hidden="true">
+          <defs>
+            <pattern id="mesh" width="56" height="32" patternUnits="userSpaceOnUse">
+              <path d="M0 0 56 32M56 0 0 32" stroke="#aac6b8" stroke-width=".75"/>
+              <circle cx="28" cy="16" r="1.45" fill="#92b8a5"/>
+            </pattern>
+            <radialGradient id="falloff"><stop offset=".2" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+            <mask id="edge"><ellipse cx="300" cy="202" rx="310" ry="212" fill="url(#falloff)"/></mask>
+            <linearGradient id="top" x2="1" y2="1"><stop stop-color="#e3fff2"/><stop offset=".52" stop-color="#94efc3"/><stop offset="1" stop-color="#2ecb91"/></linearGradient>
+            <linearGradient id="face"><stop stop-color="#135245"/><stop offset=".93" stop-color="#062f27"/><stop offset="1" stop-color="#176650"/></linearGradient>
+            <linearGradient id="side"><stop stop-color="#0a493b"/><stop offset="1" stop-color="#188264"/></linearGradient>
+            <linearGradient id="glass"><stop stop-color="#62ebae"/><stop offset=".48" stop-color="#2dbc81"/><stop offset=".54" stop-color="#71dfae"/><stop offset="1" stop-color="#b2f7d8"/></linearGradient>
+            <filter id="shade" x="-55%" y="-80%" width="210%" height="260%"><feGaussianBlur stdDeviation="11"/></filter>
+            <g id="chassis">
+              <path d="M-110 0 0 60 110 0 0-60Z" fill="#c4e3d5" stroke="#126651" stroke-linejoin="round" stroke-width="2"/>
+              <path d="M-110 0 0 60V85L-110 25Z" fill="url(#face)" stroke="#073e32"/>
+              <path d="M0 60 110 0V25L0 85Z" fill="url(#side)" stroke="#0d5343"/>
+              <path d="M-110 1 0 61 110 1" stroke="#62c79d" stroke-width="1.6"/>
+              <path d="M-98 19l16 9" stroke="#8efac3" stroke-linecap="round" stroke-width="3"/>
+              <path d="M-29 55l3 1.6m5 2.7 3 1.6m5 2.8 3 1.6" stroke="#ffce62" stroke-linecap="round" stroke-width="3"/>
+              <path d="M12 61v10m5-13v10m5-13v10m5-13v10m5-13v10m5-13v10m5-13v10m5-13v10m5-13v10m5-13v10m5-13v10m5-13v10m5-13v10m5-13v10m5-13v10m5-13v10m5-13v10m5-13v10" stroke="#082f2a" stroke-width="2.3"/>
+            </g>
+            <g id="storage">
+              <path d="M-119 89 0 153 119 89 0 24Z" fill="#105a4390" filter="url(#shade)"/>
+              <path d="M-128 75 0 145 128 75 0 5Z" stroke="#6f9b89" stroke-dasharray="4 5"/>
+              <use href="#chassis" y="40"/>
+              <use href="#chassis" y="9"/>
+              <path d="M-109 -9 0 51 109 -9V6L0 65-109 6Z" fill="url(#glass)" stroke="#138260"/>
+              <path d="M-109 -9 0 50 109 -9 0-69Z" fill="url(#top)" stroke="#1c956b" stroke-linejoin="round" stroke-width="1.8"/>
+              <path d="M-100 -9 0 45 100 -9 0-64Z" stroke="white" opacity=".94"/>
+              <path d="M0 50v14m-109-68L0 55 109-4" stroke="white" opacity=".52"/>
+              <g transform="matrix(1.14 .62 -1.14 .62 0 -9)" stroke="#0e6148" stroke-width="4" stroke-linecap="round">
+                <path d="M-19 3h7l6-15L2 14 9-5l4 8h7"/>
+              </g>
+            </g>
+            <g id="plug">
+              <circle r="6.5" fill="#f1faf0" stroke="#087457" stroke-width="2"/>
+              <circle r="2.8" fill="#087457"/>
+            </g>
+          </defs>
+          <path fill="url(#mesh)" mask="url(#edge)" d="M0 0h600v402H0z"/>
+          <g class="trace" stroke="#148664" stroke-linejoin="round" stroke-width="2">
+            <path d="M300 67v13l-135 74v26m0 98v18l135 74"/>
+            <path class="secondary-line" d="M300 80l135 74v26m0 98v18l-135 74"/>
+          </g>
+          <path d="M300 80 165 154v26m135-100 135 74v26" stroke="#fff" stroke-width="3" stroke-dasharray="5 170" class="pulse"/>
+          <use href="#plug" x="300" y="80"/>
+          <use href="#storage" x="165" y="186"/>
+          <use href="#storage" x="435" y="186" class="secondary"/>
+          <g class="packet">
+            <rect x="213" y="20" width="174" height="44" rx="8" fill="#fff" stroke="#abc5b8"/>
+            <path d="M228 42h5l4-10 5 19 4-11 3 2h5" stroke="#117b57" stroke-width="2.4" stroke-linejoin="round"/>
+            <text x="265" y="47">remote_write</text>
+          </g>
+          <g class="rack-caption">
+            <text x="165" y="115">WAL · 01</text>
+            <text x="435" y="115">WAL · 02</text>
+          </g>
+          <g class="reply">
+            <rect x="220" y="348" width="160" height="43" rx="8"/>
+            <path class="yes" d="m242 369 5 5 10-11" stroke="#91f5c5" stroke-width="2.6"/>
+            <path class="no" d="m243 363 12 12m0-12-12 12" stroke="#ffd999" stroke-width="2.6"/>
+            <text id="ack-code" x="268" y="375">HTTP 204</text>
+          </g>
+        </svg>
+      <figcaption>
+        <span class="sr-only" id="demo-title" data-zh="写入流程演示">Write simulation</span>
+        <button class="sim" type="button" aria-pressed="false" id="simulate">
+          <span class="switch" aria-hidden="true"></span><span data-zh="模拟仅一个副本可用">Simulate one replica offline</span>
+        </button>
+        <span id="ack-status" role="status" data-zh="204 · 两份日志已落盘">204 · Both logs synced</span>
+      </figcaption>
+    </figure>
   </section>
-
-  <section class="proof-strip" aria-label="Verified benchmark highlights">
-    <a class="proof-card" href="/bench/#comparison-panel">
-      <div class="proof-label" data-i18n="kpi1_label">2M-Series 60s Post-Cold-Write Avg</div>
-      <div class="proof-value" id="kpi-write-sps">529,467 /s</div>
-      <div class="proof-delta" id="kpi-write-delta" data-i18n="kpi1_delta">+23.2% vs VM v1.158.0 over 60s (last 30s: 504.3k vs 574.7k/s)</div>
-    </a>
-    <a class="proof-card" href="/bench/#comparison-panel">
-      <div class="proof-label" data-i18n="kpi2_label">60s Write Tail Latency (p99)</div>
-      <div class="proof-value" id="kpi-write-p99">301.9 ms</div>
-      <div class="proof-delta" id="kpi-write-p99-delta" data-i18n="kpi2_delta">91.3% lower than VM (3,462.9 ms) · 0 write errors</div>
-    </a>
-    <a class="proof-card" href="/bench/#isolation-panel">
-      <div class="proof-label" data-i18n="kpi3_label">5k-Series Instant sum() &amp; 10× Isolation</div>
-      <div class="proof-value" id="kpi-query-p99">12.86 ms</div>
-      <div class="proof-delta" id="kpi-query-delta" data-i18n="kpi3_delta">Prefilled 5m /api/v1/query 4.28× faster than VM · 1.072× at 10×</div>
-    </a>
-    <a class="proof-card" href="/bench/#comparison-panel">
-      <div class="proof-label" data-i18n="kpi4_label">End-of-Window CPU &amp; RSS</div>
-      <div class="proof-value" id="kpi-efficiency">-24.9% CPU</div>
-      <div class="proof-delta" id="kpi-eff-delta" data-i18n="kpi4_delta">6.80 µs/pt · 4.28 GiB RSS (12.7% below VM 4.90 GiB)</div>
-    </a>
-  </section>
-
-  <section class="panel" id="architecture" aria-labelledby="arch-title">
-    <div class="section-head">
-      <div>
-        <div class="section-kicker" data-i18n="arch_kicker">ARCHITECTURE &amp; COMPONENTS</div>
-        <h2 id="arch-title" data-i18n="arch_title">Component Topology: Required vs Optional</h2>
+  <section class="start" id="quickstart" aria-labelledby="quick-title">
+    <div class="wrap split">
+      <div class="guide">
+        <div class="eyebrow"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 5 7 7-7 7m9-1h7"/></svg><span data-zh="快速开始">Quickstart</span></div>
+        <h2 id="quick-title" data-zh="在本机跑起来">Run it locally</h2>
+        <p data-zh="准备好 Git、Docker Compose v2 和至少 4 GiB 内存。首次启动会编译引擎，启动三个存储节点、一个网关和监控组件。">Start three storage nodes, a gateway, and monitoring with Git, Docker Compose v2, and 4 GiB of free memory. The first run builds Hourwing.</p>
+        <a href="https://github.com/hourwing/hourwing/tree/main/deploy/docker-compose" class="text-link"><span data-zh="查看部署指南">Read the setup guide</span><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
       </div>
-      <a class="text-link" href="/bench/" data-i18n="arch_more">Full receipts &amp; SHA-256 →</a>
-    </div>
-
-    <div class="arch-diagram-wrap" aria-label="Hourwing component architecture diagram showing required vs optional components">
-      <svg class="arch-svg" viewBox="0 0 980 356" role="img" aria-labelledby="arch-svg-title">
-        <title id="arch-svg-title">Hourwing Single-Binary Component Architecture: Required vs Optional Components</title>
-        <defs>
-          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#0b6856"></path>
-          </marker>
-          <marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#4f746c"></path>
-          </marker>
-        </defs>
-
-        <!-- Legend bar -->
-        <rect x="18" y="12" width="14" height="14" rx="3" class="svg-legend-req"></rect>
-        <text x="38" y="23" class="svg-legend-text" data-i18n="svg_leg_req">REQUIRED — Core single binary (3-node RF=2 cluster)</text>
-        <rect x="378" y="12" width="14" height="14" rx="3" class="svg-legend-opt"></rect>
-        <text x="398" y="23" class="svg-legend-text" data-i18n="svg_leg_opt">OPTIONAL — Same-binary scale-out &amp; ops UI</text>
-        <rect x="700" y="12" width="14" height="14" rx="3" class="svg-legend-ext"></rect>
-        <text x="720" y="23" class="svg-legend-text" data-i18n="svg_leg_ext">EXTERNAL — Existing ecosystem (BYO)</text>
-
-        <!-- Column 1: External Ecosystem -->
-        <rect x="18" y="50" width="184" height="96" rx="10" class="svg-box svg-box-ext"></rect>
-        <rect x="72" y="59" width="76" height="18" rx="9" class="svg-badge-ext"></rect>
-        <text x="110" y="72" text-anchor="middle" class="svg-badge-ext-txt">EXTERNAL</text>
-        <text x="110" y="98" text-anchor="middle" class="svg-title">Prometheus / OTel</text>
-        <text x="110" y="117" text-anchor="middle" class="svg-sub">Remote Write 1.0 &amp; 2.0</text>
-        <text x="110" y="134" text-anchor="middle" class="svg-sub">Floats + Native Histograms</text>
-
-        <rect x="18" y="164" width="184" height="96" rx="10" class="svg-box svg-box-ext"></rect>
-        <rect x="72" y="173" width="76" height="18" rx="9" class="svg-badge-ext"></rect>
-        <text x="110" y="186" text-anchor="middle" class="svg-badge-ext-txt">EXTERNAL</text>
-        <text x="110" y="212" text-anchor="middle" class="svg-title">Grafana / Alerting</text>
-        <text x="110" y="231" text-anchor="middle" class="svg-sub">PromQL 3.16.0 (2,434/2,434)</text>
-        <text x="110" y="248" text-anchor="middle" class="svg-sub">Queries · External /metrics</text>
-
-        <!-- Column 2: Optional Tier -->
-        <rect x="256" y="50" width="212" height="154" rx="12" class="svg-box svg-box-opt"></rect>
-        <rect x="284" y="59" width="156" height="18" rx="9" class="svg-badge-opt"></rect>
-        <text x="362" y="72" text-anchor="middle" class="svg-badge-opt-txt">OPTIONAL · SAME BINARY</text>
-        <text x="362" y="97" text-anchor="middle" class="svg-title-strong">Stateless Gateway Tier</text>
-        <text x="362" y="115" text-anchor="middle" class="svg-sub">--role=gateway (0 Disk · Scale Out)</text>
-        <rect x="274" y="126" width="176" height="28" rx="6" class="svg-pill"></rect>
-        <text x="362" y="144" text-anchor="middle" class="svg-pill-text">/r/&lt;tenant&gt; RouteKey &amp; RBAC</text>
-        <rect x="274" y="162" width="176" height="28" rx="6" class="svg-pill"></rect>
-        <text x="362" y="180" text-anchor="middle" class="svg-pill-text">PromQL Fanout &amp; Pushdown</text>
-
-        <rect x="256" y="218" width="212" height="80" rx="12" class="svg-box svg-box-opt"></rect>
-        <rect x="290" y="227" width="144" height="18" rx="9" class="svg-badge-opt"></rect>
-        <text x="362" y="240" text-anchor="middle" class="svg-badge-opt-txt">OPTIONAL · ZERO DEPS</text>
-        <text x="362" y="264" text-anchor="middle" class="svg-title">Native Console &amp; CLI</text>
-        <text x="362" y="283" text-anchor="middle" class="svg-sub">/console/ · hourwing status</text>
-
-        <!-- Column 3: Required Core Storage Cluster -->
-        <rect x="524" y="42" width="438" height="256" rx="12" class="svg-box svg-box-req"></rect>
-        <rect x="641" y="51" width="204" height="20" rx="10" class="svg-badge-req"></rect>
-        <text x="743" y="65" text-anchor="middle" class="svg-badge-req-txt">REQUIRED · SINGLE RUST BINARY</text>
-        <text x="743" y="90" text-anchor="middle" class="svg-title-strong">3-Node RF=2 Storage Cluster (--role=all | storage)</text>
-
-        <rect x="542" y="100" width="402" height="26" rx="6" class="svg-cp-bar"></rect>
-        <text x="743" y="117" text-anchor="middle" class="svg-cp-text">Embedded OpenRaft Control Plane · Peer mTLS 1.3 (hourwing cert)</text>
-
-        <rect x="542" y="136" width="124" height="148" rx="8" class="svg-node"></rect>
-        <text x="604" y="157" text-anchor="middle" class="svg-node-title">Node 1</text>
-        <text x="604" y="176" text-anchor="middle" class="svg-sub">Primary T0..T10</text>
-        <text x="604" y="193" text-anchor="middle" class="svg-sub">Backup T22..T31</text>
-        <text x="604" y="216" text-anchor="middle" class="svg-tag">Shared WAL fdatasync</text>
-        <text x="604" y="234" text-anchor="middle" class="svg-tag">Per-Scope L0 / L1</text>
-        <text x="604" y="252" text-anchor="middle" class="svg-tag">PromQL · Retention</text>
-        <text x="604" y="270" text-anchor="middle" class="svg-sub">jemalloc + Zstd</text>
-
-        <rect x="681" y="136" width="124" height="148" rx="8" class="svg-node"></rect>
-        <text x="743" y="157" text-anchor="middle" class="svg-node-title">Node 2</text>
-        <text x="743" y="176" text-anchor="middle" class="svg-sub">Primary T11..T21</text>
-        <text x="743" y="193" text-anchor="middle" class="svg-sub">Backup T0..T10</text>
-        <text x="743" y="216" text-anchor="middle" class="svg-tag">Shared WAL fdatasync</text>
-        <text x="743" y="234" text-anchor="middle" class="svg-tag">Per-Scope L0 / L1</text>
-        <text x="743" y="252" text-anchor="middle" class="svg-tag">PromQL · Retention</text>
-        <text x="743" y="270" text-anchor="middle" class="svg-sub">jemalloc + Zstd</text>
-
-        <rect x="820" y="136" width="124" height="148" rx="8" class="svg-node"></rect>
-        <text x="882" y="157" text-anchor="middle" class="svg-node-title">Node 3</text>
-        <text x="882" y="176" text-anchor="middle" class="svg-sub">Primary T22..T31</text>
-        <text x="882" y="193" text-anchor="middle" class="svg-sub">Backup T11..T21</text>
-        <text x="882" y="216" text-anchor="middle" class="svg-tag">Shared WAL fdatasync</text>
-        <text x="882" y="234" text-anchor="middle" class="svg-tag">Per-Scope L0 / L1</text>
-        <text x="882" y="252" text-anchor="middle" class="svg-tag">PromQL · Retention</text>
-        <text x="882" y="270" text-anchor="middle" class="svg-sub">jemalloc + Zstd</text>
-
-        <!-- Data & Control Arrows -->
-        <line x1="202" y1="98" x2="254" y2="98" class="svg-edge" marker-end="url(#arrow)"></line>
-        <line x1="202" y1="184" x2="254" y2="184" class="svg-edge" marker-end="url(#arrow)"></line>
-        <line x1="468" y1="108" x2="522" y2="108" class="svg-edge" marker-end="url(#arrow)"></line>
-        <line x1="522" y1="164" x2="468" y2="164" class="svg-edge" marker-end="url(#arrow)"></line>
-        <line x1="468" y1="258" x2="522" y2="258" class="svg-edge-opt" marker-end="url(#arrow-muted)"></line>
-
-        <!-- Direct bypass path for converged all-in-one mode -->
-        <path d="M 110 260 L 110 326 L 743 326 L 743 300" fill="none" class="svg-edge-opt" marker-end="url(#arrow-muted)"></path>
-        <text x="426" y="344" text-anchor="middle" class="svg-bypass-txt" data-i18n="svg_bypass">Converged mode (--role=all): clients connect directly to Storage nodes — no separate Gateway required</text>
-      </svg>
-    </div>
-
-    <div class="comp-strip" aria-label="Component summary">
-      <div class="comp-card">
-        <div class="comp-card-head">
-          <span class="req-pill req-yes" data-i18n="req_required">Required</span>
-          <strong data-i18n="cs1_t">Storage Cluster &amp; Peer mTLS</strong>
+      <div class="tutorial">
+        <div class="quick-tabs" role="group" aria-label="Quickstart">
+          <button type="button" aria-pressed="true" data-step="launch"><span>01</span> <b data-zh="启动集群">Start cluster</b></button>
+          <button type="button" aria-pressed="false" data-step="query"><span>02</span> <b data-zh="查询指标">Run query</b></button>
+          <button type="button" aria-pressed="false" data-step="stop"><span>03</span> <b data-zh="停止">Stop</b></button>
         </div>
-        <p data-i18n="cs1_d">One binary (<code>--role=all|storage</code>) runs OpenRaft, PacificA RF=2 dual-WAL, 32 tablets, PromQL, Retention TTL, and <code>hourwing cert</code> mTLS.</p>
-      </div>
-      <div class="comp-card">
-        <div class="comp-card-head">
-          <span class="req-pill req-opt" data-i18n="req_optional">Optional</span>
-          <strong data-i18n="cs2_t">Gateway, Console &amp; CLI</strong>
-        </div>
-        <p data-i18n="cs2_d">Add zero-disk <code>--role=gateway</code> to scale queries independently, plus <code>/console/</code> &amp; <code>hourwing status</code> for dependency-free ops.</p>
-      </div>
-      <div class="comp-card">
-        <div class="comp-card-head">
-          <span class="req-pill req-ext" data-i18n="req_external">External (BYO)</span>
-          <strong data-i18n="cs3_t">Collectors &amp; Grafana</strong>
-        </div>
-        <p data-i18n="cs3_d">Keep your existing Prometheus / Alloy / OTel Remote Write senders and Grafana dashboards — zero custom agent lock-in.</p>
-      </div>
-    </div>
-
-    <div class="contract-block" aria-labelledby="contract-title">
-      <div class="contract-head">
-        <span class="section-kicker" data-i18n="contract_kicker">DURABILITY &amp; VERIFICATION BOUNDARY</span>
-        <h3 id="contract-title" data-i18n="contract_title">Protocol Guarantees vs Verified Test Scope</h3>
-      </div>
-      <div class="contract-grid">
-        <div class="contract-item">
-          <strong data-i18n="c1_t">1. Synchronous Write Contract</strong>
-          <p data-i18n="c1_d">HTTP 204 returns only after primary + secondary WAL <code>fdatasync</code>; Raft lease fencing isolates stale primaries; missing 2nd replica fails closed.</p>
-        </div>
-        <div class="contract-item">
-          <strong data-i18n="c2_t">2. Benchmark Environment</strong>
-          <p data-i18n="c2_d">Published VM comparisons &amp; 30m soak run 3 logical nodes on one 4 vCPU / 16 GiB SSD host. Local volumes on one host are not physical failure domains.</p>
-        </div>
-        <div class="contract-item">
-          <strong data-i18n="c3_t">3. Verified vs Next Stage</strong>
-          <p data-i18n="c3_d">Verified today: TLA+/TLC, 23k fault-fs seeds, and real <code>SIGKILL</code>/<code>SIGTERM</code> restart with 0 ACK loss. Multi-host power/disk loss belongs to upcoming 3-host G7.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="panel" id="quickstart" aria-labelledby="quick-title">
-    <div class="section-head">
-      <div>
-        <div class="section-kicker" data-i18n="quick_kicker">QUICKSTART &amp; DEPLOYMENT</div>
-        <h2 id="quick-title" data-i18n="quick_title">Get Started: Docker Compose, Binary, or Kubernetes</h2>
-      </div>
-      <a class="text-link" href="/bench/api/evolution" download="hourwing-benchmark-results.json" data-i18n="download_json">Download Benchmark JSON ↓</a>
-    </div>
-    <p class="section-desc" data-i18n="quick_desc">
-      Apache-2.0 source is live on GitHub (prebuilt <code>v0.1.0</code> binaries &amp; GHCR images follow after M1). Local Docker volumes are for evaluation; use 3 physical hosts for production RF=2 fault tolerance.
-    </p>
-    <div class="quick-bar">
-      <div class="quick-tabs" role="group" aria-label="Deployment mode">
-        <button type="button" class="quick-tab" data-quick-tab="compose" aria-pressed="true" data-i18n="tab_compose">Docker Compose</button>
-        <button type="button" class="quick-tab" data-quick-tab="binary" aria-pressed="false" data-i18n="tab_binary">Binary / Source</button>
-        <button type="button" class="quick-tab" data-quick-tab="k8s" aria-pressed="false" data-i18n="tab_k8s">Kubernetes</button>
-      </div>
-      <a class="text-link quick-config-link" href="https://github.com/hourwing/hourwing/blob/main/docs/configuration.md" target="_blank" rel="noopener noreferrer" data-i18n="quick_config_link">Full Config &amp; mTLS Reference ↗</a>
-    </div>
-
-    <div class="code-grid" data-quick-panel="compose">
-      <div class="code-card">
-        <div class="code-head">
-          <span data-i18n="code1_title">1. Clone &amp; start local 3-node RF=2 cluster + Console + Grafana</span>
-          <button type="button" class="copy-btn" data-copy-target="cmd-compose-start" data-i18n="copy_btn">Copy</button>
-        </div>
-        <pre id="cmd-compose-start"><code>git clone https://github.com/hourwing/hourwing.git
+        <div class="terminal">
+          <div class="toolbar"><span>Shell</span><button type="button" class="copy-btn"><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><span data-zh="复制">Copy</span></button></div>
+          <pre tabindex="0" id="cmd-compose-start" data-command="launch"><code>git clone https://github.com/hourwing/hourwing.git
 cd hourwing/deploy/docker-compose
-docker compose up -d --build --wait
-
-# Open Native Console:  http://localhost:18381/console/  (run hourwing_self_up)
-# Open Grafana:         http://localhost:3000/d/hourwing-overview</code></pre>
-      </div>
-      <div class="code-card">
-        <div class="code-head">
-          <span data-i18n="code2_title">2. Verify cross-node query, CLI status &amp; single-node crash survival</span>
-          <button type="button" class="copy-btn" data-copy-target="cmd-compose-verify" data-i18n="copy_btn">Copy</button>
+docker compose up -d --build --wait</code></pre>
+          <pre tabindex="0" id="cmd-compose-verify" data-command="query" hidden><code>curl -fsSG http://localhost:9200/r/quickstart/api/v1/query \
+  --data-urlencode 'query=up{job="hourwing-cluster"}'</code></pre>
+          <pre tabindex="0" data-command="stop" hidden><code>docker compose stop</code></pre>
         </div>
-        <pre id="cmd-compose-verify"><code># Cross-entry PromQL query (written to Node 1, read from Node 2)
-curl -fsSG 'http://localhost:9202/r/quickstart/api/v1/query' \
-  --data-urlencode 'query=sum(hourwing_write_requests)'
-
-# Inspect topology, Raft leader, RF=2 watermarks &amp; self-monitoring
-docker compose exec hourwing-gateway hourwing status --url http://127.0.0.1:9200
-
-# Stop Node 3 abruptly, verify survivors keep serving, then rejoin original disk
-docker compose stop -t 0 hourwing-3
-curl -fsSG --retry 10 --retry-delay 2 'http://localhost:9202/r/quickstart/api/v1/query' \
-  --data-urlencode 'query=sum(hourwing_write_requests)'
-docker compose start hourwing-3</code></pre>
-      </div>
-    </div>
-
-    <div class="code-grid" data-quick-panel="binary" hidden>
-      <div class="code-card">
-        <div class="code-head">
-          <span data-i18n="code3_title">1. Build single binary &amp; run zero-config single-process dev mode</span>
-          <button type="button" class="copy-btn" data-copy-target="cmd-bin-dev" data-i18n="copy_btn">Copy</button>
-        </div>
-        <pre id="cmd-bin-dev"><code># Build from source (Rust 1.88.0; prebuilt release archives coming with v0.1.0)
-git clone https://github.com/hourwing/hourwing.git
-cd hourwing/engine
-cargo build --release --locked -p hourwing --bin hourwing
-
-# Zero-config local dev cluster (3 logical RF=2 nodes; add --tablet-nodes 1 for RF=1)
-./target/release/hourwing \
-  --tablet-cluster-dir /tmp/hourwing-dev \
-  --self-monitoring --listen 127.0.0.1:9201</code></pre>
-      </div>
-      <div class="code-card">
-        <div class="code-head">
-          <span data-i18n="code4_title">2. Production 3-host cluster with Peer mTLS &amp; optional role split</span>
-          <button type="button" class="copy-btn" data-copy-target="cmd-bin-prod" data-i18n="copy_btn">Copy</button>
-        </div>
-        <pre id="cmd-bin-prod"><code># Generate cluster CA + per-node/gateway mTLS identities (keep ca.key offline)
-hourwing cert --out ./hourwing-tls
-
-# Storage node 1..3 (--role all converged, or --role storage; --tablet-bootstrap once)
-hourwing --tablet-cluster-dir /var/lib/hourwing --tablet-config /etc/hourwing/cluster.json \
-  --peer-tls-dir /etc/hourwing/tls/node-1 --tablet-node 1 --role storage \
-  --listen 0.0.0.0:9201 --tablet-bootstrap
-
-# Optional stateless compute/query gateway (zero disk, scale horizontally)
-hourwing --role gateway --tablet-config /etc/hourwing/cluster.json \
-  --peer-tls-dir /etc/hourwing/tls/gateway --listen 0.0.0.0:9200</code></pre>
-      </div>
-    </div>
-
-    <div class="code-grid" data-quick-panel="k8s" hidden>
-      <div class="code-card">
-        <div class="code-head">
-          <span data-i18n="code5_title">1. Storage StatefulSet (3 replicas, dedicated PVCs &amp; mTLS)</span>
-          <button type="button" class="copy-btn" data-copy-target="cmd-k8s-storage" data-i18n="copy_btn">Copy</button>
-        </div>
-        <pre id="cmd-k8s-storage"><code># Minimal topology pattern (official Helm chart planned after v0.1.0;
-# build image from deploy/docker-compose/Dockerfile or pull ghcr.io/hourwing/hourwing)
-apiVersion: apps/v1
-kind: StatefulSet
-metadata: { name: hourwing-storage }
-spec:
-  serviceName: hourwing-peer
-  replicas: 3                        # Place across 3 nodes via podAntiAffinity
-  template:
-    spec:
-      containers:
-        - name: hourwing
-          image: hourwing:local
-          env:
-            - { name: HOURWING_ROLE, value: storage }
-            - { name: HOURWING_LISTEN, value: "0.0.0.0:9201" }
-          readinessProbe: { httpGet: { path: /-/ready, port: 9201 } }
-          livenessProbe:  { httpGet: { path: /-/healthy, port: 9201 } }
-  volumeClaimTemplates:              # Dedicated physical volume per storage node
-    - metadata: { name: data }</code></pre>
-      </div>
-      <div class="code-card">
-        <div class="code-head">
-          <span data-i18n="code6_title">2. Stateless Gateway Deployment (horizontal query &amp; ingest scaling)</span>
-          <button type="button" class="copy-btn" data-copy-target="cmd-k8s-gateway" data-i18n="copy_btn">Copy</button>
-        </div>
-        <pre id="cmd-k8s-gateway"><code># Zero-disk stateless gateways behind a Kubernetes Service (HPA-friendly)
-apiVersion: apps/v1
-kind: Deployment
-metadata: { name: hourwing-gateway }
-spec:
-  replicas: 2
-  template:
-    spec:
-      containers:
-        - name: hourwing
-          image: hourwing:local
-          env:
-            - { name: HOURWING_ROLE, value: gateway }
-            - { name: HOURWING_LISTEN, value: "0.0.0.0:9200" }
-          readinessProbe: { httpGet: { path: /-/ready, port: 9200 } }
-          livenessProbe:  { httpGet: { path: /-/healthy, port: 9200 } }
-# Mount cluster.json (ConfigMap) + node/gateway mTLS Secret generated by `hourwing cert`</code></pre>
+        <div id="copy-note" class="sr-only" role="status"></div>
+        <p class="tip" data-tip="launch"><span data-zh="集群就绪后打开">When ready, open</span> <a href="http://localhost:18381/console/#query" target="_blank" rel="noopener noreferrer">localhost:18381/console/</a> <svg class="icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></p>
+        <p class="tip" data-tip="query" hidden data-zh="第一次抓取后，每个在线存储节点都应返回 1。">After the first scrape, each reachable storage node should return 1.</p>
+        <p class="tip" data-tip="stop" hidden data-zh="在刚才的目录中停止服务。数据卷会保留，下次启动可以继续使用。">Run this in the same directory. Compose keeps your data volumes for the next start.</p>
       </div>
     </div>
   </section>
-
-  <section class="panel" id="compare" aria-labelledby="compare-title">
-    <div class="section-head">
-      <div>
-        <div class="section-kicker" data-i18n="cmp_kicker">POSITIONING</div>
-        <h2 id="compare-title" data-i18n="cmp_title">Architectural Trade-Offs at a Glance</h2>
-      </div>
+  <section id="compare" class="wrap evidence" aria-labelledby="evidence-title">
+    <div class="eyebrow"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3v17h16M8 14l4-5 3 2 5-6"/></svg><span data-zh="当前引擎实测">Engine benchmark</span></div>
+    <div class="row">
+      <h2 id="evidence-title" data-zh="带着负载，从 3 个节点扩到 6 个">From 3 nodes to 6, under load</h2>
+      <a class="text-link" href="/bench/"><span data-zh="完整压测报告">Full benchmark report</span><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
     </div>
-    <div class="table-wrap">
-      <table class="portal-table" aria-label="Architecture comparison">
-        <thead>
-          <tr>
-            <th scope="col" data-i18n="col_dim">Dimension</th>
-            <th scope="col" class="col-hw">Hourwing</th>
-            <th scope="col">VictoriaMetrics Cluster</th>
-            <th scope="col">Grafana Mimir</th>
-            <th scope="col">Thanos Receive</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td data-i18n="row1_k">Write ACK</td>
-            <td class="col-hw" data-i18n="row1_hw">Sync RF=2 dual-WAL <code>fdatasync</code>; fail-closed if under-replicated</td>
-            <td data-i18n="row1_vm">Async memory buffer ACK (optional RF=2 without dual fsync)</td>
-            <td data-i18n="row1_mimir">Classic: quorum memory ACK; Ingest-Storage: Kafka commit</td>
-            <td data-i18n="row1_thanos">Hashring quorum ACK (RF=2 quorum=1, RF=3 quorum=2)</td>
-          </tr>
-          <tr>
-            <td data-i18n="row2_k">Deployment</td>
-            <td class="col-hw" data-i18n="row2_hw">Single binary (<code>--role=all|gateway|storage</code>)</td>
-            <td data-i18n="row2_vm">3 binaries (<code>vminsert</code> / <code>vmstorage</code> / <code>vmselect</code>)</td>
-            <td data-i18n="row2_mimir">Microservices + object store (+ optional Kafka)</td>
-            <td data-i18n="row2_thanos">Receive / Querier / Store / Compactor + object store</td>
-          </tr>
-          <tr>
-            <td data-i18n="row3_k">PromQL</td>
-            <td class="col-hw" data-i18n="row3_hw">Prometheus 3.16.0 eval corpus 100% (2,434/2,434)</td>
-            <td data-i18n="row3_vm">MetricsQL (broadly compatible, subtle diffs)</td>
-            <td data-i18n="row3_mimir">Upstream Prometheus PromQL</td>
-            <td data-i18n="row3_thanos">Upstream Prometheus PromQL</td>
-          </tr>
-          <tr>
-            <td data-i18n="row4_k">Tenant Isolation</td>
-            <td class="col-hw" data-i18n="row4_hw"><code>RouteKey</code> per-scope parts (10× query 1.072×, write 1.281×)</td>
-            <td data-i18n="row4_vm">AccountID partitioning on shared merge queues</td>
-            <td data-i18n="row4_mimir">Per-org blocks &amp; limits (<code>X-Scope-OrgID</code>)</td>
-            <td data-i18n="row4_thanos">Per-tenant TSDB (<code>THANOS-TENANT</code>)</td>
-          </tr>
-          <tr>
-            <td data-i18n="row5_k">Same-Host (2M / 60s)</td>
-            <td class="col-hw" data-i18n="row5_hw">529.5k/s (last 30s 504.3k) · write p99 301.9 ms · 5k query 12.86 ms · 4.28 GiB</td>
-            <td data-i18n="row5_vm">429.7k/s (last 30s 574.7k) · write p99 3,462.9 ms · 5k query 55.08 ms · 4.90 GiB</td>
-            <td data-i18n="row5_mimir">Cloud cluster target (not in 4 vCPU single-host run)</td>
-            <td data-i18n="row5_thanos">Multi-cluster target (not in 4 vCPU single-host run)</td>
-          </tr>
-        </tbody>
-      </table>
+    <p data-zh="在同一台主机上逐个加入存储进程，持续读写同一批活跃序列。下表列出三次扩容期间的合并延迟和全程对账结果。">One host, three additions, and the same active series throughout. Latencies cover the three joins together. Verification covers the entire run.</p>
+    <div class="outcomes" id="results" hidden>
+      <div><span data-zh="活跃序列">Active series</span><strong id="series"></strong></div>
+      <div><span data-zh="扩容写入 P99">Write p99 during joins</span><strong id="write"></strong></div>
+      <div><span data-zh="扩容读取 P99">Read p99 during joins</span><strong id="read"></strong></div>
+      <div><span data-zh="逐点对账">Samples verified</span><strong id="verified"></strong></div>
+    </div>
+    <p id="bench-error" role="status" hidden data-zh="结果暂时无法加载，请下载原始记录查看。">Results unavailable. Download the raw data to inspect the run.</p>
+    <div class="row notes">
+      <a href="/bench/#reproduce"><span data-zh="复现实验">Reproduce this run</span><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+      <a href="/bench/api/evolution" download="hourwing-online-scale.json" data-zh="下载原始结果 JSON">Download results (JSON)</a>
+    </div>
+  </section>
+  <section class="wrap split deeper" aria-labelledby="read-more">
+    <div>
+      <div class="eyebrow"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/></svg><span data-zh="架构与文档">Architecture &amp; docs</span></div>
+      <h2 id="read-more" data-zh="深入了解 Hourwing">Inside Hourwing</h2>
+      <p data-zh="查看设计取舍、复现实验，或参与下一个版本的开发。">Inspect the design, reproduce a test, or contribute to the next release.</p>
+      <a class="text-link" href="https://github.com/hourwing/hourwing/blob/main/CONTRIBUTING.md"><span data-zh="参与贡献">Contributing guide</span><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+    </div>
+    <div class="faq">
+      <details><summary data-zh="哪些组件是必需的？">What do I need to run?</summary>
+        <p data-zh="存储节点使用同一个 Rust 二进制，前三个节点同时承担控制面投票。网关可选。既可以在节点上读写，也可以把流量发给无状态网关。Prometheus 和 Grafana 用于采集和展示指标。">One Rust binary runs the storage nodes. The first three also vote in the control plane. Send reads and writes to a serving node or use a stateless gateway. Prometheus and Grafana are optional.</p>
+        <a href="https://github.com/hourwing/hourwing/blob/main/docs/configuration.md" data-zh="从源码构建与集群配置">Build and configure a cluster</a>
+      </details>
+      <details><summary data-zh="只有一个副本可用时会怎样？">What happens if only one copy is available?</summary>
+        <p data-zh="如果受影响的分片没有第二个副本可持久化日志，写入会返回 HTTP 503。确认写入需要两份日志。历史回填进度需要另外核对。在同一台机器上启动两个副本无法抵御整机损坏。">A write to an affected tablet returns HTTP 503 if a second replica cannot persist the log. Acknowledgement covers that write. Check historical backfill separately. Two local replicas share a host failure domain.</p>
+        <a href="https://github.com/hourwing/hourwing/tree/main/specs/tla" data-zh="查看一致性模型">Explore the consistency models</a>
+      </details>
+      <details><summary data-zh="如何接入 Prometheus？">Can I keep using Prometheus?</summary>
+        <p data-zh="把 Remote Write 指向网关，并在查询 PromQL 时使用相同的租户路径。Compose 示例用 quickstart 作为租户。">Point remote write at a gateway and run PromQL through the same tenant path. The Compose example uses the quickstart tenant.</p>
+        <a href="https://github.com/hourwing/hourwing/tree/main/deploy/docker-compose" data-zh="接入自己的指标">Connect your metrics</a>
+      </details>
+      <details><summary data-zh="现在能做到多大规模？">How far does it scale?</summary>
+        <p data-zh="目前已在单机多进程环境验证逐台从 3 个节点扩到 6 个。独立机器千万级序列验证仍在计划中。">Online expansion from three to six storage processes has been tested on one host. Independent-host tests at ten million series are still ahead.</p>
+        <a href="https://github.com/hourwing/hourwing/blob/main/ROADMAP.md" data-zh="查看路线图">Read the roadmap</a>
+      </details>
     </div>
   </section>
 </main>
-
-<footer class="site-footer">
-  <div class="footer-inner">
-    <span class="footer-brand">
-      <img class="footer-mark" src="/brand/hourwing-mark-light.svg" width="20" height="20" alt="">
-      <span><strong>Hourwing</strong> · Apache-2.0 License</span>
-    </span>
-    <div class="footer-links">
-      <a href="/bench/" data-i18n="nav_bench">Benchmarks</a>
-      <a href="/grafana/" data-i18n="nav_grafana">Live Data (Grafana)</a>
-      <a href="/console/" data-i18n="nav_console">Console</a>
-      <a href="https://github.com/hourwing/hourwing" target="_blank" rel="noopener noreferrer">GitHub</a>
-      <a href="/LICENSE">LICENSE</a>
-    </div>
-  </div>
+<footer class="wrap site-footer">
+  <a class="brand" href="/"><img src="/brand/hourwing-mark.svg" width="27" height="27" alt="">Hourwing</a>
+  <a href="https://github.com/hourwing/hourwing/blob/main/LICENSE">Apache 2.0</a>
+  <a href="https://github.com/hourwing/hourwing/tree/main/docs" data-zh="文档">Docs</a>
+  <a href="https://github.com/hourwing/hourwing/issues" data-zh="反馈问题">Issues</a>
+  <a href="https://github.com/hourwing/hourwing">GitHub</a>
 </footer>
 </body>
 </html>

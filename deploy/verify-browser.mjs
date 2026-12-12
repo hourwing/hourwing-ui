@@ -109,7 +109,7 @@ try {
   await page.getByRole('link', { name: 'Consoles', exact: true }).first().click();
   await page.waitForURL(origin + '/bench/');
   await page.locator('#comparison-panel').waitFor();
-  await page.locator('#rounds-body tr').first().waitFor();
+  await page.locator('#stages tr').first().waitFor();
   assert.deepEqual(errors, []);
   assert.ok([...resources].some(path => /^\/assets\/.+\.ttf$/.test(path)));
   console.log(JSON.stringify({ routes: pages.size + 1, table: true, graph: true, format: true, syntax: true,

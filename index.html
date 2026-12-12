@@ -3,343 +3,108 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Hourwing Benchmarks · Distributed TSDB Performance Report</title>
+  <title>Hourwing Benchmarks · Online storage expansion</title>
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
-  <meta name="theme-color" content="#103b32">
+  <meta name="theme-color" content="#fafbf8">
   <link rel="stylesheet" href="live.css">
   <script defer src="evolution.js"></script>
 </head>
 <body>
-<header>
-  <a class="brand brand-link" href="../" lang="en" aria-label="Hourwing">
-    <img class="brand-mark" src="/brand/hourwing-mark.svg" width="30" height="30" alt="">
-    <span class="brand-wordmark">Hour<span class="brand-accent">wing</span></span>
-  </a>
-  <nav class="bench-nav" aria-label="Primary navigation">
-    <a id="home-link" href="../" data-i18n="nav_home" hidden>Home</a>
-    <a href="#comparison-panel" class="nav-active" aria-current="page" data-i18n="nav_write">Benchmarks</a>
-    <a id="soak-nav-link" href="#soak-panel" data-i18n="nav_soak" hidden>30m Soak</a>
-    <a href="#visitor-panel" data-i18n="nav_visitor">Visitor test</a>
-    <a id="grafana-link" href="../grafana/" data-i18n="nav_grafana" hidden>Live Data (Grafana)</a>
-    <a id="console-link" href="../console/" data-i18n="nav_console" hidden>Console</a>
-    <a href="https://github.com/hourwing/hourwing" target="_blank" rel="noopener noreferrer">GitHub</a>
-    <button id="bench-lang-toggle" type="button" class="bench-lang-btn" aria-label="Switch language">中文</button>
-  </nav>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="../" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark.svg" width="36" height="36" alt="">Hourwing</a>
+    <nav class="site-nav" aria-label="Navigation">
+      <a id="home-link" hidden href="../" data-zh="首页">Home</a>
+      <a href="./" class="nav-active" aria-current="page" data-zh="压测报告">Benchmarks</a>
+      <a id="console-link" hidden href="../console/" data-zh="控制台">Console</a>
+      <a id="grafana-link" hidden href="../grafana/" data-zh="Grafana">Grafana</a>
+    </nav>
+    <div class="tools">
+      <button id="bench-lang-toggle" type="button" class="lang-btn" aria-label="Switch language">中文</button>
+      <a class="repo" href="https://github.com/hourwing/hourwing" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 22v-4c-4 .9-4-2-6-2m12 6v-3.87a3.4 3.4 0 0 0-1-2.63c3.28-.36 6.72-1.61 6.72-7.23A5.65 5.65 0 0 0 19.22 4.4 5.23 5.23 0 0 0 19.08 1S17.9.64 15 2.48a13.38 13.38 0 0 0-6 0C6.1.64 4.92 1 4.92 1a5.23 5.23 0 0 0-.14 3.4 5.65 5.65 0 0 0-1.5 3.87c0 5.62 3.44 6.87 6.72 7.23A3.4 3.4 0 0 0 9 18.13"/></svg><span>GitHub</span></a>
+    </div>
+  </div>
 </header>
-<main class="evo-main">
-  <section class="evo-hero" aria-labelledby="evo-title">
-    <div class="evo-hero-top">
-      <div>
-        <div class="evo-hero-kicker" id="evo-kicker" data-i18n="hero_kicker">DISTRIBUTED TSDB BENCHMARKS · RF=2 DUAL-DISK FDATASYNC</div>
-        <h1 id="evo-title" data-i18n="hero_title">Hourwing Distributed Benchmark Report</h1>
-      </div>
-      <div class="evo-hero-meta">
-        <div class="evo-hero-stamp" id="evo-updated">Updated: —</div>
-        <a class="evo-hero-stamp evo-hero-download" href="api/evolution" download="hourwing-benchmark-results.json" data-i18n="download_results_json">Download Structured Benchmark Results JSON ↓</a>
-        <a class="evo-hero-stamp evo-hero-download" href="https://github.com/hourwing/hourwing/tree/main/bench/product-path" target="_blank" rel="noopener noreferrer" data-i18n="repro_harness_link">Repro Harness on GitHub ↗</a>
-      </div>
+<main class="wrap">
+  <section class="intro">
+    <div>
+      <div class="kicker"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3v17h16M8 14l4-5 3 2 5-6"/></svg><span data-zh="引擎压测 · 单机多进程">Engine benchmark · One host</span></div>
+      <h1 data-zh="在线扩容时的读写表现">Online storage expansion</h1>
+      <p data-zh="三个存储节点逐个扩到六个。每次加入新节点时，仍在向原有序列写入样本，查询则读取已确认的数据。">Three storage nodes grow to six, one at a time. Writes continue on existing series while queries read acknowledged data.</p>
     </div>
-    <p id="evo-subtitle" class="evo-hero-sub" data-i18n="hero_subtitle">Same-host, same-disk comparison against VictoriaMetrics covering 2M-series 60s post-cold-write ingest, write tail latency, CPU/RSS efficiency, 5k-series instant PromQL, 10× multi-tenant isolation, and 30-minute soak behavior; earlier commits live in the ledger below.</p>
-    <div class="evo-spec-chips" id="evo-spec-chips" aria-label="Test environment and verification summary"></div>
+    <div class="downloads">
+      <a class="btn btn-primary" href="api/evolution" download="hourwing-online-scale.json"><span data-zh="下载实测数据">Download JSON</span><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></a>
+      <a href="#reproduce" class="text-link"><span data-zh="复现实验">Reproduce this run</span><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+    </div>
   </section>
-
-  <p id="evo-error" class="error" role="alert" hidden>Failed to load benchmark dataset. Verify the server is running or inspect evolution.json.</p>
-
-  <section class="evo-kpis" id="evo-kpis" aria-label="Key benchmark metrics"></section>
-
-  <section class="panel evo-section" id="comparison-panel" aria-labelledby="comparison-title">
-    <div class="heading evo-panel-head">
-      <div>
-        <h2 id="comparison-title" data-i18n="comp_title">2M-Series Post-Cold-Write 60s Ingest Comparison (Hourwing vs VictoriaMetrics)</h2>
-        <div id="comparison-chips" class="evo-meta-chips"></div>
+  <div class="muted" id="loading" role="status" data-zh="正在读取压测记录…">Loading measurements…</div>
+  <div class="error-banner" id="evo-error" role="alert" hidden data-zh="压测记录无法读取或不完整。请查看原始 JSON 或稍后重试。">The run is unavailable or incomplete. Inspect the JSON or try again later.</div>
+  <div id="report" hidden>
+    <div class="context" id="specs"></div>
+    <section class="summary">
+      <div><span data-zh="活跃序列">Active series</span><strong id="total-series"></strong><small id="period"></small></div>
+      <div><span data-zh="扩容写入 P99">Write p99 during joins</span><strong id="write-latency"></strong><small id="batches"></small></div>
+      <div><span data-zh="扩容读取 P99">Read p99 during joins</span><strong id="read-latency"></strong><small id="reads"></small></div>
+      <div><span data-zh="全程逾期轮次">Late collection cycles</span><strong id="deadlines"></strong><small id="lag"></small></div>
+    </section>
+    <section id="comparison-panel" class="panel">
+      <div class="panel-head">
+        <h2 data-zh="各阶段请求延迟">Latency by stage</h2>
+        <div class="segmented" role="group" aria-label="Percentile">
+          <button data-percentile="p50_ms" aria-pressed="false">P50</button>
+          <button data-percentile="p99_ms" aria-pressed="true">P99</button>
+        </div>
       </div>
-      <div class="evo-round-bar" role="group" aria-label="Select benchmark comparison round">
-        <span class="evo-round-label" data-i18n="comp_round_select">Comparison Round</span>
-        <div id="comparison-select" class="evo-round-pills"></div>
+      <div class="legend"><span data-zh="写入">Writes</span><span data-zh="读取">Reads</span><small data-zh="单位为毫秒，含排队时间">Milliseconds, including queue time</small></div>
+      <div id="plot"></div>
+      <p class="muted" data-zh="点选任意阶段查看节点负载。箭头表示加入新节点。顶部的 P99 汇总三次扩容期间的原始请求，单个阶段的样本较少，P99 可能等于最大值。">Select a stage to inspect the load. Arrows mark joins. The headline p99 pools individual requests during all three joins. With few samples, a stage’s p99 can equal its maximum.</p>
+      <div class="stage-detail">
+        <div id="detail" aria-live="polite"></div>
+        <div id="distribution"></div>
       </div>
-    </div>
-
-    <div id="comparison-charts" class="evo-chart-grid" aria-label="Write benchmark bar charts"></div>
-
-    <div class="table-wrap evo-h2h-wrap">
-      <table class="evo-table evo-h2h-table" aria-label="Head-to-head write benchmark matrix">
-        <thead>
-          <tr>
-            <th scope="col" data-i18n="comp_col_metric">Metric</th>
-            <th scope="col" id="comp-col-hw" class="num">Hourwing</th>
-            <th scope="col" id="comp-col-vm" class="num">VictoriaMetrics</th>
-            <th scope="col" data-i18n="comp_col_verdict">Comparison</th>
-          </tr>
-        </thead>
-        <tbody id="comparison-median-body"></tbody>
-      </table>
-    </div>
-
-    <div id="comparison-callout" class="evo-callout"></div>
-
-    <details class="evo-details" id="comparison-notes-details">
-      <summary data-i18n="comp_notes_summary">Expand full methodology &amp; ACK semantics notes</summary>
-      <ul id="comparison-notes" class="evo-notes"></ul>
-    </details>
-
-    <details class="evo-details" id="comparison-blocks-details">
-      <summary data-i18n="comp_blocks_summary">Expand 3-round interleaved raw receipts (cold write, 4×15s segments &amp; peak memory)</summary>
+    </section>
+    <section class="panel" id="timeline-panel">
+      <div class="panel-head">
+        <h2 data-zh="写入确认与历史对账">Acknowledgement and readback</h2>
+        <span id="check" role="status"></span>
+      </div>
+      <p id="verify"></p>
       <div class="table-wrap">
-        <table class="evo-table evo-table-compact" aria-label="Per-block raw receipts">
-          <thead>
-            <tr>
-              <th scope="col" data-i18n="blk_col_round">Block</th>
-              <th scope="col" data-i18n="blk_col_engine">Engine</th>
-              <th scope="col" class="num" data-i18n="blk_col_cold">Cold Write (p99 / err)</th>
-              <th scope="col" class="num" data-i18n="blk_col_60s">Full 60s (4×15s k/s)</th>
-              <th scope="col" class="num" data-i18n="blk_col_last30">Trailing 30s</th>
-              <th scope="col" class="num" data-i18n="blk_col_p99">60s p99</th>
-              <th scope="col" class="num" data-i18n="blk_col_cpu">60s CPU</th>
-              <th scope="col" class="num" data-i18n="blk_col_rss">Cold / End RSS</th>
-              <th scope="col" class="num" data-i18n="blk_col_cg">cgroup Peak / max</th>
-            </tr>
-          </thead>
-          <tbody id="comparison-blocks-body"></tbody>
+        <table>
+          <thead><tr>
+            <th data-zh="节点">Nodes</th><th class="num" data-zh="加入耗时">Join time</th>
+            <th class="num" data-zh="已确认样本 / 秒">ACKed samples/s</th>
+            <th class="num" data-zh="查询次数">Queries</th>
+            <th class="num" data-zh="逾期 / 总轮次">Late / cycles</th>
+            <th class="num" data-zh="核对主备组">Pairs verified</th>
+          </tr></thead>
+          <tbody id="stages"></tbody>
         </table>
       </div>
-    </details>
-
-    <details class="evo-details" id="comparison-fingerprints-details">
-      <summary data-i18n="comp_fp_summary">Expand SHA-256 evidence fingerprints for this round</summary>
-      <ul id="comparison-fingerprints" class="evo-fingerprint-list"></ul>
-    </details>
-  </section>
-
-  <section class="panel evo-section" id="isolation-panel" aria-labelledby="isolation-title" hidden>
-    <div class="heading evo-panel-head">
-      <div>
-        <h2 id="isolation-title" data-i18n="iso_title">5k-Series Instant PromQL &amp; 10× Multi-Tenant Isolation</h2>
-        <div id="isolation-chips" class="evo-meta-chips"></div>
+      <p class="muted" data-zh="每阶段结束后，分别核对两份副本的角色、任期、持久化与提交水位。最后从第六个节点导出原始样本，逐条比较序列、时间戳和值。全部进程共用一台主机，测试无法覆盖独立机器故障或跨机网络开销。">After each stage the probe checks replica roles, epoch, and durable and committed positions on both copies. It exports every sample through node 6 and compares series, timestamps, and values. All processes share one host, so the run cannot measure cross-host networking or host loss.</p>
+    </section>
+    <section class="panel" id="reproduce">
+      <h2 data-zh="复现实验">Reproduce this run</h2>
+      <p class="muted" id="source"></p>
+      <p data-zh="在空闲主机上使用干净的检出目录。探针自行启动本地进程并校验数据。负载固定，吞吐量受发压速率限制。">Use an idle host and a clean checkout. The probe starts its own local processes and verifies their data. A fixed offered load limits the throughput measured here.</p>
+      <div class="terminal">
+        <button class="copy-btn"><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></svg><span data-zh="复制">Copy</span></button>
+        <pre tabindex="0"><code id="command"></code></pre>
       </div>
-      <span id="isolation-gate-badge" class="evo-badge evo-badge-agy" data-i18n="iso_gate">Query p99 gate: B10 / A-alone ≤ 1.10×</span>
-    </div>
-
-    <div id="isolation-charts" class="evo-chart-grid" aria-label="Query latency and 10x multi-tenant isolation charts"></div>
-
-    <div class="table-wrap evo-h2h-wrap">
-      <table class="evo-table evo-h2h-table" aria-label="Query and isolation comparison matrix">
-        <thead>
-          <tr>
-            <th scope="col" data-i18n="iso_col_metric">Query &amp; Isolation Metric</th>
-            <th scope="col" id="iso-col-hw" class="num">Hourwing</th>
-            <th scope="col" id="iso-col-vm" class="num">VictoriaMetrics</th>
-            <th scope="col" data-i18n="comp_col_verdict">Comparison</th>
-          </tr>
-        </thead>
-        <tbody id="isolation-table-body"></tbody>
-      </table>
-    </div>
-
-    <div id="isolation-callout" class="evo-callout"></div>
-
-    <details class="evo-details" id="isolation-notes-details">
-      <summary data-i18n="iso_notes_summary">Expand prefilled 5m methodology &amp; HTTP query parameters</summary>
-      <ul id="isolation-notes" class="evo-notes"></ul>
-    </details>
-
-    <details class="evo-details" id="isolation-windows-details">
-      <summary id="isolation-windows-summary" data-i18n="iso_win_summary">Expand 9×35s interleaved per-window measurements (Hourwing v8 vs VictoriaMetrics v1.158.0)</summary>
-      <div class="table-wrap">
-        <table class="evo-table evo-table-compact" aria-label="Per-window isolation measurements">
-          <thead>
-            <tr>
-              <th scope="col">Window / Triplet / Arm</th>
-              <th scope="col" class="num">Hourwing v8 Query p99</th>
-              <th scope="col" class="num">VM v1.158 Query p99</th>
-              <th scope="col" class="num">Hourwing v8 Write p99</th>
-              <th scope="col" class="num">VM v1.158 Write p99</th>
-              <th scope="col" class="num">Tenant B Acked (v8 / VM)</th>
-            </tr>
-          </thead>
-          <tbody id="isolation-windows-body"></tbody>
-        </table>
-      </div>
-    </details>
-
-    <details class="evo-details" id="isolation-history-details">
-      <summary data-i18n="iso_hist_summary">Expand Hourwing historical isolation progression (144fd4e → v6 → v7 → v8)</summary>
-      <div class="table-wrap">
-        <table class="evo-table evo-table-compact" aria-label="Historical isolation progression">
-          <thead>
-            <tr>
-              <th scope="col">Stage</th>
-              <th scope="col">Summary</th>
-              <th scope="col" class="num">5k Query p99 (A → B10)</th>
-              <th scope="col" class="num">Query 10× Ratio</th>
-              <th scope="col" class="num">Write p99 (A → B10)</th>
-              <th scope="col" class="num">Write 10× Ratio</th>
-              <th scope="col">Verdict</th>
-            </tr>
-          </thead>
-          <tbody id="isolation-history-body"></tbody>
-        </table>
-      </div>
-    </details>
-
-    <details class="evo-details" id="isolation-fingerprints-details">
-      <summary data-i18n="iso_fp_summary">Show Query &amp; Isolation Evidence Fingerprints (SHA-256)</summary>
-      <ul id="isolation-fingerprints" class="evo-fingerprint-list"></ul>
-    </details>
-  </section>
-
-  <section class="panel evo-section" id="soak-panel" aria-labelledby="soak-title" hidden>
-    <div class="heading evo-panel-head">
-      <div>
-        <h2 id="soak-title" data-i18n="soak_title">30-Minute 3-Node Mixed-Load Soak &amp; Live Retention TTL</h2>
-        <div id="soak-chips" class="evo-meta-chips"></div>
-      </div>
-      <div class="evo-soak-head-actions">
-        <a id="soak-grafana-link" class="evo-grafana-btn" href="../grafana/d/hourwing-soak-30m/" hidden data-i18n="soak_grafana_cta">View 30m Live Curves in Grafana →</a>
-        <span id="soak-verdict-badge" class="evo-verdict evo-verdict-pass">PASS</span>
-      </div>
-    </div>
-    <div id="soak-kpis" class="evo-soak-kpis" aria-label="30-minute soak key metrics"></div>
-    <div class="table-wrap evo-h2h-wrap">
-      <table class="evo-table evo-table-compact" aria-label="30-minute soak phase breakdown">
-        <thead>
-          <tr>
-            <th scope="col" data-i18n="soak_col_phase">Phase</th>
-            <th scope="col" class="num" data-i18n="soak_col_dur">Duration</th>
-            <th scope="col" class="num" data-i18n="soak_col_writes">Acked Samples (Err)</th>
-            <th scope="col" class="num" data-i18n="soak_col_wp99">Write p99</th>
-            <th scope="col" class="num" data-i18n="soak_col_queries">Queries OK (steady err / fault-window err / non-fault 503)</th>
-            <th scope="col" class="num" data-i18n="soak_col_qp99">Query p99 (OK only)</th>
-          </tr>
-        </thead>
-        <tbody id="soak-phases-body"></tbody>
-      </table>
-    </div>
-    <div id="soak-callout" class="evo-callout"></div>
-    <details class="evo-details" id="soak-fingerprints-details">
-      <summary data-i18n="soak_fp_summary">Show 30-Minute Soak Evidence Fingerprints (SHA-256)</summary>
-      <ul id="soak-fingerprints" class="evo-fingerprint-list"></ul>
-    </details>
-  </section>
-
-  <section class="panel evo-section" id="m1-evidence-panel" aria-labelledby="m1-evidence-title">
-    <div class="heading evo-panel-head">
-      <div>
-        <h2 id="m1-evidence-title" data-i18n="m1_ev_title">Latest M1 Engineering Hardening Reports (2026-12-11 · main)</h2>
-        <p class="quiet evo-tight" data-i18n="m1_ev_sub">Controlled A/B reports on a local Apple Silicon 48 GiB loopback 3-process RF=2 cluster (compare each A/B pair within its own report — separate from the 4 vCPU Linux VM comparison above).</p>
-      </div>
-      <a class="evo-grafana-btn" href="https://github.com/hourwing/hourwing/tree/main/docs/evidence" target="_blank" rel="noopener noreferrer" data-i18n="m1_ev_all">All Evidence Reports on GitHub ↗</a>
-    </div>
-    <div class="evo-m1-grid">
-      <article class="evo-m1-card">
-        <div class="evo-m1-head">
-          <span class="evo-m1-tag" data-i18n="m1_c1_tag">Query Index</span>
-          <a class="evo-m1-link" href="https://github.com/hourwing/hourwing/blob/main/docs/evidence/2026-12-11-m1-label-index-query-latency.md" target="_blank" rel="noopener noreferrer" data-i18n="m1_read_report">Read Report ↗</a>
-        </div>
-        <h3 data-i18n="m1_c1_title">Product-Path Label Inverted Index</h3>
-        <div class="evo-m1-metric" data-i18n="m1_c1_metric">34 ms @ 1M · 108 ms @ 3M</div>
-        <p class="evo-m1-desc" data-i18n="m1_c1_desc">40 QPS 7-query dashboard mix p99 (down from 338 ms / 1,087 ms at 2 QPS and 69% HTTP 503 at 40 QPS). Roaring bitmap postings (~40 B/series), byte-identical answers, unchanged ingest p99.</p>
-      </article>
-      <article class="evo-m1-card">
-        <div class="evo-m1-head">
-          <span class="evo-m1-tag" data-i18n="m1_c2_tag">Security &amp; Availability</span>
-          <a class="evo-m1-link" href="https://github.com/hourwing/hourwing/blob/main/docs/evidence/2026-12-11-m1-peer-mtls-and-readiness.md" target="_blank" rel="noopener noreferrer" data-i18n="m1_read_report">Read Report ↗</a>
-        </div>
-        <h3 data-i18n="m1_c2_title">Peer Mutual TLS 1.3 &amp; Readiness Gate</h3>
-        <div class="evo-m1-metric" data-i18n="m1_c2_metric">0 Refused Writes · Within Noise</div>
-        <p class="evo-m1-desc" data-i18n="m1_c2_desc">Per-cluster CA (hourwing cert, --peer-tls-dir) with certificate-bound identities (-1.4% mean / +0.9% median vs shared key); latched /-/ready removes the 9.2 s post-restart refusal window (2,203–2,316 → 0).</p>
-      </article>
-      <article class="evo-m1-card">
-        <div class="evo-m1-head">
-          <span class="evo-m1-tag" data-i18n="m1_c3_tag">Transport &amp; Consensus</span>
-          <a class="evo-m1-link" href="https://github.com/hourwing/hourwing/blob/main/docs/evidence/2026-12-11-m1-peer-mux-and-openraft-0.10.md" target="_blank" rel="noopener noreferrer" data-i18n="m1_read_report">Read Report ↗</a>
-        </div>
-        <h3 data-i18n="m1_c3_title">HWPEER04 Mux &amp; OpenRaft 0.10.2</h3>
-        <div class="evo-m1-metric" data-i18n="m1_c3_metric">≤ 8 Sockets · -5.4% CPU/sample</div>
-        <p class="evo-m1-desc" data-i18n="m1_c3_desc">2 long-lived TLS lanes per peer (control + data) replacing 2,664 connection reopens per 1M ingest; openraft 0.10.2 removes chrono (RUSTSEC-2026-0543) with verified 0.9 → 0.10 restart upgrade.</p>
-      </article>
-    </div>
-  </section>
-
-  <section class="panel evo-section" id="visitor-panel" aria-labelledby="visitor-title">
-    <h2 id="visitor-title" data-i18n="visitor_title">Small-sample test</h2>
-    <p class="quiet" data-i18n="visitor_description">Write three series every second for five seconds in a temporary database, then verify queries and restart readback.</p>
-    <button type="button" id="visitor-start" data-i18n="visitor_start">Start small-sample test</button>
+      <span role="status" id="copy-note"></span>
+      <a class="text-link" id="source-code" href="https://github.com/hourwing/hourwing/tree/main/bench/product-path"><span data-zh="查看测试代码">View the source</span><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
+    </section>
+  </div>
+  <section class="panel" id="visitor-panel" hidden>
+    <h2 data-zh="本地小样本验证">Local sample test</h2>
+    <p data-zh="在临时数据库写入 3 条序列，持续 5 秒，然后查询并重启回读。">Write three series for five seconds in a temporary database, then verify queries and restart readback.</p>
+    <button type="button" class="btn" id="visitor-start" data-zh="开始验证">Start sample test</button>
     <p role="status" id="visitor-status"></p>
-    <a id="visitor-receipt" href="api/run">View current test status (JSON)</a>
-  </section>
-
-  <section class="panel evo-section" id="timeline-panel" aria-labelledby="timeline-title">
-    <div class="heading evo-panel-head">
-      <div>
-        <h2 id="timeline-title" data-i18n="timeline_title">Commit-by-Commit Optimization Ledger</h2>
-        <p class="quiet evo-tight" data-i18n="timeline_sub">Full history of Hourwing releases (from initial 33.3k/s baseline to latest main) and reference baselines in reverse chronological order.</p>
-      </div>
-      <span id="rounds-count" class="evo-count"></span>
-    </div>
-
-    <div class="evo-trajectory-wrap" aria-labelledby="trajectory-title">
-      <div class="heading">
-        <h3 id="trajectory-title" data-i18n="trajectory_title">Post-Cold-Write 60s Avg Ingest Trajectory (samples/s)</h3>
-        <div id="trajectory-legend" class="evo-legend"></div>
-      </div>
-      <div id="trajectory-chart" class="evo-trajectory-chart"></div>
-    </div>
-
-    <div class="evo-toolbar" role="region" aria-label="Ledger filters">
-      <div class="evo-filter-group" id="model-filters" role="group" aria-label="Filter by phase"></div>
-      <div class="evo-filter-group" id="scope-filters" role="group" aria-label="Filter by environment"></div>
-    </div>
-
-    <div class="table-wrap">
-      <table class="evo-table evo-rounds-table" aria-label="Commit-by-commit optimization ledger">
-        <thead>
-          <tr>
-            <th scope="col" data-i18n="tl_col_ver">Version &amp; Commit</th>
-            <th scope="col" data-i18n="tl_col_model">Phase</th>
-            <th scope="col" data-i18n="tl_col_opt">Key Engineering Changes</th>
-            <th scope="col" class="num" data-i18n="tl_col_60s">60s Avg Ingest / p99</th>
-            <th scope="col" class="num" data-i18n="tl_col_rss">Cold / End RSS</th>
-            <th scope="col" data-i18n="tl_col_verdict">Verdict</th>
-          </tr>
-        </thead>
-        <tbody id="rounds-body"></tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="panel evo-devlog-section" aria-label="Engineering devlog and roadmap">
-    <details class="evo-devlog-details">
-      <summary data-i18n="devlog_summary">Expand Engineering Devlog, Phase Summaries, Roadmap &amp; Maintenance Guide</summary>
-      <div class="evo-two-col evo-devlog-grid">
-        <section class="evo-subpanel" aria-labelledby="models-title">
-          <h2 id="models-title" data-i18n="models_title">Engineering Phase Summaries</h2>
-          <p class="quiet evo-tight" data-i18n="models_sub">Commit ranges, throughput progression, and milestones grouped by engineering phase.</p>
-          <div id="model-summaries" class="evo-summary-list"></div>
-        </section>
-
-        <section class="evo-subpanel" aria-labelledby="next-title">
-          <div class="heading">
-            <h2 id="next-title" data-i18n="next_title">Next Milestones</h2>
-            <span id="next-version" class="evo-badge evo-badge-agy">v8 / M1-G7</span>
-          </div>
-          <p id="next-summary" class="quiet evo-tight"></p>
-          <ul id="next-items" class="evo-next-list"></ul>
-        </section>
-      </div>
-
-      <div class="evo-details">
-        <h3 data-i18n="maint_title">Maintenance Guide: Appending New Benchmark Rounds</h3>
-        <p data-i18n="maint_intro">All metrics on this page are rendered dynamically from <code>evolution.json</code> (served via <code>api/evolution</code>):</p>
-        <ol class="evo-guide-list">
-          <li>Append commit records to <code>rounds</code> (with <code>version</code>, <code>commits</code>, <code>optimizations</code>, <code>metrics</code>, <code>verdict</code>, and SHA-256 <code>evidence</code>).</li>
-          <li>Add the new comparison round to <code>comparisons</code> and point <code>latest_comparison_id</code> to it; the primary comparison panel updates automatically while prior rounds stay selectable in the round switcher and ledger.</li>
-          <li>Run <code>python3 -B -m unittest -v test_live_benchmark test_ui_release</code> to validate structure before publishing.</li>
-        </ol>
-      </div>
-    </details>
+    <a id="visitor-receipt" href="api/run">Status (JSON)</a>
   </section>
 </main>
+<footer class="wrap site-footer"><span>Hourwing · Apache 2.0</span><a href="https://github.com/hourwing/hourwing">GitHub</a></footer>
 </body>
 </html>

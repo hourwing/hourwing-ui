@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import http.client
 import json
+import math
 import os
 import queue
 import socket
@@ -452,47 +453,51 @@ class BenchmarkAccountingTest(unittest.TestCase):
             self.assertEqual(usage["total_bytes"], usage["data_bytes"] + usage["index_bytes"])
 
 class EvolutionDataTest(unittest.TestCase):
-    def test_evolution_dataset_schema_and_references(self):
-        root = Path(__file__).resolve().parent
-        raw_text = (root / "evolution.json").read_text(encoding="utf-8")
-        for forbidden in ("时羽", "广州固定"):
-            self.assertNotIn(forbidden, raw_text)
-        data = json.loads(raw_text)
-        self.assertEqual(data["schema_version"], 1)
-        models = {item["id"] for item in data["models"]}
-        self.assertTrue({"gpt-sol", "antigravity", "reference"} <= models)
-        self.assertGreaterEqual(len(data["rounds"]), 10)
-        seen_ids = set()
-        for entry in data["rounds"]:
-            self.assertNotIn(entry["id"], seen_ids)
-            seen_ids.add(entry["id"])
-            self.assertIn(entry["model_id"], models)
-            self.assertTrue(entry["commits"], entry["id"])
-            self.assertTrue(entry["optimizations"], entry["id"])
-            self.assertIn(entry["verdict"], {"PASS", "FAIL", "BASELINE", "REFERENCE", "LOCAL_AB"})
-        comp_ids = {comp["id"] for comp in data["comparisons"]}
-        self.assertIn(data["latest_comparison_id"], comp_ids)
-        for comp in data["comparisons"]:
-            keys = {cand["key"] for cand in comp["candidates"]}
-            for cand in comp["candidates"]:
-                self.assertIn(cand["model_id"], models)
-                self.assertGreater(cand["steady_sps"], 0)
-            self.assertEqual(len(comp["blocks"]), comp["trials"])
-            for block in comp["blocks"]:
-                self.assertEqual({row["key"] for row in block["rows"]}, keys)
-            self.assertTrue(comp.get("evidence_fingerprints"), comp["id"])
-        iso = data.get("isolation_comparison")
-        self.assertIsInstance(iso, dict)
-        iso_keys = {cand["key"] for cand in iso["candidates"]}
-        self.assertTrue({"hw-baseline", "vm", "v6", "v7"} <= iso_keys)
-        for cand in iso["candidates"]:
-            self.assertIn(cand["model_id"], models)
-            self.assertGreater(cand["query_b10_ms"], 0)
-            self.assertGreater(cand["query_b10_ratio"], 0)
-            self.assertGreater(cand["write_b10_ms"], 0)
-            self.assertGreater(cand["write_b10_ratio"], 0)
-        self.assertEqual(len(iso["windows"]), 9)
-        self.assertTrue(iso.get("evidence_fingerprints"))
+    def test_latest_run_is_reproducible_and_reconciles(self):
+        data = json.loads(Path(__file__).with_name("evolution.json").read_bytes())
+        self.assertEqual(data["schema_version"], 2)
+        self.assertEqual(data["build"]["profile"], "release")
+        self.assertRegex(data["build"]["commit"], "^[a-f0-9]{40}$")
+        for key in ("binary_sha256", "probe_sha256"):
+            self.assertRegex(data["build"][key], "^[a-f0-9]{64}$")
+        self.assertEqual(data["period_s"], data["step_s"])
+        self.assertEqual(data["offered_samples_s"], data["series"] / data["period_s"])
+        self.assertEqual([stage["nodes"] for stage in data["stages"]], [3, 4, 4, 5, 5, 6, 6])
+        self.assertEqual(data["write_errors"], 0)
+        self.assertEqual(data["query_errors"], 0)
+
+        def percentiles(samples):
+            ordered = sorted(samples)
+            return {f"p{pct}_ms": ordered[math.ceil(len(samples) * pct / 100) - 1] for pct in (50, 99)}
+
+        joins = {"read": [], "write": []}
+        next_wave = 2
+        for index, stage in enumerate(data["stages"]):
+            self.assertEqual(stage["first_wave"], next_wave)
+            next_wave += stage["waves"]
+            self.assertEqual(stage["join_s"] is not None, index % 2 == 1)
+            self.assertEqual(len(stage["active_series"]), stage["nodes"])
+            self.assertEqual(sum(stage["active_series"]), data["series"])
+            self.assertGreater(min(stage["active_series"]), 0)
+            self.assertEqual(stage["verified_pairs"], data["tablets"])
+            for roles in ("primaries", "secondaries"):
+                self.assertEqual(sum(stage[roles]), data["tablets"])
+            self.assertEqual(len(stage["lag_ms"]), stage["waves"])
+            self.assertEqual(stage["late_waves"], sum(ms > 0 for ms in stage["lag_ms"]))
+            self.assertEqual(max(stage["lag_ms"]), stage["max_lag_ms"])
+            self.assertEqual(len(stage["read_ms"]), stage["queries"])
+            self.assertEqual(len(stage["write_ms"]), stage["write_batches"])
+            self.assertEqual(stage["write_batches"] * data["batch"], data["series"] * stage["waves"])
+            for kind in joins:
+                samples = stage[kind + "_ms"]
+                self.assertEqual(stage[kind], percentiles(samples))
+                if stage["join_s"] is not None:
+                    joins[kind].extend(samples)
+        for kind, samples in joins.items():
+            self.assertEqual(data["during_joins"][kind], percentiles(samples))
+        self.assertEqual(data["within_deadlines"], not any(s["late_waves"] for s in data["stages"]))
+        self.assertEqual(data["acknowledged_points"], next_wave * data["series"])
+        self.assertEqual(data["verified_points"], data["acknowledged_points"])
 
     def test_evolution_assets_redirects_and_strict_csp_served(self):
         root = Path(__file__).resolve().parent
@@ -750,31 +755,43 @@ class PortalAndDeployHardeningTests(unittest.TestCase):
         self.assertNotIn("if ($request_method !~ ^(GET|POST)$) { return 405; }\n        if ($http_transfer_encoding", rendered_public)
         self.assertIn('"192.0.2.1:443" 1;', rendered_public)
 
-    def test_portal_has_no_internal_g7_route_and_matches_evolution_vm_numbers(self):
-        repo_root = Path(__file__).resolve().parent
-        portal_html = (repo_root / "portal.html").read_text(encoding="utf-8")
-        portal_js = (repo_root / "portal.js").read_text(encoding="utf-8")
-        evolution = json.loads((repo_root / "evolution.json").read_text(encoding="utf-8"))
+    def test_standalone_site_keeps_report_and_console_local(self):
+        from serve_console import ConsoleServer
+        server = ConsoleServer(("127.0.0.1", 0), ("127.0.0.1", 1))
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+        root = Path(__file__).resolve().parent
+        for path, filename in (("/", "portal.html"), ("/bench/", "index.html"),
+                               ("/console/", "console.html"), ("/bench/api/evolution", "evolution.json"),
+                               ("/portal.js", "portal.js"), ("/bench/live.css", "live.css"),
+                               ("/bench/evolution.js", "evolution.js"), ("/console/console.css", "console.css")):
+            with self.subTest(path=path):
+                conn = http.client.HTTPConnection(*server.server_address, timeout=3)
+                try:
+                    conn.request("GET", path)
+                    response = conn.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertIn("script-src 'self'", response.headers["Content-Security-Policy"])
+                    expected = (root / filename).read_bytes()
+                    self.assertEqual(response.read(), expected.replace(b"<body>", b"<body data-standalone>", 1))
+                finally:
+                    conn.close()
 
-        self.assertNotIn("/g7/", portal_html)
-        self.assertNotIn("nav_monitor", portal_js)
-
-        latest_comp = next(c for c in evolution["comparisons"] if c["id"] == evolution["latest_comparison_id"])
-        vm_cand = next(c for c in latest_comp["candidates"] if c["key"] == "vm")
-        self.assertEqual(vm_cand["steady_sps"], 429733)
-        self.assertAlmostEqual(vm_cand["steady_p99_ms"], 3462.9, places=1)
-        self.assertIn("429.7k/s", portal_html)
-        self.assertIn("3,462.9 ms", portal_html)
-        self.assertIn("55.08 ms", portal_html)
-        self.assertNotIn("429.9k/s", portal_html)
-        self.assertNotIn("3,482 ms", portal_html)
-        self.assertNotIn("55.02 ms", portal_html)
-
-        soak_phases = evolution["soak_test"]["phases"]
-        self.assertEqual([p["query_503"] for p in soak_phases], [0, 84, 135, 36])
-        self.assertEqual(sum(p["queries_ok"] for p in soak_phases), 43_723)
-        self.assertEqual(sum(p["queries_ok"] + p["query_503"] for p in soak_phases), 43_978)
-        self.assertEqual(sum(p["fault_window_errors"] for p in soak_phases), 33)
+    def test_portal_and_bench_only_show_the_measured_run(self):
+        root = Path(__file__).resolve().parent
+        for filename in ("portal.html", "portal.js", "index.html", "evolution.js"):
+            text = (root / filename).read_text(encoding="utf-8")
+            for stale in ("/g7/", "nav_monitor", "VictoriaMetrics", "429.7k/s", "529,467", "55.08 ms"):
+                self.assertNotIn(stale, text)
+        portal = (root / "portal.html").read_text(encoding="utf-8")
+        self.assertIn('href="/console/#query"', portal)
+        self.assertIn('href="/bench/api/evolution"', portal)
+        self.assertIn('id="results" hidden', portal)
+        self.assertIn('data-command="launch"', portal)
+        self.assertNotIn("docker compose stop -t 0", portal)
 
 
 if __name__ == "__main__":

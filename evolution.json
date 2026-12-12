@@ -1,3393 +1,1641 @@
 {
-  "schema_version": 1,
-  "updated_at": "2026-12-08",
-  "title": "Hourwing 分布式读写基准报告",
-  "subtitle": "同机同盘严格对照行业标杆 VictoriaMetrics v1.158.0-cluster，聚焦当前版本的 200 万序列写入、内存、PromQL 查询与 10× 多租户隔离实测；所有旧版基线按提交归档于下方历史演进台账。",
-  "models": [
-    {
-      "id": "gpt-sol",
-      "name": "GPT Sol",
-      "detail": "gpt-6.2-sol",
-      "tone": "gpt"
-    },
-    {
-      "id": "antigravity",
-      "name": "Gemini Neno",
-      "detail": "Google Gemini Neno",
-      "tone": "agy"
-    },
-    {
-      "id": "reference",
-      "name": "外部对照组",
-      "detail": "VictoriaMetrics v1.158.0-cluster",
-      "tone": "ref"
-    }
-  ],
-  "model_summaries": [
-    {
-      "model_id": "gpt-sol",
-      "period": "2026-12-03 至 2026-12-05（约 2 天）",
-      "commit_range": "36b44a9 → 78e497d（另含 59f8c93 拆锁提案）",
-      "round_count": 7,
-      "throughput_span": "33.3k → 168.3k 点/秒（5.05x）",
-      "highlights": [
-        "从零打通三进程 Tablet + Raft + 双盘 fsync 产品路径与独立验收体系",
-        "跨请求 WAL 组提交、64 深背压队列、HWPW/HWRP 二进制帧与 HWPEER02 长连接池",
-        "共享 Arc<SeriesDef> 压内存 11.77 → 9.49 GiB、规范标签字节精确去重，200 万序列稳态 0 错达 168.3k 点/秒"
-      ]
-    },
-    {
-      "model_id": "antigravity",
-      "period": "2026-12-07 至 2026-12-08（v1→v8 八阶段）",
-      "commit_range": "510dbce → cfe1161（v1 → v8 八阶段）",
-      "round_count": 8,
-      "throughput_span": "168.3k → 529.5k（v8 0 错 PASS · 查询 12.9 ms 快 VM 4.28x）",
-      "highlights": [
-        "v1→v5：重构路由编码、扁平索引、CompactSeriesStore（200 万序列 RSS 压至 4.01 GiB，-62.2%）与 WalIo 拆锁，实现 3/3 轮 0 错 PASS（492.0k 点/秒）",
-        "v6→v7：无锁租约快照 + RwLock 并发读 + 即时查询 latest_only 下推 + 紧凑二进制 HWRD\\x01 ReadReply，将 5k 序列全 5m 查询降至 16.24 ms 并修复 RW2 首样本 start_timestamp_ms 缺陷（2,434/2,434 PromQL 全过）",
-        "v8（后台压缩降载 + 三机前就绪加固）：复用 Zstd 编/解压上下文与缓冲 + 单遍 CRC32C + L0 快速 -3 档位 + 48 KiB 页 + 零 BTreeMap/零克隆归并 + 32 MiB WAL 与维护合批，60s 稳态跃升至 529.5k 点/秒（超 VM v1.158.0 +23.2%）、后 30s 破 504.3k/s、CPU 降至 6.80 µs/点（省 VM 24.9%）、冷写 60.2k/s（+17.1%）、5m 稳态查询再降至 12.86 ms（快 VM 4.28x，10x 隔离 1.072x PASS）；同步完成 10s 数据超时 / 16 副本 16+16 读并发 / 32 HTTP 查询并发 / /-/healthy & /-/ready / SIGTERM 排空及三机前 SIGKILL/SIGTERM 恢复短测 PASS"
-      ]
-    }
-  ],
-  "next_targets": {
-    "version": "M1-G7 三台独立 CVM 正式门禁",
-    "summary": "v8/v9 已完成后台压缩降载（529.5k/s 超 VM +23.2%，5m 查询 12.86 ms 快 VM 4.28x）、Retention TTL 原子过期清理、100k+ 发现预算修复与 30 分钟三节点混跑稳态长测 PASS（1,200 万双盘确认样本 0 错、Node 2 SIGTERM / Node 3 SIGKILL 恢复 0 丢数、占盘收敛至 29.81 MiB）；下一步为轻量应用服务器域名备案上线与批准三台独立 CVM 后的正式 M1-G7 千万序列门禁。",
-    "items": [
-      {
-        "priority": "P0",
-        "title": "三台独立 CVM 千万序列规模与同硬件 VM 对照（M1-G7）",
-        "detail": "在 3 台独立节点与独立云盘上执行 1,000 万活跃序列持续写入、高基数 Churn 与查询对照（消除单机共用 ext4 盘的 jbd2 序列化），验证真实跨机网络下的双盘 RF=2 吞吐与隔离表现。"
-      },
-      {
-        "priority": "P0",
-        "title": "独立故障域强停、换盘补历史与 24h 长稳态混跑",
-        "detail": "在独立物理故障域上验证轮换节点硬停、新盘历史修复追平与跨入口全量账本零丢失核验。"
-      },
-      {
-        "priority": "P1",
-        "title": "公网轻量网关备案切换与备份/迁移运维 CLI",
-        "detail": "在自带普通公网 IP 的轻量应用服务器上完成 ICP 备案与域名 HTTPS 切换，并补齐热备份还原与整分片迁移运维工具。"
-      }
-    ]
+  "schema_version": 2,
+  "build": {
+    "commit": "0aa1d7672087c18c4ac4dbf27b0476a0a9daa26b",
+    "profile": "release",
+    "date": "2026-12-12",
+    "host": "Apple M4 Pro · 48 GiB · macOS",
+    "binary_sha256": "82e8505ea5d7b9f6ec6b0bc7c7d49fd3de732b5bb593e2f06f358a1f6df9c146",
+    "probe_sha256": "8db9094b3f16d5cf675883c58dc01c5136b4e0b095645c6d66e382af40ecc408"
   },
-  "latest_comparison_id": "2026-12-08-v8-4vcpu-12g",
-  "comparisons": [
-    {
-      "id": "2026-12-08-v8-4vcpu-12g",
-      "version": "v8",
-      "title": "4 vCPU / 12 GiB 同机三方三轮对照（v8 vs VictoriaMetrics v1.158.0）",
-      "date": "2026-12-08",
-      "trials": 3,
-      "environment": "AMD Zen 2 x86_64（4 vCPU @ 2.0 GHz, L3 32 MiB）· 16 GiB RAM · ext4 SSD · Linux 6.8 · cgroup 限额 4 vCPU / 12 GiB · 三进程回环 TCP",
-      "workload": "200 万活跃序列 · 单 RouteKey 覆盖 32 tablet · RF=2 · 4,000 点/请求 · 24 并发 · 0 自动重试 · 冷写 500 请求 (200 万点) + 60 秒无节流饱和窗（另附预填充 5m 稳态 9×35s 10× 隔离与三机前混合故障恢复短测）",
-      "corpus_sha256": "75351d7329f46556ef17c4ac6c6fea61dc8ec7808f91a9a425e1384a5c04e88c",
-      "evolution_sub": "v8 稳态跃升 529.5k（+23.2% 超 VM v1.158.0）· 后 30s 破 504k · 5m 查询 12.9ms（快 VM 4.28x）· 三机前就绪加固全过",
-      "notes": [
-        "后台压缩降载立竿见影：通过复用 Zstd 编/解压上下文与缓冲、单遍 CRC32C、短暂 L0 启用标准快速 -3 档位、48 KiB 页、消除 BTreeMap/二次排序/样本克隆以及 32 MiB WAL 与维护合批（4 L0 / 6 split / 1s），Hourwing v8 在 RF=2 双盘 WAL fsync 强确认下 60s 稳态跃升至 529,467 点/秒（+9.3% vs v7，超最新 VM v1.158.0 429,733 点/秒 +23.2%，为旧版 3.18x），前 30s 达 556–566k/s，后 30s 首次突破 504,267 点/秒（达 VM 异步 ACK 的 87.7%）。",
-        "五项核心指标全部扩大领先：60s 写入 p99 301.9 ms（快 VM v1.158.0 3,462.9 ms 11.5x）、CPU 降至 6.80 µs/点（省 VM 24.9%）、200 万冷写 60,221 点/秒（+17.1% 超 VM，p99 2,741.6 ms 快 VM 2.27x）、稳态三进程 RSS 4.28 GiB（2,298 B/序列，省 VM 4.90 GiB 12.7%，cgroup 峰 5.14–5.39 GiB 且 0 次触及 memory.max）；3/3 轮冷写（1,500/1,500）与稳态（23,892/23,892，9,557 万点）零错误 PASS。",
-        "查询侧同步提速 20.8%：复用线程局部 ZSTD_DCtx 与 48 KiB 数据页将 5,000 序列满 5m 稳态 sum() 查询 p99 从 v7 的 16.24 → 17.25 ms 再降至 12.86 → 13.79 ms（1.072x PASS ≤ 1.10x，绝对增幅仅 +0.93 ms），快同口径 VM v1.158.0（55.08 → 55.41 ms）4.28x / 4.02x；v8 写入 10x 劣化 1.281x（16.08 → 20.60 ms）仍显著优于 VM 的 2.173x。",
-        "三机前就绪加固与全量兼容验证：分布式 PromQL 3.16.0 全量复跑 2,434 / 2,434 PASS（23,312/23,312 检查、13/13 承诺组）；实机三进程混合读写 + 24 并发突发 PromQL（24/24 PASS）+ 录制规则写回跨入口告警 + 节点 3 SIGKILL（0.16s 原盘恢复）与节点 2 SIGTERM 优雅退出（退出码 0，0.16s 恢复）短测 93/93 对账与 32/32 tablet RF=2 水位零缺失 PASS。"
-      ],
-      "candidates": [
-        {
-          "key": "stock",
-          "label": "Hourwing 旧版",
-          "version": "78e497d",
-          "commit": "78e497dc79e8e95d885da10644f74dbfd5bce030",
-          "model_id": "gpt-sol",
-          "ack_semantics": "RF=2 双盘 fsync",
-          "verdict": "PASS",
-          "verdict_note": "3/3 轮冷写与稳态 0 错误，未触及内存上限",
-          "steady_sps": 166467,
-          "last30_sps": 166400,
-          "steady_p99_ms": 756.5,
-          "steady_cpu_us": 20.19,
-          "steady_errors_total": 0,
-          "steady_requests_total": 7604,
-          "cold_sps": 48378,
-          "cold_p99_ms": 2782.5,
-          "cold_cpu_us": 66.77,
-          "cold_errors_total": 0,
-          "cold_requests_total": 1500,
-          "rss_cold_gib": 8.12,
-          "rss_cold_b_per_series": 4359,
-          "rss_steady_gib": 8.85,
-          "rss_steady_b_per_series": 4752,
-          "cgroup_peak_gib_range": "9.29–9.41",
-          "cgroup_max_events": [
-            0,
-            0,
-            0
-          ]
-        },
-        {
-          "key": "vm",
-          "label": "VictoriaMetrics",
-          "version": "v1.158.0-cluster",
-          "commit": "g508475fa59",
-          "model_id": "reference",
-          "ack_semantics": "RF=2 异步内存 ACK",
-          "verdict": "REFERENCE",
-          "verdict_note": "同机同盘最新外部对照组（弱持久化语义：vminsert 内存异步 ACK）",
-          "steady_sps": 429733,
-          "last30_sps": 574667,
-          "steady_p99_ms": 3462.9,
-          "steady_cpu_us": 9.06,
-          "steady_errors_total": 0,
-          "steady_requests_total": 19386,
-          "cold_sps": 51440,
-          "cold_p99_ms": 6216.0,
-          "cold_cpu_us": 76.89,
-          "cold_errors_total": 0,
-          "cold_requests_total": 1500,
-          "rss_cold_gib": 4.45,
-          "rss_cold_b_per_series": 2389,
-          "rss_steady_gib": 4.9,
-          "rss_steady_b_per_series": 2632,
-          "cgroup_peak_gib_range": "6.41–6.50",
-          "cgroup_max_events": [
-            0,
-            0,
-            0
-          ]
-        },
-        {
-          "key": "v8",
-          "label": "Hourwing v8",
-          "version": "v8 (main@cfe1161)",
-          "commit": "cfe116128248d55f1ee4da691738563bddc3ec91",
-          "main_commit": "cfe1161",
-          "model_id": "antigravity",
-          "ack_semantics": "RF=2 双盘 fsync",
-          "verdict": "PASS",
-          "verdict_note": "3/3 轮写五项扩大领先 VM v1.158.0 + 5m 查询 12.86ms（快 VM 4.28x，10x 隔离 1.072x PASS）+ 三机前故障短测 & PromQL 2,434/2,434 全过",
-          "steady_sps": 529467,
-          "last30_sps": 504267,
-          "steady_p99_ms": 301.9,
-          "steady_cpu_us": 6.8,
-          "steady_errors_total": 0,
-          "steady_requests_total": 23892,
-          "cold_sps": 60221,
-          "cold_p99_ms": 2741.6,
-          "cold_cpu_us": 52.16,
-          "cold_errors_total": 0,
-          "cold_requests_total": 1500,
-          "rss_cold_gib": 2.98,
-          "rss_cold_b_per_series": 1600,
-          "rss_steady_gib": 4.28,
-          "rss_steady_b_per_series": 2298,
-          "cgroup_peak_gib_range": "5.14–5.39",
-          "cgroup_max_events": [
-            0,
-            0,
-            0
-          ],
-          "highlight": true,
-          "deltas": {
-            "vs_stock_steady": "3.18x (+218.1%)",
-            "vs_vm_steady": "+23.2%",
-            "vs_stock_last30": "3.03x (+203.0%)",
-            "vs_vm_last30": "VM 的 87.7%",
-            "vs_stock_p99": "-60.1%",
-            "vs_vm_p99": "快 11.5 倍 (-91.3%)",
-            "vs_stock_cpu": "-66.3% (2.97x)",
-            "vs_vm_cpu": "省 24.9%",
-            "vs_vm_rss": "省 12.7% (-0.62 GiB)"
-          }
-        }
-      ],
-      "blocks": [
-        {
-          "block": 1,
-          "label": "第 1 轮",
-          "manifests": [
-            {
-              "label": "one",
-              "sha256": "edf2d31aa52b6aea7f5cd09a1d2c5a0293b79fc94b1e60dd80c3a0ff6f025d0d"
-            }
-          ],
-          "rows": [
-            {
-              "key": "stock",
-              "cold_sps": 48378,
-              "cold_p99_ms": 2760.6,
-              "cold_errors": 0,
-              "cold_rss_gib": 8.09,
-              "steady_sps": 164733,
-              "quarters_ks": [
-                162.7,
-                170.4,
-                169.6,
-                156.3
-              ],
-              "last30_sps": 162933,
-              "steady_p99_ms": 854.1,
-              "steady_cpu_us": 20.57,
-              "steady_errors": 0,
-              "steady_rss_gib": 8.86,
-              "cgroup_peak_gib": 9.29,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "v8",
-              "cold_sps": 61056,
-              "cold_p99_ms": 2741.6,
-              "cold_errors": 0,
-              "cold_rss_gib": 2.98,
-              "steady_sps": 529467,
-              "quarters_ks": [
-                556.3,
-                553.1,
-                517.9,
-                490.7
-              ],
-              "last30_sps": 504267,
-              "steady_p99_ms": 292.9,
-              "steady_cpu_us": 6.8,
-              "steady_errors": 0,
-              "steady_rss_gib": 4.33,
-              "cgroup_peak_gib": 5.3,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "vm",
-              "cold_sps": 47441,
-              "cold_p99_ms": 7635.1,
-              "cold_errors": 0,
-              "cold_rss_gib": 4.49,
-              "steady_sps": 445800,
-              "quarters_ks": [
-                169.6,
-                470.9,
-                575.2,
-                567.5
-              ],
-              "last30_sps": 571333,
-              "steady_p99_ms": 1672.7,
-              "steady_cpu_us": 8.67,
-              "steady_errors": 0,
-              "steady_rss_gib": 4.9,
-              "cgroup_peak_gib": 6.47,
-              "cgroup_max_events": 0
-            }
-          ]
-        },
-        {
-          "block": 2,
-          "label": "第 2 轮",
-          "manifests": [
-            {
-              "label": "two",
-              "sha256": "9b209ca16e41127a10e98edaff3478431f0b06896ca7231d97aacec9951cf85c"
-            }
-          ],
-          "rows": [
-            {
-              "key": "v8",
-              "cold_sps": 58832,
-              "cold_p99_ms": 2287.0,
-              "cold_errors": 0,
-              "cold_rss_gib": 2.97,
-              "steady_sps": 530133,
-              "quarters_ks": [
-                555.7,
-                555.5,
-                502.4,
-                506.9
-              ],
-              "last30_sps": 504667,
-              "steady_p99_ms": 301.9,
-              "steady_cpu_us": 6.75,
-              "steady_errors": 0,
-              "steady_rss_gib": 4.28,
-              "cgroup_peak_gib": 5.39,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "vm",
-              "cold_sps": 51440,
-              "cold_p99_ms": 5660.1,
-              "cold_errors": 0,
-              "cold_rss_gib": 4.45,
-              "steady_sps": 429733,
-              "quarters_ks": [
-                68.0,
-                485.6,
-                569.9,
-                595.5
-              ],
-              "last30_sps": 582667,
-              "steady_p99_ms": 4001.0,
-              "steady_cpu_us": 9.06,
-              "steady_errors": 0,
-              "steady_rss_gib": 5.03,
-              "cgroup_peak_gib": 6.5,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "stock",
-              "cold_sps": 48708,
-              "cold_p99_ms": 2867.4,
-              "cold_errors": 0,
-              "cold_rss_gib": 8.12,
-              "steady_sps": 170933,
-              "quarters_ks": [
-                168.5,
-                182.1,
-                162.7,
-                170.4
-              ],
-              "last30_sps": 166533,
-              "steady_p99_ms": 756.5,
-              "steady_cpu_us": 19.51,
-              "steady_errors": 0,
-              "steady_rss_gib": 8.81,
-              "cgroup_peak_gib": 9.37,
-              "cgroup_max_events": 0
-            }
-          ]
-        },
-        {
-          "block": 3,
-          "label": "第 3 轮",
-          "manifests": [
-            {
-              "label": "three",
-              "sha256": "fdd6fc6260674341e7595b79ef7075b1e4d4dc4c13460fd378d4f3f1b70d36f3"
-            }
-          ],
-          "rows": [
-            {
-              "key": "vm",
-              "cold_sps": 52199,
-              "cold_p99_ms": 6216.0,
-              "cold_errors": 0,
-              "cold_rss_gib": 4.31,
-              "steady_sps": 412067,
-              "quarters_ks": [
-                44.0,
-                454.9,
-                540.3,
-                609.1
-              ],
-              "last30_sps": 574667,
-              "steady_p99_ms": 3462.9,
-              "steady_cpu_us": 9.41,
-              "steady_errors": 0,
-              "steady_rss_gib": 4.56,
-              "cgroup_peak_gib": 6.41,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "stock",
-              "cold_sps": 46584,
-              "cold_p99_ms": 2782.5,
-              "cold_errors": 0,
-              "cold_rss_gib": 8.15,
-              "steady_sps": 166467,
-              "quarters_ks": [
-                164.0,
-                169.1,
-                169.6,
-                163.2
-              ],
-              "last30_sps": 166400,
-              "steady_p99_ms": 751.5,
-              "steady_cpu_us": 20.19,
-              "steady_errors": 0,
-              "steady_rss_gib": 8.85,
-              "cgroup_peak_gib": 9.41,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "v8",
-              "cold_sps": 60221,
-              "cold_p99_ms": 2872.9,
-              "cold_errors": 0,
-              "cold_rss_gib": 3.03,
-              "steady_sps": 528400,
-              "quarters_ks": [
-                558.4,
-                565.9,
-                510.9,
-                478.4
-              ],
-              "last30_sps": 494667,
-              "steady_p99_ms": 305.0,
-              "steady_cpu_us": 6.81,
-              "steady_errors": 0,
-              "steady_rss_gib": 4.13,
-              "cgroup_peak_gib": 5.14,
-              "cgroup_max_events": 0
-            }
-          ]
-        }
-      ],
-      "evidence_fingerprints": [
-        {
-          "label": "200 万序列 4k 批语料载荷",
-          "sha256": "75351d7329f46556ef17c4ac6c6fea61dc8ec7808f91a9a425e1384a5c04e88c"
-        },
-        {
-          "label": "v8 Linux release ELF (cfe1161)",
-          "sha256": "dc08f6b0b1e22fa86bae9351a31b34eb79d4434854727c880fbce4896b46405a"
-        },
-        {
-          "label": "v8 构建封印清单 SHA256SUMS",
-          "sha256": "9a9dd80d1d550d9a90cf8190abb5c02f708138d12e9d2c5fc00b692b3a4656dd"
-        },
-        {
-          "label": "VictoriaMetrics v1.158.0-cluster 封印清单",
-          "sha256": "bb73905683338944256f1053a7f0b5589994d90a774528192d99bb92cf06d3d4"
-        },
-        {
-          "label": "v8 三机前混合与故障恢复短测清单",
-          "sha256": "24ffcb36ab454f26dc575af8c821758e5f6c2d789b22a8a6a3033595e3c34eca"
-        },
-        {
-          "label": "第 1 轮 one 清单",
-          "sha256": "edf2d31aa52b6aea7f5cd09a1d2c5a0293b79fc94b1e60dd80c3a0ff6f025d0d"
-        },
-        {
-          "label": "第 2 轮 two 清单",
-          "sha256": "9b209ca16e41127a10e98edaff3478431f0b06896ca7231d97aacec9951cf85c"
-        },
-        {
-          "label": "第 3 轮 three 清单",
-          "sha256": "fdd6fc6260674341e7595b79ef7075b1e4d4dc4c13460fd378d4f3f1b70d36f3"
-        }
-      ]
+  "series": 200000,
+  "step_s": 5,
+  "period_s": 5,
+  "batch": 20000,
+  "tablets": 64,
+  "during_joins": {
+    "read": {
+      "p50_ms": 60.93,
+      "p99_ms": 542.06
     },
-    {
-      "id": "2026-12-08-v7-4vcpu-12g",
-      "version": "v7",
-      "title": "4 vCPU / 12 GiB 同机三方三轮对照（v7 vs 旧版 78e497d vs VictoriaMetrics v1.158.0）",
-      "date": "2026-12-08",
-      "trials": 3,
-      "environment": "AMD Zen 2 x86_64（4 vCPU @ 2.0 GHz, L3 32 MiB）· 16 GiB RAM · ext4 SSD · Linux 6.8 · cgroup 限额 4 vCPU / 12 GiB · 三进程回环 TCP",
-      "workload": "200 万活跃序列 · 单 RouteKey 覆盖 32 tablet · RF=2 · 4,000 点/请求 · 24 并发 · 0 自动重试 · 冷写 500 请求 (200 万点) + 60 秒无节流饱和窗（另附预填充 5m 稳态 9×35s 10× 多租户隔离）",
-      "corpus_sha256": "75351d7329f46556ef17c4ac6c6fea61dc8ec7808f91a9a425e1384a5c04e88c",
-      "evolution_sub": "v7 查询 6.3x 提速（16.2ms 快 VM v1.158.0 3.39x）· 200 万写本次 60s 窗内五项指标领先 VM v1.158.0（3/3 轮 0 错 PASS）",
-      "notes": [
-        "外部对照组已升级至最新 VictoriaMetrics v1.158.0-cluster（2026-12-04 发布，默认单按天索引），VM 冷写与稳态分别提升 +58.4% 与 +18.5%、RSS 降 16.5%；Hourwing v7 在 RF=2 双盘 WAL fsync 强确认下，仍于吞吐（+14.2%）、p99（快 11.4x）、CPU（省 16.3%）、冷写（+6.6% / p99 快 2.63x）与稳态内存（4.14 vs 4.91 GiB，省 15.7%）本次 60s 窗内五项指标领先。",
-        "三轮采用完全对称交错顺序（第 1 轮 stock→v7→vm、第 2 轮 v7→vm→stock、第 3 轮 vm→stock→v7），v7 3/3 轮冷写（1,500/1,500）与 60s 稳态（21,841/21,841，8,736 万点）全部 0 错 PASS，cgroup 峰值 5.05–5.25 GiB 且 0 次触发 memory.max。",
-        "预填充 5 分钟稳态 10× 隔离对照（消除空库回看漂移后，双引擎 3 轮 Triplet 严格满足 B10 > A-alone）：v7 5,000 序列全 5m sum() 查询 p99 降至 16.24 → 17.25 ms（1.063× PASS ≤ 1.10×），快同口径 VM v1.158.0（55.08 → 55.41 ms，1.006×）3.39× / 3.21×；v7 写入 10× 劣化 1.232× 优于 VM v1.158.0 的 2.173×。",
-        "分布式入口全量复跑 Prometheus 3.16.0 PromQL 兼容套件达 2,434 / 2,434 PASS（23,312 / 23,312 检查项、13 / 13 承诺组、31 / 31 use-start-timestamps），并在审计中顺带捕获并修复了 RW2 首样本 start_timestamp_ms 归零缺陷（a008ba2）。"
-      ],
-      "candidates": [
-        {
-          "key": "stock",
-          "label": "Hourwing 旧版",
-          "version": "78e497d",
-          "commit": "78e497dc79e8e95d885da10644f74dbfd5bce030",
-          "model_id": "gpt-sol",
-          "ack_semantics": "RF=2 双盘 fsync",
-          "verdict": "PASS",
-          "verdict_note": "3/3 轮冷写与稳态 0 错误，未触及内存上限",
-          "steady_sps": 168667,
-          "last30_sps": 165600,
-          "steady_p99_ms": 759.0,
-          "steady_cpu_us": 19.78,
-          "steady_errors_total": 0,
-          "steady_requests_total": 7705,
-          "cold_sps": 49026,
-          "cold_p99_ms": 2810.5,
-          "cold_cpu_us": 65.98,
-          "cold_errors_total": 0,
-          "cold_requests_total": 1500,
-          "rss_cold_gib": 8.08,
-          "rss_cold_b_per_series": 4339,
-          "rss_steady_gib": 9.02,
-          "rss_steady_b_per_series": 4845,
-          "cgroup_peak_gib_range": "9.42–9.67",
-          "cgroup_max_events": [
-            0,
-            0,
-            0
-          ]
-        },
-        {
-          "key": "vm",
-          "label": "VictoriaMetrics",
-          "version": "v1.158.0-cluster",
-          "commit": "g508475fa59",
-          "model_id": "reference",
-          "ack_semantics": "RF=2 异步内存 ACK",
-          "verdict": "REFERENCE",
-          "verdict_note": "新版默认单按天索引较 v1.155.0 提速 +18.5%、降内存 -16.5%，前 15s 刷盘仍拉高 p99",
-          "steady_sps": 424000,
-          "last30_sps": 566933,
-          "steady_p99_ms": 3544.5,
-          "steady_cpu_us": 9.15,
-          "steady_errors_total": 0,
-          "steady_requests_total": 19049,
-          "cold_sps": 51133,
-          "cold_p99_ms": 7905.4,
-          "cold_cpu_us": 76.86,
-          "cold_errors_total": 0,
-          "cold_requests_total": 1500,
-          "rss_cold_gib": 4.35,
-          "rss_cold_b_per_series": 2334,
-          "rss_steady_gib": 4.91,
-          "rss_steady_b_per_series": 2638,
-          "cgroup_peak_gib_range": "6.23–6.46",
-          "cgroup_max_events": [
-            0,
-            0,
-            0
-          ]
-        },
-        {
-          "key": "v7",
-          "label": "Hourwing v7",
-          "version": "v7 (main@a008ba2)",
-          "commit": "a008ba2d9536c68276c7e17da51168fc5192d530",
-          "main_commit": "a008ba2",
-          "model_id": "antigravity",
-          "ack_semantics": "RF=2 双盘 fsync",
-          "verdict": "PASS",
-          "verdict_note": "3/3 轮写五项领先 VM v1.158.0 + 预填充 5m 查询 16.24ms（快 VM 3.39x，10x 隔离 1.063x PASS）+ PromQL 2,434/2,434",
-          "steady_sps": 484267,
-          "last30_sps": 465333,
-          "steady_p99_ms": 309.7,
-          "steady_cpu_us": 7.66,
-          "steady_errors_total": 0,
-          "steady_requests_total": 21841,
-          "cold_sps": 54502,
-          "cold_p99_ms": 3008.5,
-          "cold_cpu_us": 61.1,
-          "cold_errors_total": 0,
-          "cold_requests_total": 1500,
-          "rss_cold_gib": 3.02,
-          "rss_cold_b_per_series": 1621,
-          "rss_steady_gib": 4.14,
-          "rss_steady_b_per_series": 2220,
-          "cgroup_peak_gib_range": "5.05–5.25",
-          "cgroup_max_events": [
-            0,
-            0,
-            0
-          ],
-          "deltas": {
-            "vs_stock_steady": "2.87x (+187.1%)",
-            "vs_vm_steady": "+14.2%",
-            "vs_stock_last30": "2.81x (+181.0%)",
-            "vs_vm_last30": "VM 的 82.1%",
-            "vs_stock_p99": "-59.2%",
-            "vs_vm_p99": "快 11.4 倍 (-91.3%)",
-            "vs_stock_cpu": "-61.3% (2.58x)",
-            "vs_vm_cpu": "省 16.3%",
-            "vs_vm_rss": "省 15.7% (-0.77 GiB)"
-          }
-        }
-      ],
-      "blocks": [
-        {
-          "block": 1,
-          "label": "第 1 轮",
-          "manifests": [
-            {
-              "label": "one",
-              "sha256": "8f42b59a34abf12ee99bb3c4101f2de8fe6c3ed80a6bd1a3d01c559766437a36"
-            }
-          ],
-          "rows": [
-            {
-              "key": "stock",
-              "cold_sps": 49750,
-              "cold_p99_ms": 2590.0,
-              "cold_errors": 0,
-              "cold_rss_gib": 8.05,
-              "steady_sps": 167400,
-              "quarters_ks": [
-                165.6,
-                177.6,
-                171.2,
-                155.2
-              ],
-              "last30_sps": 163200,
-              "steady_p99_ms": 750.2,
-              "steady_cpu_us": 20.02,
-              "steady_errors": 0,
-              "steady_rss_gib": 8.71,
-              "cgroup_peak_gib": 9.42,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "v7",
-              "cold_sps": 55264,
-              "cold_p99_ms": 3008.5,
-              "cold_errors": 0,
-              "cold_rss_gib": 2.95,
-              "steady_sps": 485333,
-              "quarters_ks": [
-                511.5,
-                496.0,
-                467.5,
-                466.4
-              ],
-              "last30_sps": 466933,
-              "steady_p99_ms": 306.0,
-              "steady_cpu_us": 7.63,
-              "steady_errors": 0,
-              "steady_rss_gib": 4.04,
-              "cgroup_peak_gib": 5.05,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "vm",
-              "cold_sps": 51133,
-              "cold_p99_ms": 7905.4,
-              "cold_errors": 0,
-              "cold_rss_gib": 4.35,
-              "steady_sps": 412867,
-              "quarters_ks": [
-                30.4,
-                496.8,
-                586.9,
-                537.3
-              ],
-              "last30_sps": 562133,
-              "steady_p99_ms": 4029.1,
-              "steady_cpu_us": 9.31,
-              "steady_errors": 0,
-              "steady_rss_gib": 4.95,
-              "cgroup_peak_gib": 6.46,
-              "cgroup_max_events": 0
-            }
-          ]
-        },
-        {
-          "block": 2,
-          "label": "第 2 轮",
-          "manifests": [
-            {
-              "label": "two",
-              "sha256": "eb6bd4a66b767c93bf231dc3fb4aa5f2fa83bbc3a3793c189125c5423d47ff57"
-            }
-          ],
-          "rows": [
-            {
-              "key": "v7",
-              "cold_sps": 54502,
-              "cold_p99_ms": 2849.8,
-              "cold_errors": 0,
-              "cold_rss_gib": 3.04,
-              "steady_sps": 484267,
-              "quarters_ks": [
-                528.3,
-                478.1,
-                477.3,
-                453.3
-              ],
-              "last30_sps": 465333,
-              "steady_p99_ms": 311.8,
-              "steady_cpu_us": 7.66,
-              "steady_errors": 0,
-              "steady_rss_gib": 4.23,
-              "cgroup_peak_gib": 5.22,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "vm",
-              "cold_sps": 51816,
-              "cold_p99_ms": 5037.8,
-              "cold_errors": 0,
-              "cold_rss_gib": 4.19,
-              "steady_sps": 424000,
-              "quarters_ks": [
-                54.4,
-                472.0,
-                558.4,
-                611.2
-              ],
-              "last30_sps": 584800,
-              "steady_p99_ms": 3544.5,
-              "steady_cpu_us": 9.15,
-              "steady_errors": 0,
-              "steady_rss_gib": 4.91,
-              "cgroup_peak_gib": 6.23,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "stock",
-              "cold_sps": 49026,
-              "cold_p99_ms": 2810.5,
-              "cold_errors": 0,
-              "cold_rss_gib": 8.08,
-              "steady_sps": 168667,
-              "quarters_ks": [
-                164.3,
-                179.2,
-                164.0,
-                167.2
-              ],
-              "last30_sps": 165600,
-              "steady_p99_ms": 794.0,
-              "steady_cpu_us": 19.78,
-              "steady_errors": 0,
-              "steady_rss_gib": 9.09,
-              "cgroup_peak_gib": 9.67,
-              "cgroup_max_events": 0
-            }
-          ]
-        },
-        {
-          "block": 3,
-          "label": "第 3 轮",
-          "manifests": [
-            {
-              "label": "three",
-              "sha256": "4a865b47c9505b4fd01ac4090d9d9840c680a37ae383754b2d12a2f7b191aa18"
-            }
-          ],
-          "rows": [
-            {
-              "key": "vm",
-              "cold_sps": 46953,
-              "cold_p99_ms": 8589.6,
-              "cold_errors": 0,
-              "cold_rss_gib": 4.56,
-              "steady_sps": 428267,
-              "quarters_ks": [
-                162.9,
-                416.3,
-                584.0,
-                549.9
-              ],
-              "last30_sps": 566933,
-              "steady_p99_ms": 1740.3,
-              "steady_cpu_us": 9.03,
-              "steady_errors": 0,
-              "steady_rss_gib": 4.62,
-              "cgroup_peak_gib": 6.45,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "stock",
-              "cold_sps": 48164,
-              "cold_p99_ms": 2832.8,
-              "cold_errors": 0,
-              "cold_rss_gib": 8.11,
-              "steady_sps": 172800,
-              "quarters_ks": [
-                162.4,
-                188.0,
-                163.2,
-                177.6
-              ],
-              "last30_sps": 170400,
-              "steady_p99_ms": 759.0,
-              "steady_cpu_us": 19.41,
-              "steady_errors": 0,
-              "steady_rss_gib": 9.02,
-              "cgroup_peak_gib": 9.52,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "v7",
-              "cold_sps": 54459,
-              "cold_p99_ms": 3046.0,
-              "cold_errors": 0,
-              "cold_rss_gib": 3.02,
-              "steady_sps": 481667,
-              "quarters_ks": [
-                521.1,
-                485.1,
-                473.9,
-                446.7
-              ],
-              "last30_sps": 460267,
-              "steady_p99_ms": 309.7,
-              "steady_cpu_us": 7.7,
-              "steady_errors": 0,
-              "steady_rss_gib": 4.14,
-              "cgroup_peak_gib": 5.25,
-              "cgroup_max_events": 0
-            }
-          ]
-        }
-      ],
-      "evidence_fingerprints": [
-        {
-          "label": "200 万序列 4k 批语料载荷",
-          "sha256": "75351d7329f46556ef17c4ac6c6fea61dc8ec7808f91a9a425e1384a5c04e88c"
-        },
-        {
-          "label": "v7 Linux release ELF (a008ba2)",
-          "sha256": "88cb13d0fd969872a697daa682f7a27417cf10c3e9ad434688c97f5ffe93018c"
-        },
-        {
-          "label": "v7 构建封印清单 SHA256SUMS",
-          "sha256": "6e35ec8f3016c85be87446f0e4e2b05446b216b6155f9f427f892fa488ceb762"
-        },
-        {
-          "label": "VictoriaMetrics v1.158.0-cluster 封印清单",
-          "sha256": "bb73905683338944256f1053a7f0b5589994d90a774528192d99bb92cf06d3d4"
-        },
-        {
-          "label": "第 1 轮 one 清单",
-          "sha256": "8f42b59a34abf12ee99bb3c4101f2de8fe6c3ed80a6bd1a3d01c559766437a36"
-        },
-        {
-          "label": "第 2 轮 two 清单",
-          "sha256": "eb6bd4a66b767c93bf231dc3fb4aa5f2fa83bbc3a3793c189125c5423d47ff57"
-        },
-        {
-          "label": "第 3 轮 three 清单",
-          "sha256": "4a865b47c9505b4fd01ac4090d9d9840c680a37ae383754b2d12a2f7b191aa18"
-        }
-      ]
-    },
-    {
-      "id": "2026-12-07-v6-4vcpu-12g",
-      "version": "v6",
-      "title": "4 vCPU / 12 GiB 同机三方三轮对照（v6 vs 旧版 78e497d vs VictoriaMetrics）",
-      "date": "2026-12-07",
-      "trials": 3,
-      "environment": "AMD Zen 2 x86_64（4 vCPU @ 2.0 GHz, L3 32 MiB）· 16 GiB RAM · ext4 SSD · Linux 6.8 · cgroup 限额 4 vCPU / 12 GiB · 三进程回环 TCP",
-      "workload": "200 万活跃序列 · 单 RouteKey 覆盖 32 tablet · RF=2 · 4,000 点/请求 · 24 并发 · 0 自动重试 · 冷写 500 请求 (200 万点) + 60 秒无节流饱和窗（另附 9×35s 10× 多租户隔离实测）",
-      "corpus_sha256": "75351d7329f46556ef17c4ac6c6fea61dc8ec7808f91a9a425e1384a5c04e88c",
-      "evolution_sub": "v6 读写并发化 + 10× 查询隔离 0.89x PASS · 200 万写零回归（3/3 轮 0 错 PASS）",
-      "notes": [
-        "Hourwing v6 在主备双盘 WAL fsync 完成后返回 HTTP 204；VictoriaMetrics v1.155.0-cluster 在 vminsert 内存接纳后即返回 HTTP 204，随后异步排空并核验三存储节点双份入库行。",
-        "三轮采用完全对称交错顺序（第 1 轮 stock→v6→vm、第 2 轮 v6→vm→stock、第 3 轮 vm→stock→v6），v6 3/3 轮冷写（1,500/1,500）与 60s 稳态（22,242/22,242，8,897 万点）全部 0 错 PASS，第 3 轮稳态突破 501,733 点/秒（前 15s 峰值 539.2k/s）。",
-        "v6 同步完成 G7-7 10× 多租户隔离验证（300% CPU / 12 GiB，9×35s 交错，0 错误）：A 租户 5,000 序列 PromQL 查询 p99 从基线 487.2 ms（1.269× FAIL）骤降至 82.86 ms（0.890× PASS ≤ 1.10，快 5.88 倍）；A 写入 10× 干扰从 1.535× 降至 1.242×（降幅 54.7%，B1 已达 1.081× PASS），剩余 +4.88 ms 来自单盘共用 ext4 jbd2 序列化。",
-        "v6 稳态三进程 RSS 中位 4.15 GiB（2,226 B/序列，比 VM 5.88 GiB 再省 29.4%），cgroup 峰值 4.98–5.36 GiB 且 0 次触发 memory.max；并发读等待在途主提交发布（CommitNotify）彻底消除 RwLock 与解锁提交 fsync 交错时的偶发 503。"
-      ],
-      "candidates": [
-        {
-          "key": "stock",
-          "label": "Hourwing 旧版",
-          "version": "78e497d",
-          "commit": "78e497dc79e8e95d885da10644f74dbfd5bce030",
-          "model_id": "gpt-sol",
-          "ack_semantics": "RF=2 双盘 fsync",
-          "verdict": "PASS",
-          "verdict_note": "3/3 轮冷写与稳态 0 错误，未触及内存上限",
-          "steady_sps": 167333,
-          "last30_sps": 168000,
-          "steady_p99_ms": 793.2,
-          "steady_cpu_us": 20.0,
-          "steady_errors_total": 0,
-          "steady_requests_total": 7609,
-          "cold_sps": 49400,
-          "cold_p99_ms": 2710.5,
-          "cold_cpu_us": 66.34,
-          "cold_errors_total": 0,
-          "cold_requests_total": 1500,
-          "rss_cold_gib": 8.14,
-          "rss_cold_b_per_series": 4371,
-          "rss_steady_gib": 8.88,
-          "rss_steady_b_per_series": 4766,
-          "cgroup_peak_gib_range": "9.23–9.63",
-          "cgroup_max_events": [
-            0,
-            0,
-            0
-          ]
-        },
-        {
-          "key": "vm",
-          "label": "VictoriaMetrics",
-          "version": "v1.155.0-cluster",
-          "commit": "gcab3d5fbee",
-          "model_id": "reference",
-          "ack_semantics": "RF=2 异步内存 ACK",
-          "verdict": "REFERENCE",
-          "verdict_note": "同机对照组，冷写与稳态 0 错误，前 15s 后台刷盘拉高 p99",
-          "steady_sps": 357733,
-          "last30_sps": 564800,
-          "steady_p99_ms": 3651.7,
-          "steady_cpu_us": 10.86,
-          "steady_errors_total": 0,
-          "steady_requests_total": 16705,
-          "cold_sps": 32280,
-          "cold_p99_ms": 9716.7,
-          "cold_cpu_us": 122.34,
-          "cold_errors_total": 0,
-          "cold_requests_total": 1500,
-          "rss_cold_gib": 5.25,
-          "rss_cold_b_per_series": 2818,
-          "rss_steady_gib": 5.88,
-          "rss_steady_b_per_series": 3159,
-          "cgroup_peak_gib_range": "6.56–6.71",
-          "cgroup_max_events": [
-            0,
-            0,
-            0
-          ]
-        },
-        {
-          "key": "v6",
-          "label": "Hourwing v6",
-          "version": "v6 (main@740e5e4)",
-          "commit": "740e5e46c1599191b2f2dfe12075f34b7572e961",
-          "main_commit": "740e5e4",
-          "model_id": "antigravity",
-          "ack_semantics": "RF=2 双盘 fsync",
-          "verdict": "PASS",
-          "verdict_note": "3/3 轮写零回归 PASS + 10× 查询隔离 0.89x PASS（5.88x 提速）",
-          "steady_sps": 488400,
-          "last30_sps": 463333,
-          "steady_p99_ms": 308.5,
-          "steady_cpu_us": 7.57,
-          "steady_errors_total": 0,
-          "steady_requests_total": 22242,
-          "cold_sps": 55002,
-          "cold_p99_ms": 2764.0,
-          "cold_cpu_us": 60.26,
-          "cold_errors_total": 0,
-          "cold_requests_total": 1500,
-          "rss_cold_gib": 3.04,
-          "rss_cold_b_per_series": 1632,
-          "rss_steady_gib": 4.15,
-          "rss_steady_b_per_series": 2226,
-          "cgroup_peak_gib_range": "4.98–5.36",
-          "cgroup_max_events": [
-            0,
-            0,
-            0
-          ],
-          "deltas": {
-            "vs_stock_steady": "2.92x (+191.9%)",
-            "vs_vm_steady": "+36.5%",
-            "vs_stock_last30": "2.76x (+175.8%)",
-            "vs_vm_last30": "VM 的 82.0%",
-            "vs_stock_p99": "-61.1%",
-            "vs_vm_p99": "快 11.8 倍 (-91.6%)",
-            "vs_stock_cpu": "-62.2% (2.64x)",
-            "vs_vm_cpu": "省 30.3%",
-            "vs_vm_rss": "省 29.4% (-1.73 GiB)"
-          }
-        }
-      ],
-      "blocks": [
-        {
-          "block": 1,
-          "label": "第 1 轮",
-          "manifests": [
-            {
-              "label": "one",
-              "sha256": "641bc7935abd4d82057b62f2639a0e7f5026dd06981a7c9d4165e3273a31c780"
-            }
-          ],
-          "rows": [
-            {
-              "key": "stock",
-              "cold_sps": 47975,
-              "cold_p99_ms": 2710.5,
-              "cold_errors": 0,
-              "cold_rss_gib": 8.14,
-              "steady_sps": 167267,
-              "quarters_ks": [
-                167.7,
-                165.3,
-                164.8,
-                171.2
-              ],
-              "last30_sps": 168000,
-              "steady_p99_ms": 759.4,
-              "steady_cpu_us": 19.98,
-              "steady_errors": 0,
-              "steady_rss_gib": 8.77,
-              "cgroup_peak_gib": 9.23,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "v6",
-              "cold_sps": 57494,
-              "cold_p99_ms": 2846.4,
-              "cold_errors": 0,
-              "cold_rss_gib": 3.0,
-              "steady_sps": 487867,
-              "quarters_ks": [
-                518.9,
-                505.9,
-                478.7,
-                448.0
-              ],
-              "last30_sps": 463333,
-              "steady_p99_ms": 324.9,
-              "steady_cpu_us": 7.57,
-              "steady_errors": 0,
-              "steady_rss_gib": 4.14,
-              "cgroup_peak_gib": 5.24,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "vm",
-              "cold_sps": 32698,
-              "cold_p99_ms": 9197.0,
-              "cold_errors": 0,
-              "cold_rss_gib": 5.25,
-              "steady_sps": 342733,
-              "quarters_ks": [
-                20.5,
-                222.7,
-                574.1,
-                553.6
-              ],
-              "last30_sps": 563867,
-              "steady_p99_ms": 7108.4,
-              "steady_cpu_us": 11.3,
-              "steady_errors": 0,
-              "steady_rss_gib": 5.87,
-              "cgroup_peak_gib": 6.67,
-              "cgroup_max_events": 0
-            }
-          ]
-        },
-        {
-          "block": 2,
-          "label": "第 2 轮",
-          "manifests": [
-            {
-              "label": "two",
-              "sha256": "d9719c16243f5b948b4ddff95aca46881adf047a2ae6d61438088cde7730b1e9"
-            }
-          ],
-          "rows": [
-            {
-              "key": "v6",
-              "cold_sps": 55002,
-              "cold_p99_ms": 2764.0,
-              "cold_errors": 0,
-              "cold_rss_gib": 3.06,
-              "steady_sps": 488400,
-              "quarters_ks": [
-                527.2,
-                513.3,
-                462.9,
-                450.1
-              ],
-              "last30_sps": 456533,
-              "steady_p99_ms": 308.5,
-              "steady_cpu_us": 7.59,
-              "steady_errors": 0,
-              "steady_rss_gib": 4.15,
-              "cgroup_peak_gib": 4.98,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "vm",
-              "cold_sps": 32280,
-              "cold_p99_ms": 9716.7,
-              "cold_errors": 0,
-              "cold_rss_gib": 5.2,
-              "steady_sps": 357733,
-              "quarters_ks": [
-                18.4,
-                280.8,
-                571.5,
-                560.3
-              ],
-              "last30_sps": 565867,
-              "steady_p99_ms": 3651.7,
-              "steady_cpu_us": 10.86,
-              "steady_errors": 0,
-              "steady_rss_gib": 5.88,
-              "cgroup_peak_gib": 6.56,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "stock",
-              "cold_sps": 49765,
-              "cold_p99_ms": 2677.7,
-              "cold_errors": 0,
-              "cold_rss_gib": 8.16,
-              "steady_sps": 167333,
-              "quarters_ks": [
-                163.7,
-                172.0,
-                169.1,
-                164.5
-              ],
-              "last30_sps": 166800,
-              "steady_p99_ms": 804.8,
-              "steady_cpu_us": 20.0,
-              "steady_errors": 0,
-              "steady_rss_gib": 8.88,
-              "cgroup_peak_gib": 9.63,
-              "cgroup_max_events": 0
-            }
-          ]
-        },
-        {
-          "block": 3,
-          "label": "第 3 轮",
-          "manifests": [
-            {
-              "label": "three",
-              "sha256": "b990f54bd56aa254e3fc9168e1e93289020cc712a8b7adfc4498929dcb69ceea"
-            }
-          ],
-          "rows": [
-            {
-              "key": "vm",
-              "cold_sps": 29891,
-              "cold_p99_ms": 9925.5,
-              "cold_errors": 0,
-              "cold_rss_gib": 5.36,
-              "steady_sps": 408400,
-              "quarters_ks": [
-                29.6,
-                474.4,
-                543.7,
-                585.9
-              ],
-              "last30_sps": 564800,
-              "steady_p99_ms": 2039.9,
-              "steady_cpu_us": 9.44,
-              "steady_errors": 0,
-              "steady_rss_gib": 5.93,
-              "cgroup_peak_gib": 6.71,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "stock",
-              "cold_sps": 49400,
-              "cold_p99_ms": 2790.8,
-              "cold_errors": 0,
-              "cold_rss_gib": 8.06,
-              "steady_sps": 167867,
-              "quarters_ks": [
-                157.1,
-                172.0,
-                172.8,
-                169.6
-              ],
-              "last30_sps": 171200,
-              "steady_p99_ms": 793.2,
-              "steady_cpu_us": 20.0,
-              "steady_errors": 0,
-              "steady_rss_gib": 9.01,
-              "cgroup_peak_gib": 9.43,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "v6",
-              "cold_sps": 54768,
-              "cold_p99_ms": 2666.3,
-              "cold_errors": 0,
-              "cold_rss_gib": 3.04,
-              "steady_sps": 501733,
-              "quarters_ks": [
-                539.2,
-                515.2,
-                490.1,
-                462.4
-              ],
-              "last30_sps": 476267,
-              "steady_p99_ms": 305.4,
-              "steady_cpu_us": 7.33,
-              "steady_errors": 0,
-              "steady_rss_gib": 4.22,
-              "cgroup_peak_gib": 5.36,
-              "cgroup_max_events": 0
-            }
-          ]
-        }
-      ],
-      "evidence_fingerprints": [
-        {
-          "label": "200 万序列 4k 批语料载荷",
-          "sha256": "75351d7329f46556ef17c4ac6c6fea61dc8ec7808f91a9a425e1384a5c04e88c"
-        },
-        {
-          "label": "v6 Linux release ELF (740e5e4)",
-          "sha256": "7daf2bed77fa26c200ef5e4975f28862ebcafbee15d3b707e1924abbcc5baa8d"
-        },
-        {
-          "label": "v6 构建封印清单 SHA256SUMS",
-          "sha256": "8e92e2f79c7a381262d3ceb58b5621004302a0c4548cfbb56d5e18eca555e7a3"
-        },
-        {
-          "label": "第 1 轮 one 清单",
-          "sha256": "641bc7935abd4d82057b62f2639a0e7f5026dd06981a7c9d4165e3273a31c780"
-        },
-        {
-          "label": "第 2 轮 two 清单",
-          "sha256": "d9719c16243f5b948b4ddff95aca46881adf047a2ae6d61438088cde7730b1e9"
-        },
-        {
-          "label": "第 3 轮 three 清单",
-          "sha256": "b990f54bd56aa254e3fc9168e1e93289020cc712a8b7adfc4498929dcb69ceea"
-        }
-      ]
-    },
-    {
-      "id": "2026-12-07-v5-4vcpu-12g",
-      "version": "v5",
-      "title": "4 vCPU / 12 GiB 同机三方三轮对照（v5 vs 旧版 78e497d vs VictoriaMetrics）",
-      "date": "2026-12-07",
-      "trials": 3,
-      "environment": "AMD Zen 2 x86_64（4 vCPU @ 2.0 GHz, L3 32 MiB）· 16 GiB RAM · ext4 SSD · Linux 6.8 · cgroup 限额 4 vCPU / 12 GiB · 三进程回环 TCP",
-      "workload": "200 万活跃序列 · 单 RouteKey 覆盖 32 tablet · RF=2 · 4,000 点/请求 · 24 并发 · 0 自动重试 · 冷写 500 请求 (200 万点) + 60 秒无节流饱和窗",
-      "corpus_sha256": "75351d7329f46556ef17c4ac6c6fea61dc8ec7808f91a9a425e1384a5c04e88c",
-      "evolution_sub": "GPT Sol 5.05x 基建 + Gemini Neno 2.94x 重构（RSS -62.2% · 3/3 轮 0 错 PASS）",
-      "notes": [
-        "Hourwing v5 在主备双盘 WAL fsync 完成后返回 HTTP 204；VictoriaMetrics v1.155.0-cluster 在 vminsert 内存接纳后即返回 HTTP 204，随后异步排空并核验三存储节点双份入库行。",
-        "三轮采用完全对称交错顺序（第 1 轮 stock→v5→vm、第 2 轮 v5→vm→stock、第 3 轮 vm→stock→v5），所有中位数均按 3 轮封印原件精确计算。",
-        "v5 3/3 轮冷写（1,500/1,500）与 60s 稳态（22,089/22,089，8,836 万点）全部 0 错误 PASS；200 万序列稳态三进程 RSS 降至 4.01 GiB（较 v4b 10.60 GiB 降 62.2%，比 VM 5.98 GiB 还低 32.9%），cgroup 峰值 5.07–5.18 GiB 且 0 次触发 memory.max。",
-        "将 WAL fsync 移出 pool.lock() 后，在线维护抢锁冲突 busy_steps 较 v4b 降 53.9%（152→70）、60s 内完成 L0→L1 压缩数增 32.2%（472→624），前 15s 峰值达 518k–525k 点/秒，后 30s 在 4 vCPU 内实时压缩稳态保持 464.8k 点/秒与 4.01 GiB 低内存。"
-      ],
-      "candidates": [
-        {
-          "key": "stock",
-          "label": "Hourwing 旧版",
-          "version": "78e497d",
-          "commit": "78e497dc79e8e95d885da10644f74dbfd5bce030",
-          "model_id": "gpt-sol",
-          "ack_semantics": "RF=2 双盘 fsync",
-          "verdict": "PASS",
-          "verdict_note": "3/3 轮冷写与稳态 0 错误，未触及内存上限",
-          "steady_sps": 167267,
-          "last30_sps": 165600,
-          "steady_p99_ms": 823.7,
-          "steady_cpu_us": 19.97,
-          "steady_errors_total": 0,
-          "steady_requests_total": 7624,
-          "cold_sps": 48129,
-          "cold_p99_ms": 2779.9,
-          "cold_cpu_us": 67.28,
-          "cold_errors_total": 0,
-          "cold_requests_total": 1500,
-          "rss_cold_gib": 8.12,
-          "rss_cold_b_per_series": 4361,
-          "rss_steady_gib": 8.97,
-          "rss_steady_b_per_series": 4818,
-          "cgroup_peak_gib_range": "9.32–9.68",
-          "cgroup_max_events": [
-            0,
-            0,
-            0
-          ]
-        },
-        {
-          "key": "vm",
-          "label": "VictoriaMetrics",
-          "version": "v1.155.0-cluster",
-          "commit": "gcab3d5fbee",
-          "model_id": "reference",
-          "ack_semantics": "RF=2 异步内存 ACK",
-          "verdict": "REFERENCE",
-          "verdict_note": "同机对照组，冷写与稳态 0 错误，前 15s 后台刷盘拉高 p99",
-          "steady_sps": 360200,
-          "last30_sps": 574133,
-          "steady_p99_ms": 4088.0,
-          "steady_cpu_us": 10.77,
-          "steady_errors_total": 0,
-          "steady_requests_total": 16029,
-          "cold_sps": 32109,
-          "cold_p99_ms": 9123.0,
-          "cold_cpu_us": 122.77,
-          "cold_errors_total": 0,
-          "cold_requests_total": 1500,
-          "rss_cold_gib": 5.16,
-          "rss_cold_b_per_series": 2768,
-          "rss_steady_gib": 5.98,
-          "rss_steady_b_per_series": 3210,
-          "cgroup_peak_gib_range": "6.69–6.73",
-          "cgroup_max_events": [
-            0,
-            0,
-            0
-          ]
-        },
-        {
-          "key": "v5",
-          "label": "Hourwing v5",
-          "version": "v5 (main@7e66317)",
-          "commit": "7e6631762f82b6e55ace65291f341c3f7c08db8c",
-          "main_commit": "7e66317",
-          "model_id": "antigravity",
-          "ack_semantics": "RF=2 双盘 fsync",
-          "verdict": "PASS",
-          "verdict_note": "3/3 轮冷写与稳态 0 错误，RSS 4.01 GiB 低于 VM 32.9%，本次配置与 60s 窗内五项核心指标领先",
-          "steady_sps": 492000,
-          "last30_sps": 464800,
-          "steady_p99_ms": 308.8,
-          "steady_cpu_us": 7.57,
-          "steady_errors_total": 0,
-          "steady_requests_total": 22089,
-          "cold_sps": 56211,
-          "cold_p99_ms": 2826.6,
-          "cold_cpu_us": 59.09,
-          "cold_errors_total": 0,
-          "cold_requests_total": 1500,
-          "rss_cold_gib": 2.74,
-          "rss_cold_b_per_series": 1474,
-          "rss_steady_gib": 4.01,
-          "rss_steady_b_per_series": 2153,
-          "cgroup_peak_gib_range": "5.07–5.18",
-          "cgroup_max_events": [
-            0,
-            0,
-            0
-          ],
-          "deltas": {
-            "vs_stock_steady": "2.94x (+194.1%)",
-            "vs_vm_steady": "+36.6%",
-            "vs_stock_last30": "2.81x (+180.7%)",
-            "vs_vm_last30": "VM 的 81.0%",
-            "vs_stock_p99": "-62.5%",
-            "vs_vm_p99": "快 13.2 倍 (-92.4%)",
-            "vs_stock_cpu": "-62.1% (2.64x)",
-            "vs_vm_cpu": "省 29.7%",
-            "vs_vm_rss": "省 32.9% (-1.97 GiB)"
-          }
-        }
-      ],
-      "blocks": [
-        {
-          "block": 1,
-          "label": "第 1 轮",
-          "manifests": [
-            {
-              "label": "one",
-              "sha256": "eb26b72253f6d699f60ebd6af21f4d7aa7a6531c12ba553b7525e6a164fc6189"
-            }
-          ],
-          "rows": [
-            {
-              "key": "stock",
-              "cold_sps": 50176,
-              "cold_p99_ms": 2631.0,
-              "cold_errors": 0,
-              "cold_rss_gib": 8.1,
-              "steady_sps": 167267,
-              "quarters_ks": [
-                160.5,
-                177.3,
-                164.0,
-                167.2
-              ],
-              "last30_sps": 165600,
-              "steady_p99_ms": 829.7,
-              "steady_cpu_us": 19.97,
-              "steady_errors": 0,
-              "steady_rss_gib": 8.97,
-              "cgroup_peak_gib": 9.32,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "v5",
-              "cold_sps": 56211,
-              "cold_p99_ms": 2758.4,
-              "cold_errors": 0,
-              "cold_rss_gib": 2.79,
-              "steady_sps": 483733,
-              "quarters_ks": [
-                518.1,
-                487.2,
-                469.9,
-                459.7
-              ],
-              "last30_sps": 464800,
-              "steady_p99_ms": 312.5,
-              "steady_cpu_us": 7.7,
-              "steady_errors": 0,
-              "steady_rss_gib": 4.01,
-              "cgroup_peak_gib": 5.07,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "vm",
-              "cold_sps": 33319,
-              "cold_p99_ms": 10052.1,
-              "cold_errors": 0,
-              "cold_rss_gib": 5.12,
-              "steady_sps": 340667,
-              "quarters_ks": [
-                13.9,
-                200.5,
-                566.1,
-                582.1
-              ],
-              "last30_sps": 574133,
-              "steady_p99_ms": 7233.6,
-              "steady_cpu_us": 11.41,
-              "steady_errors": 0,
-              "steady_rss_gib": 5.93,
-              "cgroup_peak_gib": 6.72,
-              "cgroup_max_events": 0
-            }
-          ]
-        },
-        {
-          "block": 2,
-          "label": "第 2 轮",
-          "manifests": [
-            {
-              "label": "two",
-              "sha256": "18b8409c0d40448c16f966831102e350a4e98bd89477db33409fadf2e49cd154"
-            }
-          ],
-          "rows": [
-            {
-              "key": "v5",
-              "cold_sps": 55007,
-              "cold_p99_ms": 2831.5,
-              "cold_errors": 0,
-              "cold_rss_gib": 2.74,
-              "steady_sps": 492000,
-              "quarters_ks": [
-                524.0,
-                502.7,
-                470.9,
-                470.4
-              ],
-              "last30_sps": 470667,
-              "steady_p99_ms": 302.5,
-              "steady_cpu_us": 7.56,
-              "steady_errors": 0,
-              "steady_rss_gib": 4.01,
-              "cgroup_peak_gib": 5.18,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "vm",
-              "cold_sps": 31776,
-              "cold_p99_ms": 9123.0,
-              "cold_errors": 0,
-              "cold_rss_gib": 5.32,
-              "steady_sps": 360200,
-              "quarters_ks": [
-                23.5,
-                295.7,
-                575.7,
-                545.9
-              ],
-              "last30_sps": 560800,
-              "steady_p99_ms": 3026.6,
-              "steady_cpu_us": 10.77,
-              "steady_errors": 0,
-              "steady_rss_gib": 5.98,
-              "cgroup_peak_gib": 6.69,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "stock",
-              "cold_sps": 48129,
-              "cold_p99_ms": 2779.9,
-              "cold_errors": 0,
-              "cold_rss_gib": 8.12,
-              "steady_sps": 165733,
-              "quarters_ks": [
-                164.5,
-                172.0,
-                164.8,
-                161.6
-              ],
-              "last30_sps": 163200,
-              "steady_p99_ms": 811.5,
-              "steady_cpu_us": 20.22,
-              "steady_errors": 0,
-              "steady_rss_gib": 8.8,
-              "cgroup_peak_gib": 9.37,
-              "cgroup_max_events": 0
-            }
-          ]
-        },
-        {
-          "block": 3,
-          "label": "第 3 轮",
-          "manifests": [
-            {
-              "label": "three",
-              "sha256": "57341decc6f1e5ec263e1b691f56d7eb458fa000dea2cc4a02e8523f046d6d24"
-            }
-          ],
-          "rows": [
-            {
-              "key": "vm",
-              "cold_sps": 32109,
-              "cold_p99_ms": 9060.7,
-              "cold_errors": 0,
-              "cold_rss_gib": 5.16,
-              "steady_sps": 362933,
-              "quarters_ks": [
-                19.5,
-                281.3,
-                578.7,
-                572.3
-              ],
-              "last30_sps": 575467,
-              "steady_p99_ms": 4088.0,
-              "steady_cpu_us": 10.61,
-              "steady_errors": 0,
-              "steady_rss_gib": 6.04,
-              "cgroup_peak_gib": 6.73,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "stock",
-              "cold_sps": 47654,
-              "cold_p99_ms": 2836.1,
-              "cold_errors": 0,
-              "cold_rss_gib": 8.14,
-              "steady_sps": 170467,
-              "quarters_ks": [
-                167.5,
-                176.0,
-                169.6,
-                168.8
-              ],
-              "last30_sps": 169200,
-              "steady_p99_ms": 823.7,
-              "steady_cpu_us": 19.56,
-              "steady_errors": 0,
-              "steady_rss_gib": 9.28,
-              "cgroup_peak_gib": 9.68,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "v5",
-              "cold_sps": 57501,
-              "cold_p99_ms": 2826.6,
-              "cold_errors": 0,
-              "cold_rss_gib": 2.73,
-              "steady_sps": 492067,
-              "quarters_ks": [
-                521.9,
-                524.8,
-                461.6,
-                460.0
-              ],
-              "last30_sps": 460800,
-              "steady_p99_ms": 308.8,
-              "steady_cpu_us": 7.57,
-              "steady_errors": 0,
-              "steady_rss_gib": 4.06,
-              "cgroup_peak_gib": 5.07,
-              "cgroup_max_events": 0
-            }
-          ]
-        }
-      ],
-      "evidence_fingerprints": [
-        {
-          "label": "200 万序列 4k 批语料载荷",
-          "sha256": "75351d7329f46556ef17c4ac6c6fea61dc8ec7808f91a9a425e1384a5c04e88c"
-        },
-        {
-          "label": "v5 Linux release ELF (7e66317)",
-          "sha256": "aa16d0c9bcc02413a3697b342b15d70334d96c3913234ce6ee51f67005a6ecdf"
-        },
-        {
-          "label": "v5 构建封印清单 SHA256SUMS",
-          "sha256": "ea80c1e51b276091a051f87b1e2ae79f9f5cfcb6644616e8740bdb253346c22b"
-        },
-        {
-          "label": "第 1 轮 one 清单",
-          "sha256": "eb26b72253f6d699f60ebd6af21f4d7aa7a6531c12ba553b7525e6a164fc6189"
-        },
-        {
-          "label": "第 2 轮 two 清单",
-          "sha256": "18b8409c0d40448c16f966831102e350a4e98bd89477db33409fadf2e49cd154"
-        },
-        {
-          "label": "第 3 轮 three 清单",
-          "sha256": "57341decc6f1e5ec263e1b691f56d7eb458fa000dea2cc4a02e8523f046d6d24"
-        }
-      ]
-    },
-    {
-      "id": "2026-12-07-v4b-4vcpu-12g",
-      "version": "v4b",
-      "title": "4 vCPU / 12 GiB 同机三方三轮对照（v4b vs 旧版 78e497d vs VictoriaMetrics）",
-      "date": "2026-12-07",
-      "trials": 3,
-      "environment": "AMD Zen 2 x86_64（4 vCPU @ 2.0 GHz, L3 32 MiB）· 16 GiB RAM · ext4 SSD · Linux 6.8 · cgroup 限额 4 vCPU / 12 GiB · 三进程回环 TCP",
-      "workload": "200 万活跃序列 · 单 RouteKey 覆盖 32 tablet · RF=2 · 4,000 点/请求 · 24 并发 · 0 自动重试 · 冷写 500 请求 (200 万点) + 60 秒无节流饱和窗",
-      "corpus_sha256": "75351d7329f46556ef17c4ac6c6fea61dc8ec7808f91a9a425e1384a5c04e88c",
-      "evolution_sub": "GPT Sol 2 天 5.05x 基建 + Gemini Neno 1h40m 3.05x CPU 重构",
-      "notes": [
-        "Hourwing 在主备双盘 WAL fsync 完成后返回 HTTP 204；VictoriaMetrics v1.155.0-cluster 在 vminsert 内存接纳后即返回 HTTP 204，随后异步落盘并在排空后核对三存储节点双份入库行。",
-        "第 1、2 轮完成首测/复测，第 3 轮为完全独立复验；所有中位数均按 3 轮原件精确值计算。",
-        "v4b 60s 全窗吞吐反超 VM +23.1%（主因 VM 冷写后前 15s 后台刷盘卡顿），后 30s 纯稳态达到 VM 异步峰值的 89.4%；因第 1、3 轮冷写末尾各 9/500 个 HTTP 503 及 10.60 GiB RSS 触及 12 GiB cgroup 上限，独立验收结论为 FAIL。"
-      ],
-      "candidates": [
-        {
-          "key": "stock",
-          "label": "Hourwing 旧版",
-          "version": "78e497d",
-          "commit": "78e497dc79e8e95d885da10644f74dbfd5bce030",
-          "model_id": "gpt-sol",
-          "ack_semantics": "RF=2 双盘 fsync",
-          "verdict": "PASS",
-          "verdict_note": "3/3 轮冷写与稳态 0 错误，未触及内存上限",
-          "steady_sps": 168267,
-          "last30_sps": 166800,
-          "steady_p99_ms": 775.2,
-          "steady_cpu_us": 19.98,
-          "steady_errors_total": 0,
-          "steady_requests_total": 7640,
-          "cold_sps": 48484,
-          "cold_p99_ms": 2648.6,
-          "cold_cpu_us": 67.62,
-          "cold_errors_total": 0,
-          "cold_requests_total": 1500,
-          "rss_cold_gib": 8.15,
-          "rss_cold_b_per_series": 4374,
-          "rss_steady_gib": 8.9,
-          "rss_steady_b_per_series": 4778,
-          "cgroup_peak_gib_range": "9.39–9.48",
-          "cgroup_max_events": [
-            0,
-            0,
-            0
-          ]
-        },
-        {
-          "key": "vm",
-          "label": "VictoriaMetrics",
-          "version": "v1.155.0-cluster",
-          "commit": "gcab3d5fbee",
-          "model_id": "reference",
-          "ack_semantics": "RF=2 异步内存 ACK",
-          "verdict": "REFERENCE",
-          "verdict_note": "同机对照组，冷写与稳态 0 错误，前 15s 存在后台刷盘抖动",
-          "steady_sps": 417000,
-          "last30_sps": 560800,
-          "steady_p99_ms": 1124.4,
-          "steady_cpu_us": 9.2,
-          "steady_errors_total": 0,
-          "steady_requests_total": 18660,
-          "cold_sps": 29145,
-          "cold_p99_ms": 10885.1,
-          "cold_cpu_us": 134.55,
-          "cold_errors_total": 0,
-          "cold_requests_total": 1500,
-          "rss_cold_gib": 5.49,
-          "rss_cold_b_per_series": 2945,
-          "rss_steady_gib": 6.04,
-          "rss_steady_b_per_series": 3244,
-          "cgroup_peak_gib_range": "6.74–6.95",
-          "cgroup_max_events": [
-            0,
-            0,
-            0
-          ]
-        },
-        {
-          "key": "v4b",
-          "label": "Hourwing v4b",
-          "version": "v4b (main@163d442)",
-          "commit": "a800ff2fbdbf1ee287107095f17846cd27200d0e",
-          "main_commit": "163d442",
-          "model_id": "antigravity",
-          "ack_semantics": "RF=2 双盘 fsync",
-          "verdict": "FAIL",
-          "verdict_note": "60s 窗 0 错且多项指标领先，但冷写 2/3 轮各 9×503 且 RSS 触及 12 GiB 限额",
-          "steady_sps": 513333,
-          "last30_sps": 501200,
-          "steady_p99_ms": 287.6,
-          "steady_cpu_us": 6.84,
-          "steady_errors_total": 0,
-          "steady_requests_total": 23247,
-          "cold_sps": 52195,
-          "cold_p99_ms": 3744.3,
-          "cold_cpu_us": 61.43,
-          "cold_errors_total": 18,
-          "cold_requests_total": 1500,
-          "rss_cold_gib": 9.17,
-          "rss_cold_b_per_series": 4925,
-          "rss_steady_gib": 10.6,
-          "rss_steady_b_per_series": 5689,
-          "cgroup_peak_gib_range": "11.98–11.996",
-          "cgroup_max_events": [
-            4,
-            60,
-            115
-          ],
-          "deltas": {
-            "vs_stock_steady": "3.05x (+205%)",
-            "vs_vm_steady": "+23.1%",
-            "vs_stock_last30": "3.00x (+200%)",
-            "vs_vm_last30": "VM 的 89.4%",
-            "vs_stock_p99": "-62.9%",
-            "vs_vm_p99": "快 3.9 倍 (-74.4%)",
-            "vs_stock_cpu": "-65.8% (2.92x)",
-            "vs_vm_cpu": "省 25.6%",
-            "vs_vm_rss": "1.75x (+4.56 GiB)"
-          }
-        }
-      ],
-      "blocks": [
-        {
-          "block": 1,
-          "label": "第 1 轮",
-          "manifests": [
-            {
-              "label": "one-retry",
-              "sha256": "cfe4612448e6c71ba4a51b02ca4451b95fe4fcd0ecb9bd006c47ee86ac4fc6fd"
-            },
-            {
-              "label": "one-candidate",
-              "sha256": "e1c82ac5b7fbe1970cc972705432b7011c455bc8e8762d8745fc6c18c039a294"
-            }
-          ],
-          "rows": [
-            {
-              "key": "stock",
-              "cold_sps": 48484,
-              "cold_p99_ms": 2643.8,
-              "cold_errors": 0,
-              "cold_rss_gib": 8.1,
-              "steady_sps": 166667,
-              "quarters_ks": [
-                165.9,
-                171.2,
-                163.2,
-                166.4
-              ],
-              "last30_sps": 164800,
-              "steady_p99_ms": 775.2,
-              "steady_cpu_us": 19.98,
-              "steady_errors": 0,
-              "steady_rss_gib": 8.98,
-              "cgroup_peak_gib": 9.48,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "vm",
-              "cold_sps": 27617,
-              "cold_p99_ms": 10885.1,
-              "cold_errors": 0,
-              "cold_rss_gib": 5.64,
-              "steady_sps": 445800,
-              "quarters_ks": [
-                82.9,
-                561.9,
-                555.7,
-                582.7
-              ],
-              "last30_sps": 569200,
-              "steady_p99_ms": 1124.4,
-              "steady_cpu_us": 8.66,
-              "steady_errors": 0,
-              "steady_rss_gib": 6.04,
-              "cgroup_peak_gib": 6.95,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "v4b",
-              "cold_sps": 52422,
-              "cold_p99_ms": 3528.9,
-              "cold_errors": 9,
-              "cold_rss_gib": 9.17,
-              "steady_sps": 513333,
-              "quarters_ks": [
-                545.9,
-                505.1,
-                517.6,
-                484.8
-              ],
-              "last30_sps": 501200,
-              "steady_p99_ms": 288.3,
-              "steady_cpu_us": 6.84,
-              "steady_errors": 0,
-              "steady_rss_gib": 10.52,
-              "cgroup_peak_gib": 11.99,
-              "cgroup_max_events": 4
-            }
-          ]
-        },
-        {
-          "block": 2,
-          "label": "第 2 轮",
-          "manifests": [
-            {
-              "label": "two-retry",
-              "sha256": "d8fc0a28436c69496c822b5ee79742c8d1d1212913c28940628053785f902a1e"
-            }
-          ],
-          "rows": [
-            {
-              "key": "stock",
-              "cold_sps": 48211,
-              "cold_p99_ms": 2865.0,
-              "cold_errors": 0,
-              "cold_rss_gib": 8.18,
-              "steady_sps": 168267,
-              "quarters_ks": [
-                167.5,
-                168.0,
-                172.8,
-                164.8
-              ],
-              "last30_sps": 168800,
-              "steady_p99_ms": 753.4,
-              "steady_cpu_us": 20.14,
-              "steady_errors": 0,
-              "steady_rss_gib": 8.83,
-              "cgroup_peak_gib": 9.4,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "vm",
-              "cold_sps": 30781,
-              "cold_p99_ms": 9982.5,
-              "cold_errors": 0,
-              "cold_rss_gib": 5.21,
-              "steady_sps": 376400,
-              "quarters_ks": [
-                19.7,
-                364.3,
-                574.4,
-                547.2
-              ],
-              "last30_sps": 560800,
-              "steady_p99_ms": 3720.1,
-              "steady_cpu_us": 10.27,
-              "steady_errors": 0,
-              "steady_rss_gib": 5.96,
-              "cgroup_peak_gib": 6.74,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "v4b",
-              "cold_sps": 50550,
-              "cold_p99_ms": 3744.3,
-              "cold_errors": 0,
-              "cold_rss_gib": 9.3,
-              "steady_sps": 505867,
-              "quarters_ks": [
-                517.1,
-                518.4,
-                517.9,
-                470.1
-              ],
-              "last30_sps": 494000,
-              "steady_p99_ms": 287.6,
-              "steady_cpu_us": 7.04,
-              "steady_errors": 0,
-              "steady_rss_gib": 10.6,
-              "cgroup_peak_gib": 11.98,
-              "cgroup_max_events": 60
-            }
-          ]
-        },
-        {
-          "block": 3,
-          "label": "第 3 轮（独立复验）",
-          "manifests": [
-            {
-              "label": "three",
-              "sha256": "325af13eaf6ca73aaf593757c8b4b40b534e8150c5efdfc02fdc21f9e40c9c60"
-            }
-          ],
-          "rows": [
-            {
-              "key": "stock",
-              "cold_sps": 48650,
-              "cold_p99_ms": 2648.6,
-              "cold_errors": 0,
-              "cold_rss_gib": 8.15,
-              "steady_sps": 169600,
-              "quarters_ks": [
-                167.2,
-                177.6,
-                168.8,
-                164.8
-              ],
-              "last30_sps": 166800,
-              "steady_p99_ms": 785.6,
-              "steady_cpu_us": 19.67,
-              "steady_errors": 0,
-              "steady_rss_gib": 8.9,
-              "cgroup_peak_gib": 9.39,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "vm",
-              "cold_sps": 29145,
-              "cold_p99_ms": 11967.5,
-              "cold_errors": 0,
-              "cold_rss_gib": 5.49,
-              "steady_sps": 417000,
-              "quarters_ks": [
-                22.4,
-                551.2,
-                488.5,
-                605.9
-              ],
-              "last30_sps": 547200,
-              "steady_p99_ms": 868.8,
-              "steady_cpu_us": 9.2,
-              "steady_errors": 0,
-              "steady_rss_gib": 6.06,
-              "cgroup_peak_gib": 6.77,
-              "cgroup_max_events": 0
-            },
-            {
-              "key": "v4b",
-              "cold_sps": 52195,
-              "cold_p99_ms": 4582.1,
-              "cold_errors": 9,
-              "cold_rss_gib": 9.17,
-              "steady_sps": 525800,
-              "quarters_ks": [
-                540.8,
-                544.0,
-                513.9,
-                504.5
-              ],
-              "last30_sps": 509200,
-              "steady_p99_ms": 286.7,
-              "steady_cpu_us": 6.73,
-              "steady_errors": 0,
-              "steady_rss_gib": 10.77,
-              "cgroup_peak_gib": 11.996,
-              "cgroup_max_events": 115
-            }
-          ]
-        }
-      ],
-      "evidence_fingerprints": [
-        {
-          "label": "200 万序列 4k 批语料载荷",
-          "sha256": "75351d7329f46556ef17c4ac6c6fea61dc8ec7808f91a9a425e1384a5c04e88c"
-        },
-        {
-          "label": "v4b Linux release ELF (a800ff2)",
-          "sha256": "19a46ee80e821137aea163351ee681108dfdcb779ecc4ba123ab5b7e833bf15f"
-        },
-        {
-          "label": "第 1 轮 one-retry 清单",
-          "sha256": "cfe4612448e6c71ba4a51b02ca4451b95fe4fcd0ecb9bd006c47ee86ac4fc6fd"
-        },
-        {
-          "label": "第 1 轮 one-candidate 清单",
-          "sha256": "e1c82ac5b7fbe1970cc972705432b7011c455bc8e8762d8745fc6c18c039a294"
-        },
-        {
-          "label": "第 2 轮 two-retry 清单",
-          "sha256": "d8fc0a28436c69496c822b5ee79742c8d1d1212913c28940628053785f902a1e"
-        },
-        {
-          "label": "第 3 轮（独立）three 清单",
-          "sha256": "325af13eaf6ca73aaf593757c8b4b40b534e8150c5efdfc02fdc21f9e40c9c60"
-        }
-      ]
+    "write": {
+      "p50_ms": 102.77,
+      "p99_ms": 909.23
     }
-  ],
-  "rounds": [
-    {
-      "id": "r0-initial-3proc",
-      "order": 1,
-      "version": "R0 初版三进程",
-      "stage": "三进程基线",
-      "date": "2026-12-03",
-      "timestamp": "2026-12-03 21:13",
-      "duration": "初始版本",
-      "model_id": "gpt-sol",
-      "ack_semantics": "RF=2 双盘 fsync",
-      "environment_scope": "linux-bench",
-      "comparable_tier": "linux-3vcpu-200k-2k",
-      "scope_label": "AMD Zen 2 · Linux 6.8（3 vCPU / 8 GiB）· 20 万序列 · 2k 批（3 轮中位）",
-      "commits": [
-        {
-          "short": "36b44a9",
-          "date": "2026-12-03 21:13",
-          "subject": "feat(cluster): run Tablet storage and Raft in three processes"
-        },
-        {
-          "short": "a60697c",
-          "date": "2026-12-03 21:46",
-          "subject": "test(cluster): wait for product query readiness before writing"
-        }
-      ],
-      "optimizations": [
-        "三进程各自打开独立 Tablet 存储池与 OpenRaft 投票成员，走回环 TCP 控制面与数据面 RPC",
-        "打通跨入口写查、双副本 WAL CRC32C 与提交水位核验、原盘重启 Raft 追日志与快照一致",
-        "初期采用 JSON RPC 且逐请求主备落盘，尚未做跨请求合批，4 并发即开始大量报 503"
-      ],
-      "metrics": {
-        "steady_sps": 33308,
-        "steady_sps_note": "c4 热写（78/100 报 503）；c64 仅 4,057 点/秒（98/100 报 503）；c1 热写 31,192 点/秒（0 错）",
-        "last30_sps": null,
-        "p99_ms": null,
-        "cpu_us": null,
-        "cold_sps": 27421,
-        "cold_note": "c4 冷写（84/100 报 503）；c1 冷写 21,177 点/秒（0 错）",
-        "rss_steady_gib": null,
-        "rss_note": null
-      },
-      "verdict": "BASELINE",
-      "verdict_note": "M1-G7 三进程功能独立验收 PASS（733 项测试通过），高并发待合批优化",
-      "evidence": [
-        {
-          "label": "三进程独立验收清单",
-          "sha256": "f97a27aa8d5ae066fbdd9a9d31d27a73256e1757b6799a31bb1118e892f5dd3d"
-        },
-        {
-          "label": "WAL/Raft 核账 audit.json",
-          "sha256": "364806ee7cdee3ca941f4e564247482186dc9c25dd2101ccc56bb4920f32f346"
-        }
-      ]
-    },
-    {
-      "id": "r1-batched-commit-cow",
-      "order": 2,
-      "version": "R1 批量提交与 CoW",
-      "stage": "前置优化",
-      "date": "2026-12-04",
-      "timestamp": "2026-12-04 04:46",
-      "duration": "~7.5h",
-      "model_id": "gpt-sol",
-      "ack_semantics": "RF=2 双盘 fsync",
-      "environment_scope": "local-pre",
-      "comparable_tier": "local-container-pre",
-      "scope_label": "本地三进程 + Linux amd64 三容器前置验收（48k 写入 / 100k 分组查询）",
-      "commits": [
-        {
-          "short": "19469e9",
-          "date": "2026-12-04 04:46",
-          "subject": "Batch tablet commits and limit write staging copies"
-        },
-        {
-          "short": "e11beb4",
-          "date": "2026-12-04 03:45",
-          "subject": "Scale grouped rate and series identity in the tablet runtime"
-        },
-        {
-          "short": "cac2b44",
-          "date": "2026-12-04 02:46",
-          "subject": "feat(cluster): maintain tablets online and select reads at primaries"
-        }
-      ],
-      "optimizations": [
-        "同一请求命中多个 tablet 时合并为单次 WAL 同步提交，减少刷盘次数",
-        "序列索引、待落盘样本、变更记录与重试账本引入 CoW 共享未修改结构，减少写入内存拷贝",
-        "单 tablet 每步 checkpoint 目标从 64 Ki 提高到 256 Ki 行，并上线紧凑序列指纹索引与主节点精选读"
-      ],
-      "metrics": {
-        "steady_sps": null,
-        "steady_sps_note": "短测 48k 写入：已知序列批次中位 39–49 ms，新序列批次 74–79 ms（未跑大并发饱和）",
-        "last30_sps": null,
-        "p99_ms": null,
-        "cpu_us": null,
-        "cold_sps": null,
-        "cold_note": "单请求跨多 tablet 双盘同步次数减半，原盘重开幂等核对通过",
-        "rss_steady_gib": null,
-        "rss_note": "三容器指标与 VmRSS 偏差 < 0.55 MiB"
-      },
-      "verdict": "PASS",
-      "verdict_note": "772 项检查 + Linux CI 四项全绿 + 三容器原卷重启验收通过",
-      "evidence": [
-        {
-          "label": "三容器回执摘要",
-          "sha256": "f2962d7ad473511906436058a331e676347eba00cc1bff9bec27ba97247f2931"
-        },
-        {
-          "label": "独立复验回执清单",
-          "sha256": "f1699b4116d259f182e63a92c99cace3ecbf841a6b2dced48e628533ec013f2b"
-        }
-      ]
-    },
-    {
-      "id": "r2-cross-request-batching",
-      "order": 3,
-      "version": "R2 跨请求组提交",
-      "stage": "合批落盘",
-      "date": "2026-12-04",
-      "timestamp": "2026-12-04 13:24",
-      "duration": "~8.6h",
-      "model_id": "gpt-sol",
-      "ack_semantics": "RF=2 双盘 fsync",
-      "environment_scope": "linux-bench",
-      "comparable_tier": "linux-3vcpu-200k-2k",
-      "scope_label": "AMD Zen 2 · Linux 6.8（3 vCPU / 8 GiB）· 20 万序列 · 2k 批（3 轮中位）",
-      "commits": [
-        {
-          "short": "9203c53",
-          "date": "2026-12-04 13:24",
-          "subject": "Batch concurrent product writes before dual-disk commit"
-        }
-      ],
-      "optimizations": [
-        "将多个并发 HTTP 写入请求在主写线程合批提交，多请求共用一次主备双盘 WAL fsync",
-        "完整保持双盘确认、跨入口同字节重试幂等与缺备 503 拒绝语义",
-        "四并发热写由 33.3k 翻倍至 63.5k（0 错），同时暴露队深=8 导致 c16/c64 报 queue full 的瓶颈"
-      ],
-      "metrics": {
-        "steady_sps": 63472,
-        "steady_sps_note": "c4 热写 +90.5%（0/100 错）；c16 48,895/s（53/100 报 queue full）；c64 15,734/s（90/100 错）",
-        "last30_sps": null,
-        "p99_ms": 180.2,
-        "cpu_us": null,
-        "cold_sps": 36894,
-        "cold_note": "c4 冷写 +34.5%（p99 326.2 ms，0/100 错）",
-        "rss_steady_gib": null,
-        "rss_note": null
-      },
-      "verdict": "PASS",
-      "verdict_note": "48 个有效窗口 + 777 项测试独立复判通过；c16/c64 受限于队列深度 8",
-      "evidence": [
-        {
-          "label": "候选 release ELF (9203c53)",
-          "sha256": "129a3bfbf4f5d69f92b07f9023c3c6200a55633f7003943de0215f1c923dd053"
-        },
-        {
-          "label": "R3 吞吐独立复判",
-          "sha256": "649625347c8b20f4e7df1d49dd68709c7166a0f566fae80c44803bfdadff96bd"
-        }
-      ]
-    },
-    {
-      "id": "r3-backpressure-queue",
-      "order": 4,
-      "version": "R3 背压队列与精简冷分配",
-      "stage": "高并发零错",
-      "date": "2026-12-04",
-      "timestamp": "2026-12-04 15:15",
-      "duration": "~1.9h",
-      "model_id": "gpt-sol",
-      "ack_semantics": "RF=2 双盘 fsync",
-      "environment_scope": "linux-bench",
-      "comparable_tier": "linux-3vcpu-200k-2k",
-      "scope_label": "AMD Zen 2 · Linux 6.8（3 vCPU / 8 GiB）· 20 万序列 · 2k 批 · c64（3 轮中位）",
-      "commits": [
-        {
-          "short": "111f7cc",
-          "date": "2026-12-04 15:15",
-          "subject": "Bound product write backpressure and streamline cold series allocation"
-        }
-      ],
-      "optimizations": [
-        "主写队列深度 8 → 64，引入 192 MiB 内存预算与 8 秒开工期限，消除 64 并发突发 503",
-        "远端主写连接与请求体独立限额，读、复制与 Raft 保留独立容量防止写突发饿死控制面",
-        "冷写新序列分配改为单次查身份，主写准备阶段 move 已有标签与样本减少内存拷贝"
-      ],
-      "metrics": {
-        "steady_sps": 70918,
-        "steady_sps_note": "c64 热写 4.86x（600/600 零 503）；持续 120 万点长窗达 77,186–79,294 点/秒",
-        "last30_sps": null,
-        "p99_ms": 2190,
-        "cpu_us": null,
-        "cold_sps": 43471,
-        "cold_note": "c64 冷写 3.35x（p99 3,390 ms，0/600 错）",
-        "rss_steady_gib": 1.54,
-        "rss_note": "20 万序列三进程峰值 1.93 GiB，收尾后 1.54 GiB"
-      },
-      "verdict": "PASS",
-      "verdict_note": "30 窗 3,000 请求 100% 确认 0 错误，独立核验 4,001 份原件逐字段一致",
-      "evidence": [
-        {
-          "label": "候选 release ELF (111f7cc)",
-          "sha256": "901ea44ef0afcf1216c1913d80e32e0cda0f6d26f303b9c4f01bc89f58c65b88"
-        },
-        {
-          "label": "R1 吞吐独立审计",
-          "sha256": "935ad15f4ae16671554daf4435c6472895bd4284865dc07ad8f443a99453cf16"
-        }
-      ]
-    },
-    {
-      "id": "r4-binary-rpc-pool",
-      "order": 5,
-      "version": "R4 二进制 RPC 与连接池",
-      "stage": "协议与并发",
-      "date": "2026-12-04",
-      "timestamp": "2026-12-04 18:33",
-      "duration": "~3.3h",
-      "model_id": "gpt-sol",
-      "ack_semantics": "RF=2 双盘 fsync",
-      "environment_scope": "linux-bench",
-      "comparable_tier": "linux-3vcpu-2m-2k-c64",
-      "scope_label": "AMD Zen 2 · Linux 6.8（3 vCPU / 12 GiB）· 200 万序列 (k=4) · 2k 批 · 64 并发",
-      "commits": [
-        {
-          "short": "989b5a0",
-          "date": "2026-12-04 18:33",
-          "subject": "Optimize cluster product write RPC framing, pooling, and replication"
-        }
-      ],
-      "optimizations": [
-        "引入 HWPW/HWRP 紧凑二进制帧替代 PRIMARY_WRITE/REPLICATE 的 JSON 编解码与字节数组膨胀",
-        "新增 HWPEER02 长连接池 + TCP_NODELAY，并将 Raft/控制面 RPC 槽位与数据面隔离",
-        "稳态热写跳过克隆与发送 known_defs；多主写/多备复制并行派发；VERIFY_BATCH 批量租约核验；组提交上限提至 16 请求"
-      ],
-      "metrics": {
-        "steady_sps": 123600,
-        "steady_sps_note": "200 万序列 k=4 主测 123.6k / 独立复跑 126.5k / R-22 达 131.6k（0 错）；初测全宽度 k=32 因锁争用仅 40.3k",
-        "last30_sps": null,
-        "p99_ms": 1220.9,
-        "cpu_us": null,
-        "cold_sps": null,
-        "cold_note": "冷建 200 万序列后跑三轮 15s 稳态窗",
-        "rss_steady_gib": 11.77,
-        "rss_note": "6,156 B/序列（jemalloc resident 11.64 GiB，逼近 12 GiB 限额）"
-      },
-      "verdict": "PASS",
-      "verdict_note": "200 万序列突破 12 万/秒，但 RSS 逼近 12 GiB 且全 32 tablet 锁等待达 1s",
-      "evidence": [
-        {
-          "label": "原版 Linux ELF (989b5a0)",
-          "sha256": "cc82f27fb434d7b18321070ea027ee3055d0643c0f7515f32fbf9b85b28a8086"
-        },
-        {
-          "label": "R-02 主测清单 (157 份原件)",
-          "sha256": "c5d652e6ada64d2a946993ae505f60a9cf757b2a284acd192be736b79cef2b9d"
-        }
-      ]
-    },
-    {
-      "id": "r5-shared-defs",
-      "order": 6,
-      "version": "R5 共享定义与全宽度放置",
-      "stage": "降内存稳 k=32",
-      "date": "2026-12-05",
-      "timestamp": "2026-12-05 16:28",
-      "duration": "~22h（跨天含配额与放置）",
-      "model_id": "gpt-sol",
-      "ack_semantics": "RF=2 双盘 fsync",
-      "environment_scope": "linux-bench",
-      "comparable_tier": "linux-3vcpu-2m-2k-c64",
-      "scope_label": "AMD Zen 2 · Linux 6.8（3–4 vCPU / 12 GiB）· 200 万序列 (k=32) · 2k 批 · 48–64 并发",
-      "commits": [
-        {
-          "short": "92bdaa1",
-          "date": "2026-12-05 16:28",
-          "subject": "Share durable series definitions with the tablet allocator"
-        },
-        {
-          "short": "964471f",
-          "date": "2026-12-05 11:40",
-          "subject": "Measure G7 RouteKey placement on the product write path"
-        },
-        {
-          "short": "144fd4e",
-          "date": "2026-12-05 02:22",
-          "subject": "Enforce RouteKey cardinality quotas on tablet primaries"
-        }
-      ],
-      "optimizations": [
-        "主序列分配器与副本目录在首写、恢复和升主时共享同一份不可变 Arc<SeriesDef>，消除双份定义内存占用",
-        "保留最早来源与普通恢复语义，使 200 万序列三进程 RSS 从 11.77 GiB 降至 9.49–9.86 GiB（6 窗零触限）",
-        "落地 RouteKey 基数配额（active_series / new_series_rate 429）与 manifest 级 route_key_shared_k=32 放置"
-      ],
-      "metrics": {
-        "steady_sps": 115867,
-        "steady_sps_note": "4 vCPU c48 短窗 115.9k / c64 119.2k（0 错）；3 vCPU c64 105.6k → 110.3k–114.3k",
-        "last30_sps": null,
-        "p99_ms": 1148,
-        "cpu_us": null,
-        "cold_sps": null,
-        "cold_note": "200 万序列全 32 tablet 放置消除锁溢出与 503",
-        "rss_steady_gib": 9.49,
-        "rss_note": "两轮中位 9.49–9.86 GiB（较 11.77 GiB 降约 2 GiB）"
-      },
-      "verdict": "PASS",
-      "verdict_note": "200 万序列内存直降 ~2 GiB 且全 32 tablet 稳定 0 错",
-      "evidence": [
-        {
-          "label": "92bdaa1 压测清单",
-          "sha256": "7d1906cef92ac5b80655cf70e869f7b2949b179239470b650fb7e665131893f1"
-        },
-        {
-          "label": "92bdaa1 独立复验清单",
-          "sha256": "6fa65aa4006f38c7ce1ff55f0da8420e2118b85c3613fad9b0d1880e1d89a9c9"
-        }
-      ]
-    },
-    {
-      "id": "r6-canonical-dedup",
-      "order": 7,
-      "version": "R6 规范标签去重（旧版基线）",
-      "stage": "阶段收官",
-      "date": "2026-12-05",
-      "timestamp": "2026-12-05 18:15",
-      "duration": "~1.8h（累计 ~33k→168k）",
-      "model_id": "gpt-sol",
-      "ack_semantics": "RF=2 双盘 fsync",
-      "environment_scope": "linux-bench",
-      "comparable_tier": "linux-4vcpu-2m-4k-c24",
-      "scope_label": "AMD Zen 2 · Linux 6.8（4 vCPU / 12 GiB）· 200 万序列 (k=32) · 4k 批 · 24 并发（3 轮中位）",
-      "commits": [
-        {
-          "short": "78e497d",
-          "date": "2026-12-05 18:15",
-          "subject": "Reuse canonical label bytes for product write deduplication"
-        },
-        {
-          "short": "fb3f993",
-          "date": "2026-12-05 18:16",
-          "subject": "Record fixed-host G7 write saturation and independent verification"
-        },
-        {
-          "short": "59f8c93",
-          "date": "2026-12-07 11:13",
-          "subject": "Add R-03 write-path lock split proposal"
-        }
-      ],
-      "optimizations": [
-        "复用已有规范标签字节编码做请求内精确去重，避免重复构造与比较结构化标签",
-        "收敛每请求初始容器预留，2k 批 4 vCPU 短窗从 115.9k 提至 142.4k 点/秒（+22.9%）",
-        "在 4k 批 24 并发统一口径下稳态达 168,267 点/秒、0 错；随后于 12-07 产出 R-03 写路径拆锁设计提案"
-      ],
-      "metrics": {
-        "steady_sps": 168267,
-        "steady_sps_note": "4k 批 c24 60s 三轮中位（0/7,640 错）；2k 批 c48 短窗 142,400/s、60s 138,000/s",
-        "last30_sps": 166800,
-        "p99_ms": 775.2,
-        "cpu_us": 19.98,
-        "cold_sps": 48484,
-        "cold_note": "200 万冷写 p99 2,649 ms，CPU 67.62 µs/点，3/3 轮 0 错",
-        "rss_steady_gib": 8.9,
-        "rss_note": "冷写末 8.15 GiB / 60s 末 8.90 GiB（4,778 B/序列），cgroup 峰值 9.48 GiB（0 次 max）"
-      },
-      "verdict": "PASS",
-      "verdict_note": "GPT Sol 阶段最终稳态基线，冷写与稳态均 0 错，作为 v4b 同机对照 stock",
-      "evidence": [
-        {
-          "label": "独立 4 vCPU 标签键清单",
-          "sha256": "17db06831dbdc350692dece43a9385b21e871df0c3de29c1c6daa1afec33f99a"
-        },
-        {
-          "label": "2026-12-07 stock 第 3 轮清单",
-          "sha256": "325af13eaf6ca73aaf593757c8b4b40b534e8150c5efdfc02fdc21f9e40c9c60"
-        }
-      ]
-    },
-    {
-      "id": "r7-v1-lowhanging-cpu",
-      "order": 8,
-      "version": "v1 查表与流式摘要",
-      "stage": "CPU 重构 Phase 1",
-      "date": "2026-12-07",
-      "timestamp": "2026-12-07 10:20",
-      "duration": "~14m",
-      "model_id": "antigravity",
-      "ack_semantics": "RF=2 双盘 fsync",
-      "environment_scope": "local-ab",
-      "comparable_tier": "local-mac-1m",
-      "scope_label": "Apple Silicon macOS · 100 万序列 (k=32) · 64 并发本地 A/B（协议与盘格式不变）",
-      "commits": [
-        {
-          "short": "510dbce",
-          "date": "2026-12-07 10:20",
-          "subject": "Cut ingress and primary write CPU without changing digests or formats"
-        }
-      ],
-      "optimizations": [
-        "序列身份改为按指纹单次点查替代有序范围扫描，指纹哈希从 SipHash 切至 foldhash",
-        "路由阶段直接借用 Snappy 解压缓冲中的标签切片，减少临时 String 分配",
-        "子批编码摘要改为小复用缓冲增量计算（ProtocolDigest），不改变任何摘要、回执或磁盘格式"
-      ],
-      "metrics": {
-        "steady_sps": null,
-        "steady_sps_note": "本地 A/B 阶段验收（合并至 v4b 统一上 Linux 4 vCPU 基准机三轮复验）",
-        "last30_sps": null,
-        "p99_ms": null,
-        "cpu_us": 10.83,
-        "cold_sps": null,
-        "cold_note": "本地服务端 CPU 11.45 → 10.83 µs/点（-5.4%）",
-        "rss_steady_gib": null,
-        "rss_note": null
-      },
-      "verdict": "LOCAL_AB",
-      "verdict_note": "Phase 1 本地 A/B 与全量单测通过，纳入 v4b Linux 基准机终测",
-      "evidence": []
-    },
-    {
-      "id": "r8-v2-fast-hash",
-      "order": 9,
-      "version": "v2 压缩体哈希 + XXH3-256",
-      "stage": "CPU 重构 Phase 2",
-      "date": "2026-12-07",
-      "timestamp": "2026-12-07 10:45",
-      "duration": "~25m",
-      "model_id": "antigravity",
-      "ack_semantics": "RF=2 双盘 fsync",
-      "environment_scope": "local-ab",
-      "comparable_tier": "local-mac-1m",
-      "scope_label": "Apple Silicon macOS · 100 万序列 (k=32) · 64 并发本地 A/B",
-      "commits": [
-        {
-          "short": "b0d81f5",
-          "date": "2026-12-07 10:45",
-          "subject": "Hash compressed request body for sub-batch IDs and XXH3-256 for sub-batch payload digest"
-        }
-      ],
-      "optimizations": [
-        "SubBatchId 改对接收到的 Snappy 压缩 HTTP 请求体做 SHA-256（体量缩小 ~16 倍）",
-        "子批内容防冲突摘要改用双独立种子 XXH3-128 组合 256-bit，消除原先 ~21% 的 SHA-256 热点",
-        "保持重试幂等与同 SubBatchId 异内容冲突检测语义不变"
-      ],
-      "metrics": {
-        "steady_sps": null,
-        "steady_sps_note": "本地 A/B 服务端 CPU 从 11.20 降至 8.23 µs/点（累计 -26.5%）",
-        "last30_sps": null,
-        "p99_ms": null,
-        "cpu_us": 8.23,
-        "cold_sps": null,
-        "cold_note": null,
-        "rss_steady_gib": null,
-        "rss_note": null
-      },
-      "verdict": "LOCAL_AB",
-      "verdict_note": "Phase 2 本地 A/B 与幂等冲突回归通过，纳入 v4b Linux 基准机终测",
-      "evidence": []
-    },
-    {
-      "id": "r9-v3-packed-arena",
-      "order": 10,
-      "version": "v3 Packed Arena + O(1) 扁平索引",
-      "stage": "CPU 重构 Phase 3",
-      "date": "2026-12-07",
-      "timestamp": "2026-12-07 11:14",
-      "duration": "~29m",
-      "model_id": "antigravity",
-      "ack_semantics": "RF=2 双盘 fsync",
-      "environment_scope": "local-ab",
-      "comparable_tier": "local-mac-1m",
-      "scope_label": "Apple Silicon macOS · 100 万序列 (k=32) · 64 并发本地 A/B",
-      "commits": [
-        {
-          "short": "972356f",
-          "date": "2026-12-07 11:14",
-          "subject": "perf(write): pack labels, add flat O(1) series indexes, and avoid replicate clones"
-        }
-      ],
-      "optimizations": [
-        "RoutedTabletWrite 改用连续 packed label_arena 与单样本内联 RoutedSamples::One，新增 HWPW\\x02 编码（兼容 HWPW\\x01/JSON）",
-        "PrimarySeriesAllocator 落地 O(1) hashbrown FlatIdentityTable + Slab Arena，ReplicaSeriesDirectory 落地 O(1) 扁平表与 verify_known_series（CoW delta 隔离）",
-        "主 WAL 系列定义与样本零克隆直传备副本复制帧，并复用单 WAL 编码缓冲"
-      ],
-      "metrics": {
-        "steady_sps": 620000,
-        "steady_sps_note": "本地 1M 序列 A/B：270.6k → 611.6k–628.5k 点/秒（+126%–132%），CPU 12.33 → 3.47–3.54 µs/点（-71.8%）",
-        "last30_sps": null,
-        "p99_ms": 276.6,
-        "cpu_us": 3.5,
-        "cold_sps": null,
-        "cold_note": "本地 p99 633.9 → 271.1–282.2 ms（-57%）",
-        "rss_steady_gib": 6.31,
-        "rss_note": "本地 1M 序列第 3 窗物理内存 6.31 GiB（Phase 4 再回收 820 MiB）"
-      },
-      "verdict": "LOCAL_AB",
-      "verdict_note": "Phase 3 本地吞吐翻倍超 610k/s，纳入 v4b Linux 基准机终测",
-      "evidence": []
-    },
-    {
-      "id": "r10-v4b-4vcpu-bench",
-      "order": 11,
-      "version": "v4b 常驻池 + 零拷贝 RPC",
-      "stage": "CPU 重构 Phase 4（已合并 main）",
-      "date": "2026-12-07",
-      "timestamp": "2026-12-07 11:46",
-      "duration": "~32m（v1→v4b 合计 ~1h40m）",
-      "model_id": "antigravity",
-      "ack_semantics": "RF=2 双盘 fsync",
-      "environment_scope": "linux-bench",
-      "comparable_tier": "linux-4vcpu-2m-4k-c24",
-      "scope_label": "AMD Zen 2 · Linux 6.8（4 vCPU / 12 GiB）· 200 万序列 (k=32) · 4k 批 · 24 并发（3 轮中位）",
-      "commits": [
-        {
-          "short": "163d442",
-          "date": "2026-12-07 11:46",
-          "subject": "perf(write): add fanout worker pool, shrink series indexes, and remove RPC/routing copies"
-        }
-      ],
-      "optimizations": [
-        "无死锁常驻 FanoutPool 替代每请求 thread::scope；GROUP_REQUESTS 从 16 提升至 32",
-        "FlatIdentityEntry 缩至 48B、8B/槽 FlatAliasIndex、稠密 Vec<u32> DenseScopeTable、SeriesDefinitionsSnapshot 解耦后台 CatalogCut",
-        "每子批单次解析分配器/目录且热写免克隆；PrimaryCardinality 切 hashbrown；decode_and_route_write 去 Option 预分配",
-        "PeerRpc::encode_raw_with 零拷贝直写连接帧缓冲、减少 PeerPool 超时 syscall；控制面 ROUTING 精确租约/字节命中缓存"
-      ],
-      "metrics": {
-        "steady_sps": 513333,
-        "steady_sps_note": "3.05x 旧版、+23.1% 超 VM（第 3 轮峰值 525,800/s，60s 稳态 0/23,247 错；本地 1M 达 743k–779k/s）",
-        "last30_sps": 501200,
-        "p99_ms": 287.6,
-        "cpu_us": 6.84,
-        "cold_sps": 52195,
-        "cold_note": "200 万冷写 p99 3,744 ms，CPU 61.43 µs/点；第 1/3 轮各 9/500 个 503，第 2 轮 0 错",
-        "rss_steady_gib": 10.6,
-        "rss_note": "冷 9.17 GiB / 60s 末 10.60 GiB（5,689 B/序列 = VM 1.75x），cgroup 峰值 11.996 GiB（max 触发 4/60/115 次，0 OOM）"
-      },
-      "verdict": "FAIL",
-      "verdict_note": "60s 窗平均吞吐/p99/CPU 领先同机 VM 且 0 错；因冷写 2/3 轮各 9×503 与 RSS 触及 12G 上限未过独立验收（已于 v5 解决）",
-      "evidence": [
-        {
-          "label": "v4b Linux release ELF (a800ff2)",
-          "sha256": "19a46ee80e821137aea163351ee681108dfdcb779ecc4ba123ab5b7e833bf15f"
-        },
-        {
-          "label": "第 1 轮 one-candidate 清单",
-          "sha256": "e1c82ac5b7fbe1970cc972705432b7011c455bc8e8762d8745fc6c18c039a294"
-        },
-        {
-          "label": "第 2 轮 two-retry 清单",
-          "sha256": "d8fc0a28436c69496c822b5ee79742c8d1d1212913c28940628053785f902a1e"
-        },
-        {
-          "label": "第 3 轮（独立）three 清单",
-          "sha256": "325af13eaf6ca73aaf593757c8b4b40b534e8150c5efdfc02fdc21f9e40c9c60"
-        }
-      ]
-    },
-    {
-      "id": "r11-v5-4vcpu-bench",
-      "order": 12,
-      "version": "v5 零错冷写 + 紧凑内存 + WAL 拆锁",
-      "stage": "架构收敛与全面 PASS（已合并 main）",
-      "date": "2026-12-07",
-      "timestamp": "2026-12-07 16:23",
-      "duration": "~1h30m（实现 + 全量测试）",
-      "model_id": "antigravity",
-      "ack_semantics": "RF=2 双盘 fsync",
-      "environment_scope": "linux-bench",
-      "comparable_tier": "linux-4vcpu-2m-4k-c24",
-      "scope_label": "AMD Zen 2 · Linux 6.8（4 vCPU / 12 GiB）· 200 万序列 (k=32) · 4k 批 · 24 并发（3 轮中位）",
-      "commits": [
-        {
-          "short": "7e66317",
-          "date": "2026-12-07 16:23",
-          "subject": "perf(write): fix cold-write lease accounting, compact series directory memory, and move WAL fsync out of pool lock"
-        },
-        {
-          "short": "73cf698",
-          "date": "2026-12-07 16:57",
-          "subject": "docs(evidence): record v5 4-vCPU 3-round comparison with 0 errors and 4.01 GiB RSS"
-        }
-      ],
-      "optimizations": [
-        "修复冷写 HTTP 503：run_primary_group 计入排队与执行全耗时，TicketLease 封顶 12s 并留 98% 余量，新增冷写自适应批上限（8 请求 / 2 MiB），3/3 轮冷写 1,500/1,500 零错",
-        "压缩 200 万序列内存：ReplicaSeriesDirectory 切换 CompactSeriesStore（32B 稠密槽表 + 字典化 256 KiB slab CompactLabelArena），PrimarySeriesAllocator 统一 FlatAllocatorStore，RSS 从 10.60 直降至 4.01 GiB（-62.2%，比 VM 低 32.9%）",
-        "WAL fsync 移出 pool.lock()（R-03 Step 1）：独立 WalIo 连续 LSN 组提交落盘 + 维护安全增量发布 publish_wal_up_to，在线维护抢锁 busy_steps 降 53.9%（152→70）、60s 压缩量 +32.2%、cgroup 峰值 5.07–5.18 GiB（0 次 max）"
-      ],
-      "metrics": {
-        "steady_sps": 492000,
-        "steady_sps_note": "2.94x 旧版、+36.6% 超同轮 VM（前 15s 峰值 518k–525k/s，60s 稳态 0/22,089 错；含实时 L0→L1 压缩维持低内存）",
-        "last30_sps": 464800,
-        "p99_ms": 308.8,
-        "cpu_us": 7.57,
-        "cold_sps": 56211,
-        "cold_note": "200 万冷写 p99 2,827 ms（较 v4b 降 24.5%，比 VM 快 3.2x），CPU 59.09 µs/点，3/3 轮 0/1,500 错",
-        "rss_steady_gib": 4.01,
-        "rss_note": "冷写末 2.74 GiB / 60s 末 4.01 GiB（2,153 B/序列 = VM 67.1%），cgroup 峰值 5.07–5.18 GiB（0/0/0 次 max）"
-      },
-      "verdict": "PASS",
-      "verdict_note": "3/3 轮独立验收全绿 PASS（0 错、0 触限），吞吐/p99/CPU/冷写/RSS 本次 60s 窗内五项指标领先同机 VM",
-      "evidence": [
-        {
-          "label": "v5 Linux release ELF (7e66317)",
-          "sha256": "aa16d0c9bcc02413a3697b342b15d70334d96c3913234ce6ee51f67005a6ecdf"
-        },
-        {
-          "label": "v5 构建封印清单",
-          "sha256": "ea80c1e51b276091a051f87b1e2ae79f9f5cfcb6644616e8740bdb253346c22b"
-        },
-        {
-          "label": "第 1 轮 one 清单",
-          "sha256": "eb26b72253f6d699f60ebd6af21f4d7aa7a6531c12ba553b7525e6a164fc6189"
-        },
-        {
-          "label": "第 2 轮 two 清单",
-          "sha256": "18b8409c0d40448c16f966831102e350a4e98bd89477db33409fadf2e49cd154"
-        },
-        {
-          "label": "第 3 轮 three 清单",
-          "sha256": "57341decc6f1e5ec263e1b691f56d7eb458fa000dea2cc4a02e8523f046d6d24"
-        }
-      ]
-    },
-    {
-      "id": "r12-v6-rwlock-isolation-bench",
-      "order": 13,
-      "version": "v6 读写并发化 + 10x 隔离优化",
-      "stage": "R-03 Step 2 与查询隔离达标（已合并 main）",
-      "date": "2026-12-07",
-      "timestamp": "2026-12-07 20:44",
-      "duration": "~3h（实现 + 多轮隔离诊断与三轮压测）",
-      "model_id": "antigravity",
-      "ack_semantics": "RF=2 双盘 fsync",
-      "environment_scope": "linux-bench",
-      "comparable_tier": "linux-4vcpu-2m-4k-c24",
-      "scope_label": "AMD Zen 2 · Linux 6.8（4 vCPU / 12 GiB）· 200 万序列 (k=32) 3 轮中位 + 10× 多租户隔离 (9×35s)",
-      "commits": [
-        {
-          "short": "151713e",
-          "date": "2026-12-07 17:47",
-          "subject": "perf(cluster): implement R-03 Step 2 lock-free lease fence snapshot and RwLock concurrent reads"
-        },
-        {
-          "short": "091b6a8",
-          "date": "2026-12-07 18:14",
-          "subject": "perf(cluster): run disjoint-tablet primary writes concurrently, cache L0/L1 read pages, and parallelize per-node reads"
-        },
-        {
-          "short": "c90c0eb",
-          "date": "2026-12-07 20:20",
-          "subject": "perf(cluster): hybrid coalescing in multi-worker PrimaryWrites"
-        },
-        {
-          "short": "740e5e4",
-          "date": "2026-12-07 20:44",
-          "subject": "fix(cluster): wait briefly for in-flight primary commit publication on concurrent reads"
-        },
-        {
-          "short": "30f1100",
-          "date": "2026-12-07 21:21",
-          "subject": "docs(evidence): record v6 RwLock, G7-7 10x isolation, and 3-round 2M-series verification"
-        }
-      ],
-      "optimizations": [
-        "R-03 Step 2（无锁租约与并发读）：新增叶级 TabletFenceSnapshot（AtomicU64 水位快路径），StorageNode.pool/leases 切 parking_lot::RwLock，租约续期完全不获取 pool 锁，只读路径并发执行",
-        "查询 5.88x 提速与 10x 隔离 PASS：SelectedReadView 新增单页缓存 L0/L1 顺序游标消除 ~1,250x 重复 zstd 解压，按节点并行读扇出；5,000 序列查询 p99 从 487.2 ms（1.269x FAIL）降至 82.86 ms（0.890x PASS）",
-        "多 Worker 混合合批与 CommitNotify：PrimaryWrites 双条件变量在 800 µs 窗内全量合批共享 fsync、在途期对不相交 tablet 零排队并发（A_write 10x 干扰从 1.535x 降半至 1.242x）；CommitNotify 彻底消除并发读撞上解锁提交 fsync 的偶发 503"
-      ],
-      "metrics": {
-        "steady_sps": 488400,
-        "steady_sps_note": "2.92x 旧版、+36.5% 超同轮 VM（第 3 轮达 501,733/s、前 15s 峰值 539.2k/s，60s 稳态 0/22,242 错）；10× 查询隔离 0.890x PASS（0/945 错）",
-        "last30_sps": 463333,
-        "p99_ms": 308.5,
-        "cpu_us": 7.57,
-        "cold_sps": 55002,
-        "cold_note": "200 万冷写 p99 2,764 ms（比 VM 快 3.5x），CPU 60.26 µs/点，3/3 轮 0/1,500 错",
-        "rss_steady_gib": 4.15,
-        "rss_note": "冷写末 3.04 GiB / 60s 末 4.15 GiB（2,226 B/序列 = VM 70.6%），cgroup 峰值 4.98–5.36 GiB（0/0/0 次 max）"
-      },
-      "verdict": "PASS",
-      "verdict_note": "200 万写 3/3 轮 0 错 PASS（零回归）+ G7-7 10× 多租户查询隔离 0.89x PASS（9 窗全 0 错）",
-      "evidence": [
-        {
-          "label": "v6 Linux release ELF (740e5e4)",
-          "sha256": "7daf2bed77fa26c200ef5e4975f28862ebcafbee15d3b707e1924abbcc5baa8d"
-        },
-        {
-          "label": "v6 构建封印清单",
-          "sha256": "8e92e2f79c7a381262d3ceb58b5621004302a0c4548cfbb56d5e18eca555e7a3"
-        },
-        {
-          "label": "G7-7 10× 隔离封印清单 (9×35s)",
-          "sha256": "bbb5623e60a27dd1e00f1cc06a48f101c8b4ab9dce8852f87323b3caf263be45"
-        },
-        {
-          "label": "第 1 轮 one 清单",
-          "sha256": "641bc7935abd4d82057b62f2639a0e7f5026dd06981a7c9d4165e3273a31c780"
-        },
-        {
-          "label": "第 2 轮 two 清单",
-          "sha256": "d9719c16243f5b948b4ddff95aca46881adf047a2ae6d61438088cde7730b1e9"
-        },
-        {
-          "label": "第 3 轮 three 清单",
-          "sha256": "b990f54bd56aa254e3fc9168e1e93289020cc712a8b7adfc4498929dcb69ceea"
-        }
-      ]
-    },
-    {
-      "id": "r13-v7-query-pushdown-vm158",
-      "order": 14,
-      "version": "v7 查询下推与预填充 5m 隔离",
-      "stage": "查询 6.3x 提速与全量 PromQL 审计（已合并 main）",
-      "date": "2026-12-08",
-      "timestamp": "2026-12-08 11:26",
-      "duration": "~2h（实现 + 2,434 兼容审计 + 预填充稳态隔离与三轮对照）",
-      "model_id": "antigravity",
-      "ack_semantics": "RF=2 双盘 fsync",
-      "environment_scope": "linux-bench",
-      "comparable_tier": "linux-4vcpu-2m-4k-c24",
-      "scope_label": "AMD Zen 2 · Linux 6.8（4 vCPU / 12 GiB）· 200 万序列 (k=32) 3 轮中位 + 预填充 5m 稳态 10× 隔离",
-      "commits": [
-        {
-          "short": "f3a1a14",
-          "date": "2026-12-08 11:14",
-          "subject": "perf(query): push down instant latest-sample reads, avoid staging clones, and add binary ReadReply wire format"
-        },
-        {
-          "short": "a008ba2",
-          "date": "2026-12-08 11:26",
-          "subject": "fix(cluster): preserve non-zero start_timestamp_ms on first sample in sub-batch"
-        },
-        {
-          "short": "fa09daf",
-          "date": "2026-12-08 12:04",
-          "subject": "docs(evidence): record v7 query pushdown, pre-filled 5m 10x isolation, and 3-round comparison vs VictoriaMetrics v1.158.0"
-        }
-      ],
-      "optimizations": [
-        "查询路径三重提速（f3a1a14）：StoragePlan 标记纯即时选择器 latest_only 并下推至 SelectedReadView::visit_series_selected 按 max_ts 降序跳过整段旧 L0/L1 页；staging 借用按 SeriesId 先归组消除每样本克隆 SeriesDef；新增紧凑二进制 HWRD\\x01 ReadReply 线协议消除 serde_json 整数数组 3.8x 膨胀",
-        "预填充 5 分钟稳态 10× 隔离（彻底消除空库漂移）：双引擎预填充 8 切片历史后，v7 5k 序列全 5m sum() p99 降至 16.24 → 17.25 ms（1.063x PASS，快 v6 满窗 6.3x、快 VM v1.158.0 3.39x / 3.21x）；写劣化 1.232x 优于 VM v1.158.0 2.173x",
-        "全量 2,434/2,434 分布式 PromQL 3.16.0 审计与缺陷清零（a008ba2）：修复 RW2 首样本 start_timestamp_ms 归零缺陷并补齐端到端持久化回归，23,312/23,312 检查项、13/13 承诺组、31/31 use-start-timestamps 全绿"
-      ],
-      "metrics": {
-        "steady_sps": 484267,
-        "steady_sps_note": "2.87x 旧版、+14.2% 超新版 VM v1.158.0（424.0k/s），60s 稳态 0/21,841 错；预填充 5m 查询 16.24 ms（快 VM 3.39x，10x 隔离 1.063x PASS）",
-        "last30_sps": 465333,
-        "p99_ms": 309.7,
-        "cpu_us": 7.66,
-        "cold_sps": 54502,
-        "cold_note": "200 万冷写 p99 3,009 ms（比 VM v1.158.0 7,905 ms 快 2.63x），CPU 61.10 µs/点，3/3 轮 0/1,500 错",
-        "rss_steady_gib": 4.14,
-        "rss_note": "冷写末 3.02 GiB / 60s 末 4.14 GiB（2,220 B/序列，仍比新版 VM v1.158.0 4.91 GiB 省 15.7%），cgroup 峰值 5.05–5.25 GiB（0/0/0 次 max）"
-      },
-      "verdict": "PASS",
-      "verdict_note": "写/查/内存/隔离/PromQL 2,434/2,434 全维度 PASS，本次同机 60s 窗多项指标领先 VictoriaMetrics v1.158.0-cluster",
-      "evidence": [
-        {
-          "label": "v7 Linux release ELF (a008ba2)",
-          "sha256": "88cb13d0fd969872a697daa682f7a27417cf10c3e9ad434688c97f5ffe93018c"
-        },
-        {
-          "label": "v7 预填充 5m 稳态 10× 隔离封印清单",
-          "sha256": "3c4a4ece3cf7d1b4aa80b7a73175f400b09f0137d8bbd038b6f51157f606a56a"
-        },
-        {
-          "label": "分布式 PromQL 3.16.0 承诺审计 (2,434/2,434)",
-          "sha256": "610262ecd639af46042996ec6b330ae605a5f51d6b862c9095d739db30575280"
-        },
-        {
-          "label": "第 1 轮 one 清单",
-          "sha256": "8f42b59a34abf12ee99bb3c4101f2de8fe6c3ed80a6bd1a3d01c559766437a36"
-        },
-        {
-          "label": "第 2 轮 two 清单",
-          "sha256": "eb6bd4a66b767c93bf231dc3fb4aa5f2fa83bbc3a3793c189125c5423d47ff57"
-        },
-        {
-          "label": "第 3 轮 three 清单",
-          "sha256": "4a865b47c9505b4fd01ac4090d9d9840c680a37ae383754b2d12a2f7b191aa18"
-        }
-      ]
-    },
-    {
-      "id": "r14-v8-compaction-and-cvm-readiness",
-      "order": 15,
-      "version": "v8 压缩降载与三机就绪",
-      "stage": "写查双提速与三机前加固（已合并 main）",
-      "date": "2026-12-08",
-      "timestamp": "2026-12-08 14:49",
-      "duration": "~1.5h（实现 + 2,434 兼容审计 + 三机前短测 + 隔离与三轮对照）",
-      "model_id": "antigravity",
-      "ack_semantics": "RF=2 双盘 fsync",
-      "environment_scope": "linux-bench",
-      "comparable_tier": "linux-4vcpu-2m-4k-c24",
-      "scope_label": "AMD Zen 2 · Linux 6.8（4 vCPU / 12 GiB）· 200 万序列 (k=32) 3 轮中位 + 5m 稳态 10× 隔离 + 三机前短测",
-      "commits": [
-        {
-          "short": "cfe1161",
-          "date": "2026-12-08 14:49",
-          "subject": "perf(tablet-store,cluster): cut compaction CPU and harden pre-3-CVM readiness (v8)"
-        }
-      ],
-      "optimizations": [
-        "压缩与编解码全面降载：part 级复用 Zstd Compressor 与 scratch 缓冲、线程局部复用 Decompressor 直接解压入目标向量、单遍 crc32c_append 消除双倍校验、短暂 L0 启用标准快速 -3 档位 + 48 KiB 数据页、线性游程消除 BTreeMap/二次排序与原地去重零样本克隆",
-        "WAL 与维护合批调优：生产 WAL 切段 8 → 32 MiB（4× 减轮转）、在线维护 500 → 1000 ms 且 L0_INPUTS 2 → 4 / L1 合并周期 3 → 6，60s 内 l1_merges 降 ~48%；60s 稳态跃升至 529,467 点/秒（+9.3% vs v7，超 VM v1.158.0 +23.2%），后 30s 突破 504,267 点/秒，CPU 降至 6.80 µs/点（省 VM 24.9%），5m 查询再降至 12.86 ms（快 VM 4.28x）",
-        "三机前就绪加固：分离 10s 数据 RPC 超时与 4s 控制面超时，复制并发 4 → 16、对等读 4+1 → 16+16、HTTP 查询并发 8 → 32，新增 /-/healthy、/-/ready、SIGTERM 3s 优雅排空及查询/主写观测指标；三进程混合突发 24 并发与 SIGKILL/SIGTERM 恢复短测 93/93 对账零丢失 PASS"
-      ],
-      "metrics": {
-        "steady_sps": 529467,
-        "steady_sps_note": "3.18x 旧版、+23.2% 超最新 VM v1.158.0（429.7k/s），60s 稳态 0/23,892 错；预填充 5m 查询 12.86 ms（快 VM 4.28x，10x 隔离 1.072x PASS）",
-        "last30_sps": 504267,
-        "p99_ms": 301.9,
-        "cpu_us": 6.8,
-        "cold_sps": 60221,
-        "cold_note": "200 万冷写 60,221 点/秒、p99 2,742 ms（快 VM v1.158.0 6,216 ms 2.27x），CPU 52.16 µs/点，3/3 轮 0/1,500 错",
-        "rss_steady_gib": 4.28,
-        "rss_note": "冷写末 2.98 GiB / 60s 末 4.28 GiB（2,298 B/序列，比 VM v1.158.0 4.90 GiB 省 12.7%），cgroup 峰值 5.14–5.39 GiB（0/0/0 次 max）"
-      },
-      "verdict": "PASS",
-      "verdict_note": "写/查/CPU/内存/10x 隔离/三机前故障恢复短测/PromQL 2,434/2,434 全维度 PASS",
-      "evidence": [
-        {
-          "label": "v8 Linux release ELF (cfe1161)",
-          "sha256": "dc08f6b0b1e22fa86bae9351a31b34eb79d4434854727c880fbce4896b46405a"
-        },
-        {
-          "label": "v8 三机前混合与故障恢复短测清单",
-          "sha256": "24ffcb36ab454f26dc575af8c821758e5f6c2d789b22a8a6a3033595e3c34eca"
-        },
-        {
-          "label": "v8 预填充 5m 稳态 10× 隔离清单",
-          "sha256": "cbd6ded6b9c0a7f27cc8cfd2e258adfda9027e47500846afc07cb8d3fb68827a"
-        },
-        {
-          "label": "分布式 PromQL 3.16.0 承诺审计 (2,434/2,434)",
-          "sha256": "7efec22e11d597ca1c89898ad79e69cd851a24f3016d3a87f164c2f3758ae30e"
-        },
-        {
-          "label": "第 1 轮 one 清单",
-          "sha256": "edf2d31aa52b6aea7f5cd09a1d2c5a0293b79fc94b1e60dd80c3a0ff6f025d0d"
-        },
-        {
-          "label": "第 2 轮 two 清单",
-          "sha256": "9b209ca16e41127a10e98edaff3478431f0b06896ca7231d97aacec9951cf85c"
-        },
-        {
-          "label": "第 3 轮 three 清单",
-          "sha256": "fdd6fc6260674341e7595b79ef7075b1e4d4dc4c13460fd378d4f3f1b70d36f3"
-        }
-      ]
-    },
-    {
-      "id": "ref-vm-1.158-cluster",
-      "order": 16,
-      "version": "VictoriaMetrics v1.158.0-cluster",
-      "stage": "最新同机对照组",
-      "date": "2026-12-08",
-      "timestamp": "2026-12-08 对照",
-      "duration": "—",
-      "model_id": "reference",
-      "ack_semantics": "RF=2 异步内存 ACK",
-      "environment_scope": "linux-bench",
-      "comparable_tier": "linux-4vcpu-2m-4k-c24",
-      "scope_label": "AMD Zen 2 · Linux 6.8（4 vCPU / 12 GiB）· 200 万序列 · 4k 批 · 24 并发（3 轮中位）",
-      "commits": [
-        {
-          "short": "g508475fa59",
-          "date": "v1.158.0-cluster",
-          "subject": "VictoriaMetrics cluster v1.158.0 (single per-day index by default)"
-        }
-      ],
-      "optimizations": [
-        "外部行业基准最新版对照组（2026-12-04 发布）：默认仅写单按天索引，在 v8 同期 3 轮对称交错对照中冷写吞吐达 51,440 点/秒，60s 全窗稳态中位 429,733 点/秒（0 错）",
-        "200 万序列稳态 RSS 为 4.90 GiB（2,632 B/序列，cgroup 峰值 6.41–6.50 GiB），仍高于 Hourwing v8 的 4.28 GiB（+14.5%）",
-        "60 秒全窗写入 p99 中位数为 3,462.9 ms，后 30 秒异步内存 ACK 吞吐达 574,667 点/秒；预填充 5m 稳态 5k 序列查询 p99 为 55.08 → 55.41 ms（1.006x PASS）"
-      ],
-      "metrics": {
-        "steady_sps": 429733,
-        "steady_sps_note": "v8 同轮 60s 全窗中位 429,733/s（0 错）；后 30s 异步纯稳态 574,667 点/秒",
-        "last30_sps": 574667,
-        "p99_ms": 3462.9,
-        "cpu_us": 9.06,
-        "cold_sps": 51440,
-        "cold_note": "200 万冷写 p99 6,216 ms，CPU 76.89 µs/点，3/3 轮 0 错",
-        "rss_steady_gib": 4.9,
-        "rss_note": "冷写末 4.45 GiB / 60s 末 4.90 GiB（2,632 B/序列），cgroup 峰值 6.41–6.50 GiB（0 次 max）"
-      },
-      "verdict": "REFERENCE",
-      "verdict_note": "同机同盘同语料最新版行业对照组（弱持久化语义：内存异步 ACK）",
-      "evidence": [
-        {
-          "label": "VM v1.158.0 封印清单",
-          "sha256": "bb73905683338944256f1053a7f0b5589994d90a774528192d99bb92cf06d3d4"
-        },
-        {
-          "label": "VM v1.158.0 预填充 5m 隔离清单",
-          "sha256": "bde531a2648bdd8c700b87fde1da0a76c7525c990d63d4652ba9fb163614c783"
-        },
-        {
-          "label": "v8 轮第 1 轮 one 清单",
-          "sha256": "edf2d31aa52b6aea7f5cd09a1d2c5a0293b79fc94b1e60dd80c3a0ff6f025d0d"
-        },
-        {
-          "label": "v8 轮第 2 轮 two 清单",
-          "sha256": "9b209ca16e41127a10e98edaff3478431f0b06896ca7231d97aacec9951cf85c"
-        },
-        {
-          "label": "v8 轮第 3 轮 three 清单",
-          "sha256": "fdd6fc6260674341e7595b79ef7075b1e4d4dc4c13460fd378d4f3f1b70d36f3"
-        }
-      ]
-    },
-    {
-      "id": "ref-vm-1.155-cluster",
-      "order": 17,
-      "version": "VictoriaMetrics v1.155.0-cluster",
-      "stage": "同机对照组",
-      "date": "2026-12-07",
-      "timestamp": "2026-12-07 对照",
-      "duration": "—",
-      "model_id": "reference",
-      "ack_semantics": "RF=2 异步内存 ACK",
-      "environment_scope": "linux-bench",
-      "comparable_tier": "linux-4vcpu-2m-4k-c24",
-      "scope_label": "AMD Zen 2 · Linux 6.8（4 vCPU / 12 GiB）· 200 万序列 · 4k 批 · 24 并发（3 轮中位）",
-      "commits": [
-        {
-          "short": "gcab3d5fbee",
-          "date": "v1.155.0-cluster",
-          "subject": "VictoriaMetrics cluster (vminsert + 3×vmstorage + vmselect)"
-        }
-      ],
-      "optimizations": [
-        "外部行业基准对照组：vminsert 内存接纳后即返回 HTTP 204，随后异步排空落盘到 3 个 vmstorage 节点（RF=2）",
-        "冷写结束后前 15 秒受后台刷盘影响吞吐抖动至 18k–30k 点/秒（60s 全窗中位：v5 轮 360.2k / v6 轮 357.7k），后 30 秒纯稳态 564.8k–574.1k 点/秒",
-        "200 万序列稳态 RSS 5.88–5.98 GiB（3,159–3,210 B/序列），已被 Hourwing v5/v6（4.01–4.15 GiB）反超省 29–33%"
-      ],
-      "metrics": {
-        "steady_sps": 357733,
-        "steady_sps_note": "v6 同轮 60s 全窗中位 357,733/s（v5 轮 360,200/s，前 15s 刷盘卡顿，0 错）；后 30s 纯稳态 564,800 点/秒",
-        "last30_sps": 564800,
-        "p99_ms": 3651.7,
-        "cpu_us": 10.86,
-        "cold_sps": 32280,
-        "cold_note": "200 万冷写 p99 9,717 ms，CPU 122.34 µs/点，3/3 轮 0 错",
-        "rss_steady_gib": 5.88,
-        "rss_note": "冷写末 5.25 GiB / 60s 末 5.88 GiB（3,159 B/序列），cgroup 峰值 6.71 GiB（0 次 max）"
-      },
-      "verdict": "REFERENCE",
-      "verdict_note": "同机同盘同语料行业对照组（弱持久化语义：内存异步 ACK）",
-      "evidence": [
-        {
-          "label": "v6 轮第 1 轮 one 清单",
-          "sha256": "641bc7935abd4d82057b62f2639a0e7f5026dd06981a7c9d4165e3273a31c780"
-        },
-        {
-          "label": "v6 轮第 2 轮 two 清单",
-          "sha256": "d9719c16243f5b948b4ddff95aca46881adf047a2ae6d61438088cde7730b1e9"
-        },
-        {
-          "label": "v6 轮第 3 轮 three 清单",
-          "sha256": "b990f54bd56aa254e3fc9168e1e93289020cc712a8b7adfc4498929dcb69ceea"
-        }
-      ]
-    }
-  ],
-  "isolation_comparison": {
-    "title": "查询性能与 10× 多租户写查隔离对照（预填充 5 分钟稳态）",
-    "date": "2026-12-08",
-    "environment": "AMD Zen 2 x86_64 · Linux 6.8 · cgroup 限额 300% CPU / 12 GiB · 三进程（或 VM 五进程）回环 TCP · RF=2",
-    "workload": "W1 前统一预填充 8 份 40s 间距历史切片（覆盖完整 5 分钟回看窗口，消除空库填充漂移）· A 租户 5,000 常驻序列（10 写/秒 + 3 查询/秒 sum(hourwing_g7_v1_gauge) 核验精确等于 10,000）· B 租户 20,000 常驻序列（B1=500 点/秒 → B10=5,000 点/秒，10.0×）· 3 组交错共 9×35s 窗口",
-    "p99_ratio_limit": 1.1,
-    "candidates": [
-      {
-        "key": "hw-baseline",
-        "label": "Hourwing 基线 (144fd4e)",
-        "short_label": "Hourwing 基线",
-        "version": "144fd4e · 历史空库",
-        "model_id": "gpt-sol",
-        "ack_semantics": "RF=2 双盘 fsync",
-        "summary": "单 pool.lock() + 单 Worker 写 + 每序列重解压查询（历史空库口径）",
-        "query_alone_ms": 384.1,
-        "query_b1_ms": 351.2,
-        "query_b10_ms": 487.2,
-        "query_b1_ratio": 0.914,
-        "query_b10_ratio": 1.269,
-        "write_alone_ms": 18.9,
-        "write_b1_ms": 20.5,
-        "write_b10_ms": 29.0,
-        "write_b1_ratio": 1.085,
-        "write_b10_ratio": 1.535,
-        "errors_total": 0,
-        "usable": true,
-        "verdict": "FAIL",
-        "error_note": "0 错（9/9 窗可比）",
-        "verdict_note": "写/查 10× 劣化均超 1.10×，查询慢 v7 28.2 倍",
-        "chart": true
-      },
-      {
-        "key": "v6",
-        "label": "Hourwing v6 (740e5e4)",
-        "short_label": "Hourwing v6",
-        "version": "v6 · 历史满窗 T3",
-        "model_id": "antigravity",
-        "ack_semantics": "RF=2 双盘 fsync",
-        "summary": "RwLock + 页缓存游标 + 并行读扇出 + 混合合批 + CommitNotify（满窗 T3 真实口径；原始空库中位受 W5/W6 填充漂移呈 0.89×）",
-        "query_alone_ms": 102.4,
-        "query_b1_ms": 105.1,
-        "query_b10_ms": 104.9,
-        "query_b1_ratio": 1.026,
-        "query_b10_ratio": 1.025,
-        "query_speedup_note": "较基线快 4.6× · 满窗 T3 实为 1.025×",
-        "write_alone_ms": 20.2,
-        "write_b1_ms": 21.8,
-        "write_b10_ms": 25.0,
-        "write_b1_ratio": 1.081,
-        "write_b10_ratio": 1.242,
-        "errors_total": 0,
-        "usable": true,
-        "verdict": "PASS",
-        "error_note": "0 错（9,870/9,870 请求全成功）",
-        "verdict_note": "查询满窗 T3 1.025× PASS；5m 全窗读全部 ~10 样本/序列耗时 102–105 ms",
-        "chart": true
-      },
-      {
-        "key": "vm",
-        "label": "VictoriaMetrics (v1.158.0-cluster)",
-        "short_label": "VM v1.158.0",
-        "version": "v1.158.0 · 预填充 5m 稳态",
-        "model_id": "reference",
-        "ack_semantics": "RF=2 异步内存 ACK",
-        "summary": "最新同机外部对照组（3×vmstorage + vminsert + vmselect，多租户 /insert/{1,2}，8 切片预填充 5m 稳态）",
-        "query_alone_ms": 55.08,
-        "query_b1_ms": 46.49,
-        "query_b10_ms": 55.41,
-        "query_b1_ratio": 0.844,
-        "query_b10_ratio": 1.006,
-        "write_alone_ms": 1.3,
-        "write_b1_ms": 2.84,
-        "write_b10_ms": 2.81,
-        "write_b1_ratio": 2.196,
-        "write_b10_ratio": 2.173,
-        "errors_total": 0,
-        "usable": true,
-        "verdict": "REFERENCE",
-        "error_note": "0 错（9/9 窗精确 exact_rf2）",
-        "verdict_note": "预填充 5m 查询 55.08→55.41 ms (1.006× PASS)；但 10× 写劣化达 2.173×",
-        "chart": true
-      },
-      {
-        "key": "v7",
-        "label": "Hourwing v7 (a008ba2)",
-        "short_label": "Hourwing v7",
-        "version": "v7 · 预填充 5m 稳态",
-        "model_id": "antigravity",
-        "ack_semantics": "RF=2 双盘 fsync",
-        "summary": "即时查询 latest_only 下推 + staging 零 SeriesDef 克隆分组 + 紧凑二进制 HWRD\\x01 ReadReply（8 切片预填充 5m 稳态）",
-        "query_alone_ms": 16.2,
-        "query_b1_ms": 15.1,
-        "query_b10_ms": 17.3,
-        "query_b1_ratio": 0.933,
-        "query_b10_ratio": 1.063,
-        "query_speedup_note": "较旧版快 28.2× · 较 v6 满窗快 6.3× · 快 VM v1.158.0 3.21×",
-        "write_alone_ms": 17.3,
-        "write_b1_ms": 20.3,
-        "write_b10_ms": 21.4,
-        "write_b1_ratio": 1.172,
-        "write_b10_ratio": 1.232,
-        "errors_total": 0,
-        "usable": true,
-        "verdict": "PASS",
-        "error_note": "0 错（9,870/9,870 请求全成功）",
-        "verdict_note": "全 5m 稳态查询 16.2→17.3 ms（1.063× PASS，+1.02 ms）；写隔离 1.232× 显著优于 VM 2.173×",
-        "chart": true
-      },
-      {
-        "key": "v8",
-        "label": "Hourwing v8 (cfe1161)",
-        "short_label": "Hourwing v8",
-        "version": "v8 · 预填充 5m 稳态",
-        "model_id": "antigravity",
-        "ack_semantics": "RF=2 双盘 fsync",
-        "summary": "复用线程局部 ZSTD_DCtx + 48 KiB 数据页 + 即时查询 latest_only 下推 + 紧凑二进制 HWRD\\x01 ReadReply（8 切片预填充 5m 稳态）",
-        "query_alone_ms": 12.86,
-        "query_b1_ms": 12.97,
-        "query_b10_ms": 13.79,
-        "query_b1_ratio": 1.009,
-        "query_b10_ratio": 1.072,
-        "query_speedup_note": "较旧版快 35.3× · 较 v7 再快 20.8% · 快 VM v1.158.0 4.02×",
-        "write_alone_ms": 16.08,
-        "write_b1_ms": 18.29,
-        "write_b10_ms": 20.6,
-        "write_b1_ratio": 1.137,
-        "write_b10_ratio": 1.281,
-        "errors_total": 0,
-        "usable": true,
-        "verdict": "PASS",
-        "error_note": "0 错（9,870/9,870 请求全成功）",
-        "verdict_note": "全 5m 稳态查询 12.86→13.79 ms（1.072× PASS，+0.93 ms）；写 p99 优于 v7 且抗干扰显著优于 VM 2.173×",
-        "highlight": true,
-        "chart": true
-      }
-    ],
-    "notes": [
-      "查询性能再提速 20.8%，快 VM v1.158.0 达 4.28× / 4.02×：Hourwing v8 在 v7 查询下推的基础上复用线程局部 ZSTD_DCtx 并升级 48 KiB 数据页，将 5,000 序列满 5m 稳态 sum() 查询 p99 压降至 12.86 → 13.79 ms（9 窗全程稳定在 12.20–13.96 ms，无漂移），比同口径 VictoriaMetrics v1.158.0-cluster（55.08 → 55.41 ms）快 4.28×（无干扰）/ 4.02×（10× 压力）。",
-      "10× 多租户隔离严格物理自洽（全部 3 轮 Triplet 满足 B10 > A-alone）：在 8 切片预填充 5 分钟稳态下，Hourwing v8 查询 10× 劣化为 1.072×（+7.2%，绝对增量仅 +0.93 ms，PASS ≤ 1.10×），VM v1.158.0 为 1.006×（PASS）；写入抗干扰方面，Hourwing v8（RF=2 双盘 fdatasync）为 1.281×（16.08 → 20.60 ms，绝对延迟优于 v7），显著优于 VM v1.158.0（内存异步 ACK）的 2.173×（1.30 → 2.81 ms）。",
-      "强语义与单盘上限说明：Hourwing v8 写入 16.08–20.60 ms 包含主备双盘 WAL fdatasync 落盘，B10 剩余 +4.52 ms 主要来自单机三进程共用同一块 ext4 盘的 jbd2 日志序列化，待三台独立磁盘 CVM 正式 M1-G7 终验；v8 同步通过全量 2,434 / 2,434 分布式 PromQL 3.16.0 审计与三机前混合故障恢复短测。"
-    ],
-    "windows": [
-      {
-        "window": 1,
-        "triplet": 1,
-        "arm": "A-alone",
-        "hw_query_ms": 12.2,
-        "hw_query_ok": 105,
-        "vm_query_ms": 47.99,
-        "vm_query_ok": 105,
-        "hw_write_ms": 15.07,
-        "hw_write_ok": 350,
-        "vm_write_ms": 1.29,
-        "vm_write_ok": 350,
-        "b_target": 0,
-        "hw_b_ok": 0,
-        "vm_b_ok": 0
-      },
-      {
-        "window": 2,
-        "triplet": 1,
-        "arm": "B1",
-        "hw_query_ms": 12.7,
-        "hw_query_ok": 105,
-        "vm_query_ms": 46.49,
-        "vm_query_ok": 105,
-        "hw_write_ms": 18.14,
-        "hw_write_ok": 350,
-        "vm_write_ms": 2.84,
-        "vm_write_ok": 350,
-        "b_target": 175,
-        "hw_b_ok": 175,
-        "vm_b_ok": 175
-      },
-      {
-        "window": 3,
-        "triplet": 1,
-        "arm": "B10",
-        "hw_query_ms": 12.65,
-        "hw_query_ok": 105,
-        "vm_query_ms": 52.86,
-        "vm_query_ok": 105,
-        "hw_write_ms": 27.4,
-        "hw_write_ok": 350,
-        "vm_write_ms": 2.05,
-        "vm_write_ok": 350,
-        "b_target": 1750,
-        "hw_b_ok": 1750,
-        "vm_b_ok": 1750
-      },
-      {
-        "window": 4,
-        "triplet": 2,
-        "arm": "B1",
-        "hw_query_ms": 12.97,
-        "hw_query_ok": 105,
-        "vm_query_ms": 43.27,
-        "vm_query_ok": 105,
-        "hw_write_ms": 18.82,
-        "hw_write_ok": 350,
-        "vm_write_ms": 3.26,
-        "vm_write_ok": 350,
-        "b_target": 175,
-        "hw_b_ok": 175,
-        "vm_b_ok": 175
-      },
-      {
-        "window": 5,
-        "triplet": 2,
-        "arm": "B10",
-        "hw_query_ms": 13.96,
-        "hw_query_ok": 105,
-        "vm_query_ms": 55.41,
-        "vm_query_ok": 105,
-        "hw_write_ms": 20.6,
-        "hw_write_ok": 350,
-        "vm_write_ms": 3.03,
-        "vm_write_ok": 350,
-        "b_target": 1750,
-        "hw_b_ok": 1750,
-        "vm_b_ok": 1750
-      },
-      {
-        "window": 6,
-        "triplet": 2,
-        "arm": "A-alone",
-        "hw_query_ms": 13.9,
-        "hw_query_ok": 105,
-        "vm_query_ms": 55.08,
-        "vm_query_ok": 105,
-        "hw_write_ms": 17.36,
-        "hw_write_ok": 350,
-        "vm_write_ms": 1.36,
-        "vm_write_ok": 350,
-        "b_target": 0,
-        "hw_b_ok": 0,
-        "vm_b_ok": 0
-      },
-      {
-        "window": 7,
-        "triplet": 3,
-        "arm": "B10",
-        "hw_query_ms": 13.79,
-        "hw_query_ok": 105,
-        "vm_query_ms": 73.9,
-        "vm_query_ok": 105,
-        "hw_write_ms": 17.48,
-        "hw_write_ok": 350,
-        "vm_write_ms": 2.81,
-        "vm_write_ok": 350,
-        "b_target": 1750,
-        "hw_b_ok": 1750,
-        "vm_b_ok": 1750
-      },
-      {
-        "window": 8,
-        "triplet": 3,
-        "arm": "A-alone",
-        "hw_query_ms": 12.86,
-        "hw_query_ok": 105,
-        "vm_query_ms": 61.18,
-        "vm_query_ok": 105,
-        "hw_write_ms": 16.08,
-        "hw_write_ok": 350,
-        "vm_write_ms": 1.3,
-        "vm_write_ok": 350,
-        "b_target": 0,
-        "hw_b_ok": 0,
-        "vm_b_ok": 0
-      },
-      {
-        "window": 9,
-        "triplet": 3,
-        "arm": "B1",
-        "hw_query_ms": 13.95,
-        "hw_query_ok": 105,
-        "vm_query_ms": 70.52,
-        "vm_query_ok": 105,
-        "hw_write_ms": 18.29,
-        "hw_write_ok": 350,
-        "vm_write_ms": 2.75,
-        "vm_write_ok": 350,
-        "b_target": 175,
-        "hw_b_ok": 175,
-        "vm_b_ok": 175
-      }
-    ],
-    "evidence_fingerprints": [
-      {
-        "label": "Hourwing v8 (cfe1161) Linux ELF",
-        "sha256": "dc08f6b0b1e22fa86bae9351a31b34eb79d4434854727c880fbce4896b46405a"
-      },
-      {
-        "label": "Hourwing v8 预填充 5m 稳态 10× 隔离封印清单",
-        "sha256": "cbd6ded6b9c0a7f27cc8cfd2e258adfda9027e47500846afc07cb8d3fb68827a"
-      },
-      {
-        "label": "Hourwing v8 三机前混合与故障恢复短测清单",
-        "sha256": "24ffcb36ab454f26dc575af8c821758e5f6c2d789b22a8a6a3033595e3c34eca"
-      },
-      {
-        "label": "VictoriaMetrics v1.158.0-cluster 预填充 5m 隔离清单",
-        "sha256": "bde531a2648bdd8c700b87fde1da0a76c7525c990d63d4652ba9fb163614c783"
-      },
-      {
-        "label": "分布式 PromQL 3.16.0 承诺审计 (2,434/2,434)",
-        "sha256": "7efec22e11d597ca1c89898ad79e69cd851a24f3016d3a87f164c2f3758ae30e"
-      },
-      {
-        "label": "Hourwing v7 (a008ba2) 历史 5m 稳态隔离清单",
-        "sha256": "3c4a4ece3cf7d1b4aa80b7a73175f400b09f0137d8bbd038b6f51157f606a56a"
-      }
-    ]
   },
-  "soak_test": {
-    "verdict": "PASS",
-    "date": "2026-12-08",
-    "commit": "5190baa",
-    "meta_chips": [
-      "AMD Zen 2 4 vCPU · 16 GiB · Linux 6.8",
-      "3 节点 RF=2 · 32 Tablets · 100,000 活跃序列 / 15s",
-      "在线 Retention TTL (--retention-period 15m)",
-      "Node 2 SIGTERM + Node 3 SIGKILL 双故障注入"
-    ],
-    "meta_chips_en": [
-      "AMD Zen 2 4 vCPU · 16 GiB · Linux 6.8",
-      "3 nodes · RF=2 · 32 tablets · 100,000 active series / 15s",
-      "Live retention TTL (--retention-period 15m)",
-      "2 injected faults: Node 2 SIGTERM and Node 3 SIGKILL"
-    ],
-    "kpis": [
-      {
-        "label": "30 分钟累计确认写入",
-        "label_en": "30m RF=2 Acked Samples",
-        "value": "12,000,000",
-        "sub": "120/120 波 · 0 写入错 · 0 账本偏差 (39/39 跨入口核对)",
-        "sub_en": "120/120 waves · 0 write errors · 0 ledger mismatches (39/39 audited)"
+  "offered_samples_s": 40000,
+  "qps": 2,
+  "stages": [
+    {
+      "nodes": 3,
+      "join_s": null,
+      "duration_s": 25.003,
+      "first_wave": 2,
+      "waves": 5,
+      "late_waves": 0,
+      "max_lag_ms": 0,
+      "write_batches": 50,
+      "write": {
+        "p50_ms": 65.26,
+        "p99_ms": 125.51
       },
-      {
-        "label": "混合查询与规则执行（44,011 总请求）",
-        "label_en": "Mixed PromQL & Rules (44,011 Total)",
-        "value": "99.35% (43,723 / 44,011)",
-        "sub": "非故障窗 503 过载拒绝 0.58% (255) · 故障注入窗错 0.07% (33，与 503 互斥) · 稳态意外错 0 · 分位数仅计成功请求",
-        "sub_en": "0.58% non-fault HTTP 503 (255) · 0.07% fault-window errors (33, disjoint) · 0 steady errors · p99 on OK only"
+      "acked_samples_s": 39995,
+      "queries": 50,
+      "read": {
+        "p50_ms": 37.64,
+        "p99_ms": 75.84
       },
-      {
-        "label": "Retention TTL 占盘收敛",
-        "label_en": "Disk Convergence (15m TTL)",
-        "value": "29.81 MiB",
-        "sub": "峰值 42.22 MiB 后自动回收过期 L1 分片 · 5/5 过期早波确认清空",
-        "sub_en": "Peaked at 42.22 MiB then reclaimed via atomic TTL · 5/5 old waves confirmed expired"
+      "panels": {
+        "single": {
+          "p50_ms": 15.32,
+          "p99_ms": 33.7
+        },
+        "instance": {
+          "p50_ms": 42.38,
+          "p99_ms": 55.13
+        },
+        "range": {
+          "p50_ms": 43.53,
+          "p99_ms": 75.84
+        }
       },
-      {
-        "label": "双故障恢复与 30m RSS 走势",
-        "label_en": "Crash Recovery & 30m RSS Trend",
-        "value": "0.437 s",
-        "sub": "Node 3 SIGKILL 0.437s 入群 · Node 2 SIGTERM 2.623s · 30m 内三节点总 RSS 峰 1.46 GiB 回落至 1.14 GiB",
-        "sub_en": "Node 3 SIGKILL 0.437s · Node 2 SIGTERM 2.623s · 30m 3-node RSS peaked 1.46 GiB and settled at 1.14 GiB"
-      }
-    ],
-    "phases": [
-      {
-        "label": "预热阶段（10 QPS）",
-        "label_en": "Warmup (10 QPS)",
-        "duration": "3.0 min (180s)",
-        "samples_acked": 1200000,
-        "write_errors": 0,
-        "write_p99_ms": 99.5,
-        "queries_ok": 1793,
-        "query_errors": 0,
-        "query_p99_ms": 319.6,
-        "query_503": 0,
-        "fault_window_errors": 0
+      "active_series": [
+        69115,
+        65650,
+        65235
+      ],
+      "primaries": [
+        22,
+        21,
+        21
+      ],
+      "secondaries": [
+        21,
+        22,
+        21
+      ],
+      "max_imbalance_pct": 3.67,
+      "telemetry": {
+        "hourwing_series_directory_entries": [
+          134350,
+          134765,
+          130885
+        ],
+        "hourwing_active_series": [
+          69115,
+          65650,
+          65235
+        ],
+        "hourwing_primary_write_queue_bytes": [
+          0,
+          0,
+          0
+        ],
+        "hourwing_label_index_series": [
+          134350,
+          134765,
+          130885
+        ],
+        "hourwing_tablet_maintenance_checkpoint_rows_total": [
+          871658,
+          863489,
+          838339
+        ],
+        "hourwing_primary_write_replica_calls_total": [
+          68,
+          67,
+          67
+        ],
+        "hourwing_tablet_maintenance_pending_durable_staging_rows": [
+          68792,
+          79866,
+          77856
+        ],
+        "hourwing_tablet_maintenance_closed_wal_segments": [
+          5,
+          4,
+          5
+        ],
+        "hourwing_tablet_maintenance_failed": [
+          0,
+          0,
+          0
+        ],
+        "hourwing_storage_rate_queries_total": [
+          10,
+          11,
+          12
+        ],
+        "hourwing_tablet_maintenance_steps_total": [
+          23,
+          23,
+          22
+        ],
+        "hourwing_tablet_maintenance_busy_steps_total": [
+          0,
+          0,
+          0
+        ],
+        "hourwing_tablet_maintenance_expansion_deferrals_total": [
+          0,
+          0,
+          0
+        ]
       },
-      {
-        "label": "常态混跑（40 QPS 目标）",
-        "label_en": "Normal Mixed Load (40 QPS target)",
-        "duration": "15.0 min (900s)",
-        "samples_acked": 6000000,
-        "write_errors": 0,
-        "write_p99_ms": 342.9,
-        "queries_ok": 23322,
-        "query_errors": 0,
-        "query_p99_ms": 2735.0,
-        "query_503": 84,
-        "fault_window_errors": 0
+      "verified_pairs": 64,
+      "lag_ms": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "write_ms": [
+        50.4,
+        64.28,
+        60.55,
+        101.23,
+        106.6,
+        73.51,
+        65.19,
+        64.32,
+        79.23,
+        56.21,
+        79.24,
+        64.22,
+        60.3,
+        59.33,
+        60.85,
+        100.57,
+        65.59,
+        55.42,
+        96.55,
+        55.81,
+        67.04,
+        83,
+        70.14,
+        87.52,
+        65.26,
+        75.74,
+        89.47,
+        66.58,
+        74.68,
+        65.24,
+        72.41,
+        125.51,
+        68.54,
+        65.16,
+        59.09,
+        63.18,
+        60.42,
+        61.98,
+        61.14,
+        84.12,
+        52.04,
+        60.33,
+        99.16,
+        63.44,
+        79.27,
+        71.52,
+        63.05,
+        72.16,
+        62.4,
+        66.75
+      ],
+      "read_ms": [
+        8.93,
+        36.17,
+        35.54,
+        33.7,
+        38.21,
+        40.92,
+        7.96,
+        36.63,
+        31.36,
+        10.87,
+        41.39,
+        37.64,
+        15.45,
+        36.44,
+        35.09,
+        15.37,
+        39.92,
+        35.91,
+        16.07,
+        41.17,
+        42.69,
+        16.51,
+        42.38,
+        43.53,
+        15.32,
+        40.02,
+        45.98,
+        10.05,
+        44.09,
+        48.08,
+        9.55,
+        48.7,
+        59.01,
+        14.95,
+        47.36,
+        54.98,
+        12.85,
+        49.83,
+        63.22,
+        16.57,
+        50.3,
+        56.84,
+        17.68,
+        48.48,
+        59.05,
+        14.57,
+        55.13,
+        75.84,
+        16.47,
+        49.38
+      ]
+    },
+    {
+      "nodes": 4,
+      "join_s": 7.006,
+      "duration_s": 10.003,
+      "first_wave": 7,
+      "waves": 2,
+      "late_waves": 0,
+      "max_lag_ms": 0,
+      "write_batches": 20,
+      "write": {
+        "p50_ms": 77.17,
+        "p99_ms": 135.31
       },
-      {
-        "label": "峰值突发（90 QPS / 48 并发 + TTL 启动）",
-        "label_en": "Peak Burst (90 QPS / 48 inflight + TTL active)",
-        "duration": "6.0 min (360s)",
-        "samples_acked": 2400000,
-        "write_errors": 0,
-        "write_p99_ms": 567.8,
-        "queries_ok": 9377,
-        "query_errors": 0,
-        "query_p99_ms": 3755.7,
-        "query_503": 135,
-        "fault_window_errors": 0
+      "acked_samples_s": 39988,
+      "queries": 20,
+      "read": {
+        "p50_ms": 53.94,
+        "p99_ms": 76.28
       },
-      {
-        "label": "恢复 + SIGTERM/SIGKILL 双故障注入",
-        "label_en": "Recovery + SIGTERM / SIGKILL Faults",
-        "duration": "6.0 min (360s)",
-        "samples_acked": 2400000,
-        "write_errors": 0,
-        "write_p99_ms": 333.9,
-        "queries_ok": 9231,
-        "query_errors": 0,
-        "query_p99_ms": 2118.9,
-        "query_503": 36,
-        "fault_window_errors": 33
-      }
-    ],
-    "callout": "30 分钟（1,807.2s）单机三节点混跑实测（10 万活跃序列，与 200 万序列饱和写入非同一场景）：持续 RF=2 同步 WAL 写入与混合 PromQL/录制规则/标签发现并发运行零毒化、零维护失败；本次 30 分钟观测期内，三节点总 RSS 在 48 并发突发阶段达峰值 1,499.5 MiB 后回落并稳定在 1,020–1,168 MiB 区间（仅代表本 30 分钟负载下的观测走势）；15m Retention TTL 在第 18 分钟自动触发，总占盘从 42.22 MiB 回落至 29.81 MiB；Node 2 优雅 SIGTERM（退出码 0，2.623s 恢复）与 Node 3 强杀 SIGKILL（0.437s 恢复）后 39/39 保留期内跨入口账本核对零缺失、零错值。查询互斥分类汇总（总计 44,011 次 = 43,723 成功 + 255 非故障窗 HTTP 503 + 33 故障注入窗错误 + 0 稳态意外错）：整体成功率 99.35%、非故障窗过载保护 503 占比 0.58%、故障注入窗失败占比 0.07%、写入错误率 0%；各阶段查询延迟 p99 仅统计成功完成请求。",
-    "callout_en": "30-minute (1,807.2s) single-host 3-node RF=2 soak (100k active series; distinct workload from the 2M-series saturation write benchmark) recorded zero storage poisoning and zero maintenance failures. During this 30-minute run, combined 3-node RSS peaked at 1,499.5 MiB under the 48-way burst and settled back to 1,020–1,168 MiB (observed 30-minute trend). Live 15m Retention TTL reclaimed expired L1 parts from minute 18, reducing total disk from 42.22 MiB peak to 29.81 MiB. After Node 2 graceful SIGTERM (exit 0, 2.623s recovery) and Node 3 abrupt SIGKILL (0.437s recovery), 39/39 in-retention ledger audits matched across all entry nodes with 0 missing or corrupted values. Mutually exclusive query breakdown (44,011 total = 43,723 OK + 255 non-fault HTTP 503 + 33 fault-window errors + 0 steady unexpected errors): 99.35% overall success, 0.58% non-fault HTTP 503 overload rejection, 0.07% fault-injection-window errors, 0% write errors; query p99 latencies reflect succeeded requests only.",
-    "evidence_fingerprints": [
-      {
-        "label": "Hourwing v9 (5190baa) Linux Release ELF",
-        "sha256": "43fe57812aa7ef9460d1e6aceed00861073721173616eeba2d4780b26a49e494"
+      "panels": {
+        "single": {
+          "p50_ms": 10.78,
+          "p99_ms": 17.23
+        },
+        "instance": {
+          "p50_ms": 58.23,
+          "p99_ms": 65.81
+        },
+        "range": {
+          "p50_ms": 60.83,
+          "p99_ms": 76.28
+        }
       },
-      {
-        "label": "30 分钟稳态与 Retention TTL 长测 summary.json",
-        "sha256": "cf117ff2e17b5dbe2e91839a19b79080d032052071744f734daf1b27fb23081d"
+      "active_series": [
+        50001,
+        50018,
+        49988,
+        49993
+      ],
+      "primaries": [
+        16,
+        16,
+        16,
+        16
+      ],
+      "secondaries": [
+        16,
+        16,
+        16,
+        16
+      ],
+      "max_imbalance_pct": 0.04,
+      "telemetry": {
+        "hourwing_series_directory_entries": [
+          100261,
+          100073,
+          99462,
+          100204
+        ],
+        "hourwing_active_series": [
+          50001,
+          50018,
+          49988,
+          49993
+        ],
+        "hourwing_primary_write_queue_bytes": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "hourwing_label_index_series": [
+          100261,
+          100073,
+          99462,
+          100204
+        ],
+        "hourwing_tablet_maintenance_checkpoint_rows_total": [
+          871658,
+          863489,
+          838339,
+          0
+        ],
+        "hourwing_primary_write_replica_calls_total": [
+          103,
+          102,
+          102,
+          21
+        ],
+        "hourwing_tablet_maintenance_pending_durable_staging_rows": [
+          252551,
+          258153,
+          264214,
+          150280
+        ],
+        "hourwing_tablet_maintenance_closed_wal_segments": [
+          5,
+          4,
+          5,
+          0
+        ],
+        "hourwing_tablet_maintenance_failed": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "hourwing_storage_rate_queries_total": [
+          14,
+          16,
+          16,
+          0
+        ],
+        "hourwing_tablet_maintenance_steps_total": [
+          23,
+          23,
+          22,
+          0
+        ],
+        "hourwing_tablet_maintenance_busy_steps_total": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "hourwing_tablet_maintenance_expansion_deferrals_total": [
+          9,
+          9,
+          8,
+          6
+        ]
       },
-      {
-        "label": "30 分钟 60 点遥测时间线 telemetry.jsonl",
-        "sha256": "de467dca2462e44cd8e68cc4dfb95a3dad179fdcabc438084ee261a1a223cf64"
+      "verified_pairs": 64,
+      "lag_ms": [
+        0,
+        0
+      ],
+      "write_ms": [
+        62.74,
+        53.12,
+        77.17,
+        62.62,
+        54.19,
+        100.32,
+        83.63,
+        88.34,
+        96.35,
+        135.31,
+        120.48,
+        113.54,
+        67.17,
+        102.73,
+        77.04,
+        81.32,
+        70.52,
+        75.41,
+        81.57,
+        64.38
+      ],
+      "read_ms": [
+        10.78,
+        58.23,
+        60.71,
+        10.77,
+        60.93,
+        76.28,
+        17.23,
+        58.91,
+        65.59,
+        6.65,
+        65.81,
+        69.75,
+        11.66,
+        53.94,
+        54.84,
+        15.52,
+        43.02,
+        60.83,
+        10.78,
+        38.73
+      ]
+    },
+    {
+      "nodes": 4,
+      "join_s": null,
+      "duration_s": 25.014,
+      "first_wave": 9,
+      "waves": 5,
+      "late_waves": 0,
+      "max_lag_ms": 0,
+      "write_batches": 50,
+      "write": {
+        "p50_ms": 85.53,
+        "p99_ms": 182.24
       },
-      {
-        "label": "长测驱动脚本 soak_30m.py",
-        "sha256": "fb008d083dbe0ffd2005f8296044b2d3f72058b523dcdae62d56409c289b186e"
-      }
-    ],
-    "query_totals": {
-      "total_requests": 44011,
-      "ok": 43723,
-      "ok_pct": 99.35,
-      "throttled_503_outside_fault": 255,
-      "throttled_503_pct": 0.58,
-      "fault_window_errors": 33,
-      "fault_window_errors_pct": 0.07,
-      "steady_unexpected_errors": 0,
-      "mutually_exclusive_buckets": true,
-      "latency_percentiles_scope": "succeeded_requests_only",
-      "classification_note": "In soak_30m.py, exceptions are routed into mutually exclusive buckets: fault_window_errors (33, during Node 2 SIGTERM / Node 3 SIGKILL windows) vs throttled_503_outside_fault (255, HTTP 503 overload outside fault windows) vs steady_unexpected_errors (0). Total = 43,723 + 255 + 33 + 0 = 44,011."
+      "acked_samples_s": 39977,
+      "queries": 50,
+      "read": {
+        "p50_ms": 55.7,
+        "p99_ms": 97.14
+      },
+      "panels": {
+        "single": {
+          "p50_ms": 16.05,
+          "p99_ms": 18.11
+        },
+        "instance": {
+          "p50_ms": 56.86,
+          "p99_ms": 65.32
+        },
+        "range": {
+          "p50_ms": 66.06,
+          "p99_ms": 97.14
+        }
+      },
+      "active_series": [
+        50001,
+        50018,
+        49988,
+        49993
+      ],
+      "primaries": [
+        16,
+        16,
+        16,
+        16
+      ],
+      "secondaries": [
+        16,
+        16,
+        16,
+        16
+      ],
+      "max_imbalance_pct": 0.04,
+      "telemetry": {
+        "hourwing_series_directory_entries": [
+          100261,
+          100073,
+          99462,
+          100204
+        ],
+        "hourwing_active_series": [
+          50001,
+          50018,
+          49988,
+          49993
+        ],
+        "hourwing_primary_write_queue_bytes": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "hourwing_label_index_series": [
+          100261,
+          100073,
+          99462,
+          100204
+        ],
+        "hourwing_tablet_maintenance_checkpoint_rows_total": [
+          1577846,
+          1574364,
+          1552499,
+          598786
+        ],
+        "hourwing_primary_write_replica_calls_total": [
+          203,
+          202,
+          202,
+          171
+        ],
+        "hourwing_tablet_maintenance_pending_durable_staging_rows": [
+          47668,
+          47643,
+          47364,
+          52514
+        ],
+        "hourwing_tablet_maintenance_closed_wal_segments": [
+          3,
+          3,
+          3,
+          3
+        ],
+        "hourwing_tablet_maintenance_failed": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "hourwing_storage_rate_queries_total": [
+          14,
+          33,
+          32,
+          0
+        ],
+        "hourwing_tablet_maintenance_steps_total": [
+          41,
+          41,
+          40,
+          19
+        ],
+        "hourwing_tablet_maintenance_busy_steps_total": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "hourwing_tablet_maintenance_expansion_deferrals_total": [
+          9,
+          9,
+          8,
+          6
+        ]
+      },
+      "verified_pairs": 64,
+      "lag_ms": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "write_ms": [
+        124.61,
+        76.4,
+        72.22,
+        116.31,
+        93.79,
+        88.63,
+        123.41,
+        78.55,
+        70.69,
+        136.55,
+        87.2,
+        94.21,
+        127.52,
+        92.25,
+        107.36,
+        81.16,
+        82.33,
+        140.38,
+        76.14,
+        81.81,
+        107.69,
+        80.04,
+        72.91,
+        106.22,
+        83.52,
+        62.33,
+        124.72,
+        81.16,
+        77.85,
+        118.23,
+        79.22,
+        82.38,
+        84.38,
+        79.37,
+        77.31,
+        159.67,
+        80.45,
+        76.3,
+        182.24,
+        96.24,
+        94.72,
+        177.53,
+        81.3,
+        86.19,
+        87.53,
+        75.57,
+        85.53,
+        71.21,
+        94.69,
+        131.43
+      ],
+      "read_ms": [
+        9.54,
+        49.25,
+        65.59,
+        16.6,
+        45.47,
+        57.26,
+        15.79,
+        52.43,
+        50.06,
+        16.35,
+        52.42,
+        58.09,
+        17.48,
+        55.7,
+        62.75,
+        16.05,
+        56.86,
+        87.47,
+        15.25,
+        59.82,
+        73.59,
+        16.68,
+        50.51,
+        59.27,
+        14.56,
+        58.01,
+        97.14,
+        17.59,
+        53.27,
+        77.58,
+        18.11,
+        65.32,
+        69.53,
+        17.78,
+        64.55,
+        72.49,
+        12.85,
+        62.13,
+        67.54,
+        16.7,
+        63.42,
+        66.06,
+        15.82,
+        63.89,
+        64.05,
+        15.86,
+        56.53,
+        76.85,
+        15.01,
+        59.16
+      ]
+    },
+    {
+      "nodes": 5,
+      "join_s": 8.041,
+      "duration_s": 10.004,
+      "first_wave": 14,
+      "waves": 2,
+      "late_waves": 0,
+      "max_lag_ms": 0,
+      "write_batches": 20,
+      "write": {
+        "p50_ms": 99.86,
+        "p99_ms": 431.37
+      },
+      "acked_samples_s": 39984,
+      "queries": 20,
+      "read": {
+        "p50_ms": 62.79,
+        "p99_ms": 195.84
+      },
+      "panels": {
+        "single": {
+          "p50_ms": 16.99,
+          "p99_ms": 38.17
+        },
+        "instance": {
+          "p50_ms": 64.72,
+          "p99_ms": 122.76
+        },
+        "range": {
+          "p50_ms": 74.38,
+          "p99_ms": 195.84
+        }
+      },
+      "active_series": [
+        40366,
+        40398,
+        40422,
+        40406,
+        38408
+      ],
+      "primaries": [
+        13,
+        13,
+        13,
+        13,
+        12
+      ],
+      "secondaries": [
+        13,
+        13,
+        13,
+        13,
+        12
+      ],
+      "max_imbalance_pct": 3.98,
+      "telemetry": {
+        "hourwing_series_directory_entries": [
+          81129,
+          81213,
+          80703,
+          81192,
+          75763
+        ],
+        "hourwing_active_series": [
+          40366,
+          40398,
+          40422,
+          40406,
+          38408
+        ],
+        "hourwing_primary_write_queue_bytes": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hourwing_label_index_series": [
+          81129,
+          81213,
+          80703,
+          81192,
+          75763
+        ],
+        "hourwing_tablet_maintenance_checkpoint_rows_total": [
+          1577846,
+          1574364,
+          1552499,
+          623852,
+          0
+        ],
+        "hourwing_primary_write_replica_calls_total": [
+          258,
+          257,
+          257,
+          246,
+          32
+        ],
+        "hourwing_tablet_maintenance_pending_durable_staging_rows": [
+          199980,
+          203502,
+          199782,
+          189236,
+          113677
+        ],
+        "hourwing_tablet_maintenance_closed_wal_segments": [
+          3,
+          3,
+          3,
+          3,
+          0
+        ],
+        "hourwing_tablet_maintenance_failed": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hourwing_storage_rate_queries_total": [
+          14,
+          40,
+          38,
+          0,
+          0
+        ],
+        "hourwing_tablet_maintenance_steps_total": [
+          41,
+          41,
+          40,
+          20,
+          0
+        ],
+        "hourwing_tablet_maintenance_busy_steps_total": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hourwing_tablet_maintenance_expansion_deferrals_total": [
+          19,
+          19,
+          18,
+          15,
+          6
+        ]
+      },
+      "verified_pairs": 64,
+      "lag_ms": [
+        0,
+        0
+      ],
+      "write_ms": [
+        78.9,
+        83.78,
+        81.17,
+        94.56,
+        80.34,
+        82.77,
+        125.58,
+        86.43,
+        124.93,
+        173.54,
+        104.29,
+        154.98,
+        78.71,
+        431.37,
+        224.61,
+        126.22,
+        87,
+        99.86,
+        143.94,
+        155.87
+      ],
+      "read_ms": [
+        9.03,
+        62.79,
+        71.95,
+        16.19,
+        52.86,
+        72.56,
+        18.6,
+        64.72,
+        74.38,
+        16.99,
+        59.38,
+        87.68,
+        18.75,
+        122.76,
+        195.84,
+        38.17,
+        81.19,
+        96.75,
+        13.59,
+        116.39
+      ]
+    },
+    {
+      "nodes": 5,
+      "join_s": null,
+      "duration_s": 25.01,
+      "first_wave": 16,
+      "waves": 5,
+      "late_waves": 0,
+      "max_lag_ms": 0,
+      "write_batches": 50,
+      "write": {
+        "p50_ms": 137.53,
+        "p99_ms": 431.46
+      },
+      "acked_samples_s": 39984,
+      "queries": 50,
+      "read": {
+        "p50_ms": 70.63,
+        "p99_ms": 358.6
+      },
+      "panels": {
+        "single": {
+          "p50_ms": 18.1,
+          "p99_ms": 358.6
+        },
+        "instance": {
+          "p50_ms": 91.79,
+          "p99_ms": 336.75
+        },
+        "range": {
+          "p50_ms": 97.52,
+          "p99_ms": 223.85
+        }
+      },
+      "active_series": [
+        40366,
+        40398,
+        40422,
+        40406,
+        38408
+      ],
+      "primaries": [
+        13,
+        13,
+        13,
+        13,
+        12
+      ],
+      "secondaries": [
+        13,
+        13,
+        13,
+        13,
+        12
+      ],
+      "max_imbalance_pct": 3.98,
+      "telemetry": {
+        "hourwing_series_directory_entries": [
+          81129,
+          81213,
+          80703,
+          81192,
+          75763
+        ],
+        "hourwing_active_series": [
+          40366,
+          40398,
+          40422,
+          40406,
+          38408
+        ],
+        "hourwing_primary_write_queue_bytes": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hourwing_label_index_series": [
+          81129,
+          81213,
+          80703,
+          81192,
+          75763
+        ],
+        "hourwing_tablet_maintenance_checkpoint_rows_total": [
+          2155261,
+          2139424,
+          2111674,
+          1189180,
+          462056
+        ],
+        "hourwing_primary_write_replica_calls_total": [
+          408,
+          407,
+          407,
+          446,
+          232
+        ],
+        "hourwing_tablet_maintenance_pending_durable_staging_rows": [
+          28210,
+          44507,
+          44122,
+          29868,
+          30436
+        ],
+        "hourwing_tablet_maintenance_closed_wal_segments": [
+          3,
+          3,
+          3,
+          4,
+          2
+        ],
+        "hourwing_tablet_maintenance_failed": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hourwing_storage_rate_queries_total": [
+          21,
+          47,
+          45,
+          6,
+          6
+        ],
+        "hourwing_tablet_maintenance_steps_total": [
+          58,
+          58,
+          57,
+          37,
+          18
+        ],
+        "hourwing_tablet_maintenance_busy_steps_total": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hourwing_tablet_maintenance_expansion_deferrals_total": [
+          19,
+          19,
+          18,
+          16,
+          7
+        ]
+      },
+      "verified_pairs": 64,
+      "lag_ms": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "write_ms": [
+        100.17,
+        133.69,
+        131.07,
+        105.83,
+        152.77,
+        266.36,
+        213.06,
+        130.87,
+        146.04,
+        250.74,
+        115.92,
+        98.06,
+        119.09,
+        89.9,
+        93.22,
+        142.21,
+        94.16,
+        92.88,
+        159.24,
+        96.32,
+        93.24,
+        116.34,
+        91.66,
+        106.5,
+        139.4,
+        136.06,
+        154.64,
+        137.58,
+        114.8,
+        124.19,
+        431.46,
+        420.47,
+        222.97,
+        355.41,
+        127.4,
+        283.19,
+        156,
+        104.61,
+        208.08,
+        153.89,
+        133.59,
+        227.53,
+        374.08,
+        374.03,
+        152.14,
+        137.53,
+        140.51,
+        172.6,
+        146.29,
+        119.38
+      ],
+      "read_ms": [
+        15.62,
+        70.63,
+        89.4,
+        18.1,
+        91.79,
+        118.83,
+        25.46,
+        108,
+        99.54,
+        16.88,
+        80.83,
+        68.91,
+        11.01,
+        54.58,
+        58.85,
+        8.03,
+        68.38,
+        74.75,
+        13.5,
+        60.2,
+        65.05,
+        16.43,
+        57.45,
+        71.03,
+        11.81,
+        56.77,
+        97.52,
+        6.64,
+        70.37,
+        71.19,
+        358.6,
+        336.75,
+        120.04,
+        80.8,
+        98.88,
+        223.85,
+        36,
+        95.46,
+        122.4,
+        35.98,
+        129.97,
+        182.93,
+        23.41,
+        282.4,
+        106.42,
+        40.89,
+        92.99,
+        119.92,
+        50.24,
+        116.37
+      ]
+    },
+    {
+      "nodes": 6,
+      "join_s": 8.834,
+      "duration_s": 10.007,
+      "first_wave": 21,
+      "waves": 2,
+      "late_waves": 0,
+      "max_lag_ms": 0,
+      "write_batches": 20,
+      "write": {
+        "p50_ms": 134.79,
+        "p99_ms": 909.23
+      },
+      "acked_samples_s": 39971,
+      "queries": 20,
+      "read": {
+        "p50_ms": 109.84,
+        "p99_ms": 542.06
+      },
+      "panels": {
+        "single": {
+          "p50_ms": 23.5,
+          "p99_ms": 451.58
+        },
+        "instance": {
+          "p50_ms": 120.45,
+          "p99_ms": 542.06
+        },
+        "range": {
+          "p50_ms": 121.94,
+          "p99_ms": 169.71
+        }
+      },
+      "active_series": [
+        34080,
+        34046,
+        31288,
+        34047,
+        35156,
+        31383
+      ],
+      "primaries": [
+        11,
+        11,
+        10,
+        11,
+        11,
+        10
+      ],
+      "secondaries": [
+        9,
+        11,
+        12,
+        11,
+        11,
+        10
+      ],
+      "max_imbalance_pct": 6.14,
+      "telemetry": {
+        "hourwing_series_directory_entries": [
+          62384,
+          68510,
+          68203,
+          68662,
+          69455,
+          62786
+        ],
+        "hourwing_active_series": [
+          34080,
+          34046,
+          31288,
+          34047,
+          35156,
+          31383
+        ],
+        "hourwing_primary_write_queue_bytes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hourwing_label_index_series": [
+          62384,
+          68510,
+          68203,
+          68662,
+          69455,
+          62786
+        ],
+        "hourwing_tablet_maintenance_checkpoint_rows_total": [
+          2155261,
+          2163834,
+          2135930,
+          1189180,
+          462056,
+          0
+        ],
+        "hourwing_primary_write_replica_calls_total": [
+          482,
+          481,
+          481,
+          535,
+          326,
+          25
+        ],
+        "hourwing_tablet_maintenance_pending_durable_staging_rows": [
+          142677,
+          154559,
+          150960,
+          163445,
+          168705,
+          87893
+        ],
+        "hourwing_tablet_maintenance_closed_wal_segments": [
+          3,
+          2,
+          2,
+          4,
+          2,
+          0
+        ],
+        "hourwing_tablet_maintenance_failed": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hourwing_storage_rate_queries_total": [
+          24,
+          50,
+          48,
+          8,
+          8,
+          0
+        ],
+        "hourwing_tablet_maintenance_steps_total": [
+          58,
+          59,
+          58,
+          37,
+          18,
+          0
+        ],
+        "hourwing_tablet_maintenance_busy_steps_total": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hourwing_tablet_maintenance_expansion_deferrals_total": [
+          28,
+          27,
+          27,
+          26,
+          17,
+          6
+        ]
+      },
+      "verified_pairs": 64,
+      "lag_ms": [
+        0,
+        0
+      ],
+      "write_ms": [
+        91.14,
+        216.75,
+        151.79,
+        125.65,
+        159.57,
+        254.82,
+        92.15,
+        181.48,
+        311.46,
+        132.9,
+        134.79,
+        119.38,
+        151.26,
+        148.08,
+        124.87,
+        909.23,
+        453.01,
+        108.06,
+        102.77,
+        116.01
+      ],
+      "read_ms": [
+        21.88,
+        109.84,
+        169.71,
+        71.44,
+        160.59,
+        101.37,
+        18.37,
+        120.45,
+        146.61,
+        23.5,
+        116.47,
+        105.16,
+        41.98,
+        186.08,
+        145.28,
+        451.58,
+        542.06,
+        121.94,
+        20.43,
+        87.41
+      ]
+    },
+    {
+      "nodes": 6,
+      "join_s": null,
+      "duration_s": 25.007,
+      "first_wave": 23,
+      "waves": 5,
+      "late_waves": 0,
+      "max_lag_ms": 0,
+      "write_batches": 50,
+      "write": {
+        "p50_ms": 158.08,
+        "p99_ms": 354.33
+      },
+      "acked_samples_s": 39989,
+      "queries": 50,
+      "read": {
+        "p50_ms": 74.67,
+        "p99_ms": 292.92
+      },
+      "panels": {
+        "single": {
+          "p50_ms": 17.96,
+          "p99_ms": 103.3
+        },
+        "instance": {
+          "p50_ms": 82.64,
+          "p99_ms": 266.88
+        },
+        "range": {
+          "p50_ms": 96.53,
+          "p99_ms": 292.92
+        }
+      },
+      "active_series": [
+        34080,
+        34046,
+        31288,
+        34047,
+        35156,
+        31383
+      ],
+      "primaries": [
+        11,
+        11,
+        10,
+        11,
+        11,
+        10
+      ],
+      "secondaries": [
+        9,
+        11,
+        12,
+        11,
+        11,
+        10
+      ],
+      "max_imbalance_pct": 6.14,
+      "telemetry": {
+        "hourwing_series_directory_entries": [
+          62384,
+          68510,
+          68203,
+          68662,
+          69455,
+          62786
+        ],
+        "hourwing_active_series": [
+          34080,
+          34046,
+          31288,
+          34047,
+          35156,
+          31383
+        ],
+        "hourwing_primary_write_queue_bytes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hourwing_label_index_series": [
+          62384,
+          68510,
+          68203,
+          68662,
+          69455,
+          62786
+        ],
+        "hourwing_tablet_maintenance_checkpoint_rows_total": [
+          2575055,
+          2617180,
+          2584573,
+          1658386,
+          933999,
+          364092
+        ],
+        "hourwing_primary_write_replica_calls_total": [
+          682,
+          681,
+          681,
+          735,
+          576,
+          275
+        ],
+        "hourwing_tablet_maintenance_pending_durable_staging_rows": [
+          34803,
+          43763,
+          43332,
+          37549,
+          44037,
+          37731
+        ],
+        "hourwing_tablet_maintenance_closed_wal_segments": [
+          3,
+          3,
+          3,
+          2,
+          3,
+          2
+        ],
+        "hourwing_tablet_maintenance_failed": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hourwing_storage_rate_queries_total": [
+          29,
+          56,
+          54,
+          13,
+          13,
+          6
+        ],
+        "hourwing_tablet_maintenance_steps_total": [
+          74,
+          74,
+          72,
+          53,
+          33,
+          15
+        ],
+        "hourwing_tablet_maintenance_busy_steps_total": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hourwing_tablet_maintenance_expansion_deferrals_total": [
+          29,
+          29,
+          29,
+          27,
+          19,
+          8
+        ]
+      },
+      "verified_pairs": 64,
+      "lag_ms": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "write_ms": [
+        187.2,
+        339.54,
+        146.1,
+        103.95,
+        109.84,
+        163.41,
+        109.85,
+        111.54,
+        140.07,
+        207.02,
+        158.08,
+        187.78,
+        123.25,
+        98.6,
+        163.25,
+        174.3,
+        109.35,
+        179.4,
+        240.11,
+        178.34,
+        354.33,
+        183.8,
+        88.97,
+        142.13,
+        165.04,
+        114.71,
+        93.85,
+        192.11,
+        279.38,
+        94.91,
+        94.04,
+        120.35,
+        127.28,
+        120.09,
+        175.33,
+        106.83,
+        108.86,
+        184,
+        91.93,
+        100.48,
+        192.1,
+        172.08,
+        146.14,
+        162.02,
+        217.87,
+        184.49,
+        188.19,
+        209.14,
+        137.98,
+        162.92
+      ],
+      "read_ms": [
+        14.84,
+        266.88,
+        145.95,
+        27,
+        99.86,
+        131.26,
+        33.96,
+        97.6,
+        96.53,
+        103.3,
+        126.64,
+        111.87,
+        20.99,
+        74.67,
+        96.74,
+        22.69,
+        75.26,
+        185.12,
+        43.97,
+        156.48,
+        292.92,
+        11.5,
+        66.12,
+        88.76,
+        13.76,
+        61.51,
+        78.52,
+        13.36,
+        83.97,
+        73.81,
+        17.96,
+        61.92,
+        74.59,
+        10.01,
+        79.84,
+        73.92,
+        15.34,
+        58.39,
+        70.2,
+        10.79,
+        63.02,
+        97.76,
+        99.42,
+        82.64,
+        113.15,
+        20.13,
+        83.09,
+        90.01,
+        16.19,
+        151.13
+      ]
     }
-  }
+  ],
+  "acknowledged_points": 5600000,
+  "verified_points": 5600000,
+  "query_errors": 0,
+  "write_errors": 0,
+  "within_deadlines": true
 }

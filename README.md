@@ -1,5 +1,7 @@
 # Hourwing UI
 
+[![Hourwing](brand/hourwing-og.png)](https://hourwing.com/)
+
 Public web portal, structured benchmark report, and zero-dependency native cluster console for **[Hourwing](https://github.com/hourwing/hourwing)** — a strong-durability distributed time series database written in Rust.
 
 English | [简体中文](README.zh-CN.md)
@@ -15,24 +17,26 @@ English | [简体中文](README.zh-CN.md)
 
 ### Option 1 — Bundled with Hourwing Docker Compose (Recommended)
 
-In the [Hourwing](https://github.com/hourwing/hourwing) repository, `deploy/docker-compose/` bundles the native console directly alongside the 3-node RF=2 cluster, Prometheus, and Grafana:
+In the [Hourwing](https://github.com/hourwing/hourwing) repository, `deploy/docker-compose/` bundles the home page, console, and read-only benchmark report alongside the three-node RF=2 cluster, Prometheus, and Grafana.
 
 ```bash
 git clone https://github.com/hourwing/hourwing.git
 cd hourwing/deploy/docker-compose
 docker compose up -d --build --wait
-# Open http://localhost:18381/console/ and http://localhost:3000/d/hourwing-overview
+# Open http://localhost:18381/console/#query and http://localhost:3000/d/hourwing-overview
 ```
 
-### Option 2 — Attach to Any Running Hourwing Node or Gateway (Zero Dependencies)
+[Home](http://localhost:18381/), [Benchmarks](http://localhost:18381/bench/), and [Console](http://localhost:18381/console/) stay local. The benchmark report uses checked-in results and cannot submit work to your cluster.
 
-If you run Hourwing natively (single-process dev mode or a 3-host cluster), serve `/console/` directly with Python 3 (no Node/npm build step, no Docker required):
+### Option 2 — Connect to an Hourwing HTTP endpoint
+
+Point the Python 3 server at a running query ingress or gateway. There is no Node build step.
 
 ```bash
 git clone https://github.com/hourwing/hourwing-ui.git
 cd hourwing-ui
 python3 serve_console.py --hourwing-url http://127.0.0.1:9201 --port 18381
-# Open http://127.0.0.1:18381/console/
+# Open http://127.0.0.1:18381/console/#query
 ```
 
 For clusters with strict Bearer authentication (`require_route_key: true`), pass `--bearer-token-file /path/to/admin.token`.
@@ -43,10 +47,12 @@ For clusters with strict Bearer authentication (`require_route_key: true`), pass
 
 All pages support instant `EN / 中文` switching (including `?lang=en|zh`), enforce a strict `Content-Security-Policy` (no inline scripts or styles), and require zero frontend build step:
 
-- **`/` (`portal.html`, `portal.js`, `portal.css`)** — Project overview, required vs optional component architecture, durability contract & verification boundary, multi-mode deployment quickstart (Docker Compose / Binary / Kubernetes), architecture comparison, and live benchmark cards synced from `/bench/api/evolution`.
-- **`/bench/` (`index.html`, `evolution.js`, `live.css`, `evolution.json`)** — Structured benchmark report comparing Hourwing vs VictoriaMetrics Cluster across 2M-series 60s post-cold-write ingest, write p99, CPU/RSS efficiency, prefilled 5m instant `sum()` & 10× multi-tenant isolation, 30-minute soak + live Retention TTL, SHA-256 evidence fingerprints, and an optional small-sample visitor acceptance run (`POST /bench/api/run`).
-- **`/console/` (`console.html`, `console.js`, `console.css`)** — Zero-dependency native cluster console reading `/api/v1/status/cluster` and the isolated `hourwing-internal` self-monitoring scope directly to inspect Gateway/Storage roles, Raft consensus, RF=2 tablet placement, RouteKey cardinality, and live PromQL queries.
-- **`/grafana/`** — Proxied to an independent external Prometheus + Grafana stack for live curves and anonymous read-only PromQL Explore (`/grafana/explore`).
+- [Home](https://hourwing.com/) explains when a write is acknowledged. The offline switch only changes the illustration. Copy the setup, query, and stop commands to try the stack locally.
+- [Console](https://hourwing.com/console/#overview) shows active series, memory, and replica health by node. Select a tablet to inspect its lease, epoch, and committed positions. Open [PromQL](https://hourwing.com/console/#query) to run `hourwing_self_up` on an engine with self-monitoring enabled.
+- [Benchmarks](https://hourwing.com/bench/) reads the checked-in [evolution.json](evolution.json). Select a stage to inspect series distribution, or switch between p50 and p99. The download includes the engine revision, binary digest, request latencies, and each collection deadline.
+- [Grafana](https://hourwing.com/grafana/) provides range queries on the hosted site. The standalone Python server hides this link.
+
+The Python command above serves [Home](http://127.0.0.1:18381/), [Benchmarks](http://127.0.0.1:18381/bench/) and [PromQL](http://127.0.0.1:18381/console/#query) on one port. The first two pages load from static files. The console requires a reachable Hourwing instance. The optional sample writer is only available through a local benchmark backend with an isolated runner.
 
 ---
 
@@ -94,6 +100,15 @@ python3 -m unittest test_ui_release.py test_http_rollback.py test_live_benchmark
 node --check portal.js
 node --check evolution.js
 node --check console.js
+```
+
+The browser tests load local fixtures. Install the test runner separately and set the path to Chrome. The site has no runtime dependency on Playwright.
+
+```bash
+runner=$(mktemp -d)
+npm install --prefix "$runner" --ignore-scripts --no-fund --no-audit --no-package-lock playwright-core@1.57.0
+HOURWING_PLAYWRIGHT="$runner/node_modules/playwright-core" \
+HOURWING_CHROMIUM="$(command -v google-chrome)" node deploy/test-ui.mjs
 ```
 
 ## License

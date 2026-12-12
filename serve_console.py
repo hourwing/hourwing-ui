@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Zero-dependency local HTTP server for the Hourwing Native Console (/console/).
 
-Serves the static console assets from this checkout and proxies read-only GET
+Serves the portal, measurement report and console from this checkout and proxies read-only GET
 status/query endpoints to any running Hourwing node or gateway.
 
 Usage:
@@ -26,6 +26,13 @@ CSP = (
 )
 
 STATIC_ROUTES = {
+    "/": ("portal.html", "text/html; charset=utf-8"),
+    "/portal.js": ("portal.js", "text/javascript; charset=utf-8"),
+    "/portal.css": ("portal.css", "text/css; charset=utf-8"),
+    "/bench/": ("index.html", "text/html; charset=utf-8"),
+    "/bench/evolution.js": ("evolution.js", "text/javascript; charset=utf-8"),
+    "/bench/live.css": ("live.css", "text/css; charset=utf-8"),
+    "/bench/api/evolution": ("evolution.json", "application/json; charset=utf-8"),
     "/console/": ("console.html", "text/html; charset=utf-8"),
     "/console/console.css": ("console.css", "text/css; charset=utf-8"),
     "/console/console.js": ("console.js", "text/javascript; charset=utf-8"),
@@ -94,15 +101,16 @@ class ConsoleHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlsplit(self.path)
         path = parsed.path
-        if path == "/":
-            return self._redirect("/console/", 302)
-        if path == "/console":
-            return self._redirect("/console/", 308)
+        if path in ("/console", "/bench"):
+            return self._redirect(path + "/", 308)
         if path in STATIC_ROUTES:
             rel, mime = STATIC_ROUTES[path]
             file_path = HERE / rel
             if file_path.is_file():
-                return self._send_bytes(200, file_path.read_bytes(), mime)
+                payload = file_path.read_bytes()
+                if mime.startswith("text/html"):
+                    payload = payload.replace(b"<body>", b"<body data-standalone>", 1)
+                return self._send_bytes(200, payload, mime)
             return self._send_bytes(404, b"Not found\n", "text/plain; charset=utf-8")
         if path.startswith("/brand/"):
             name = path[len("/brand/"):]

@@ -15,6 +15,24 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(state({ secondary_caught_up: true, secondary_healthy: false }), "Down");
   assert.equal(state({ secondary_node: null }), "Missing");
   assert.equal(state({ secondary_caught_up: true }), "Synced");
+  const pair = { ...replica, primary_node: 1, primary_lease_valid: true, primary_healthy: true,
+    primary_caught_up: true, secondary_caught_up: true };
+  assert.equal(sandbox.isPairSynced(pair), true);
+  for (const missing of ["primary_node", "primary_lease_valid", "primary_healthy", "primary_caught_up",
+    "secondary_healthy", "secondary_node", "secondary_caught_up", "secondary_committed_seq"]) {
+    assert.equal(sandbox.isPairSynced({ ...pair, [missing]: undefined }), false, missing);
+  }
+  assert.equal(sandbox.isPairSynced({ ...pair, primary_node: pair.secondary_node }), false);
+  const tablets = Array.from({ length: 62 }, (_, tablet_id) => ({ ...pair, tablet_id }));
+  tablets[37].secondary_caught_up = false;
+  assert.equal(sandbox.selectTablets(tablets, "", false, 3).current, 2);
+  assert.equal(sandbox.selectTablets(tablets, "", false, 2).items.length, 14);
+  assert.equal(sandbox.selectTablets(tablets, "", true, 1).items[0].tablet_id, 37);
+  assert.equal(sandbox.selectTablets(tablets, "3", false, 0).total, 1);
+  assert.equal(sandbox.selectTablets(tablets, "3", true, 0).total, 0);
+  const value = [5, "6"];
+  assert.equal(sandbox.queryRows({ resultType: "scalar", result: value })[0].value, value);
+  assert.throws(() => sandbox.queryRows({ resultType: "vector" }));
   assert.equal(sandbox.repairSummary({}), "");
   const repair = { backfill_slices: 2, backfill_rows: 52000, backfill_bytes: 110700838,
     last_backfill_success_ms: 1797048000000,
