@@ -24,9 +24,17 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   }
   const unknown = { ...pair, primary_caught_up: undefined, secondary_caught_up: undefined };
   assert.equal(sandbox.selectTablets([unknown], "", true, 0).total, 0);
+  for (const base of [pair, unknown]) {
+    for (const seq of [25, 27]) {
+      const different = { ...base, secondary_committed_seq: seq };
+      assert.equal(sandbox.pairState(different), "different");
+      assert.equal(sandbox.selectTablets([different], "", true, 0).total, 1);
+      assert.equal(sandbox.pairState({ ...different, primary_lease_valid: false }), "issue");
+    }
+  }
   for (const issue of [{ primary_node: pair.secondary_node }, { primary_node: null }, { secondary_node: null },
     { primary_lease_valid: false }, { primary_healthy: false }, { secondary_healthy: false },
-    { primary_caught_up: false }, { secondary_caught_up: false }, { secondary_committed_seq: 25 }]) {
+    { primary_caught_up: false }, { secondary_caught_up: false }]) {
     assert.equal(sandbox.pairState({ ...unknown, ...issue }), "issue", JSON.stringify(issue));
   }
   const tablets = Array.from({ length: 62 }, (_, tablet_id) => ({ ...pair, tablet_id }));

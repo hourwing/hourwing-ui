@@ -121,12 +121,23 @@ try {
   await page.locator('#plot-type').click();
   assert.match(await page.locator('#load-title').textContent(), /Memory/);
   assert.equal(await page.locator('#coverage-map .ok').count(), 64);
+  tablets[0].secondary_committed_seq++;
+  await page.locator('#refresh-btn').click();
+  await page.locator('#health-pill', { hasText: 'Commit positions differ' }).waitFor();
+  assert.equal(await page.locator('#coverage-map .different').count(), 1);
+  assert.equal(await page.locator('#alerts').textContent(), '1');
   for (const tablet of tablets) {
     delete tablet.primary_caught_up;
     delete tablet.secondary_caught_up;
   }
   await page.locator('#refresh-btn').click();
   await page.locator('#health-pill', { hasText: 'Partial data' }).waitFor();
+  assert.equal(await page.locator('#coverage-tally').textContent(), '63 / 64 matching commit positions');
+  assert.equal(await page.locator('#coverage-map .different').count(), 1);
+  assert.equal(await page.locator('#alerts').textContent(), '1');
+  tablets[0].secondary_committed_seq--;
+  await page.locator('#refresh-btn').click();
+  await page.locator('#coverage-tally', { hasText: '64 / 64 matching commit positions' }).waitFor();
   assert.equal(await page.locator('#coverage-map .unknown').count(), 64);
   assert.equal(await page.locator('#coverage-tally').textContent(), '64 / 64 matching commit positions');
   assert.equal(await page.locator('#alerts').isVisible(), false);
