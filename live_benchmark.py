@@ -294,7 +294,7 @@ class LiveBenchmark:
         with stderr_path.open("wb") as stderr:
             try:
                 return subprocess.Popen(
-                    [str(binary), "--listen", "127.0.0.1:0", "--data-dir", str(data_dir), "--threads", "1"],
+                    [str(binary), "--listen", "127.0.0.1:0", "--tablet-cluster-dir", str(data_dir), "--threads", "1"],
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=stderr,
                 )
             except OSError as exc:

@@ -3,7 +3,10 @@ import http.client
 import json
 import os
 import queue
+import socket
 import struct
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -17,7 +20,7 @@ from benchmark_queries import QUERY_KINDS, QueryOracle
 from benchmark_workload import BUCKET, AckLedger, ServiceWorkload, labels, sample_value
 from live_benchmark import BenchmarkBusy, BenchmarkUnavailable, LiveBenchmark, _Run
 from remote_write import remote_write, varint
-from server import Handler, PageServer
+from server import Engine, Handler, PageServer
 
 
 _ENGINE = '''#!/usr/bin/env python3
@@ -31,7 +34,7 @@ from pathlib import Path
 
 mode = Path(__file__).parent.name
 log_path = Path(__file__).with_name("events.jsonl")
-assert sys.argv[1:4] == ["--listen", "127.0.0.1:0", "--data-dir"]
+assert sys.argv[1:4] == ["--listen", "127.0.0.1:0", "--tablet-cluster-dir"]
 assert sys.argv[5:] == ["--threads", "1"]
 data_dir = Path(sys.argv[4])
 assert data_dir.is_dir() and data_dir.stat().st_mode & 0o077 == 0
@@ -407,29 +410,46 @@ class BenchmarkAccountingTest(unittest.TestCase):
             self.assertGreaterEqual(actual, exact)
             self.assertLessEqual(actual, exact * 1.02)
 
-    def test_disk_splits_persisted_pages_from_index_and_wal(self):
+    def test_sampler_uses_current_engine_counters(self):
+        engine = Engine(0)
+        with patch.object(engine, "request", return_value=b"hourwing_samples_ingested 34\nhourwing_write_requests 1\n"):
+            stats = engine.stats()
+        self.assertEqual((stats["acked"], stats["writes"]), (34, 1))
+
+    def test_disk_counts_only_tablet_wal_segments_once(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / "wal").mkdir()
-            (root / "data").mkdir()
-            (root / "wal/0000.wal").write_bytes(b"x" * 13)
-            (root / "MANIFEST").write_bytes(b"x" * 3)
-            (root / "data/cat-0000.cdc").write_bytes(b"labels")
-            pages, index = b"pages", b"index blocks"
-            fields = [1, 0, 1, 1, 16, 1, 0, 0, 1, 1, 1, 1, 1, 0, 0, len(pages)]
-            metadata = b"".join(map(varint, fields))
-            footer = struct.pack("<QII8s8s", len(pages) + len(index), len(metadata), 0, b"CDBPART1", b"")
-            (root / "data/part-0000.cdp").write_bytes(pages + index + metadata + footer)
+            for number in (1, 2):
+                node = root / f"node-{number}"
+                node.mkdir()
+                (node / "wal-000000000000000a.log").write_bytes(b"wal")
+                (node / "wal-debug.log").write_bytes(b"x")
+                (node / "catalog-0000000000000001-0000000000000002.hwc").write_bytes(b"index")
+                (node / "l0-0000000000000001.part").write_bytes(b"part")
             usage = disk_usage(root)
-            self.assertEqual(usage["wal_bytes"], 13)
-            self.assertEqual(usage["data_bytes"], len(pages))
-            self.assertEqual(usage["index_bytes"], sum(map(len, (b"labels", index, metadata, footer))))
-            self.assertEqual(usage["other_bytes"], 3)
-            self.assertEqual(usage["unclassified_part_bytes"], 0)
-            self.assertEqual(usage["total_bytes"], sum(usage[key] for key in (
-                "wal_bytes", "index_bytes", "data_bytes", "other_bytes",
-            )))
+            self.assertEqual(usage["wal_bytes"], 6)
+            self.assertEqual(usage["index_bytes"], 10)
+            self.assertEqual(usage["unclassified_part_bytes"], 8)
+            self.assertEqual(usage["other_bytes"], 10)
+            self.assertEqual(usage["total_bytes"], 26)
 
+    def test_disk_splits_tablet_pages_from_index(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            node = root / "node-1"
+            node.mkdir()
+            fields = [1, 1, 2, 2, 0, 150, 150, 2, *([1] * 9), 3, 152, 6, 158, 3, *([1] * 9)]
+            metadata = struct.pack("<I", 2) + b"".join(map(varint, fields))
+            footer = struct.pack("<QII8sII", 161, len(metadata), 0, b"HWTBL0P1", 0, 0)
+            (node / "l0-0000000000000001.part").write_bytes(b"x" * 161 + metadata + footer)
+            footer = struct.pack("<QII8sII", 13, 4, 0, b"HWPART01", 0, 0)
+            (node / "l1-0000000000000002.part").write_bytes(b"x" * 17 + footer)
+            usage = disk_usage(root)
+            self.assertEqual(usage["data_bytes"], 150 + 6 + 13)
+            self.assertEqual(usage["index_bytes"], 5 + 4 + len(metadata) + 64)
+            self.assertEqual(usage["other_bytes"], 0)
+            self.assertEqual(usage["unclassified_part_bytes"], 0)
+            self.assertEqual(usage["total_bytes"], usage["data_bytes"] + usage["index_bytes"])
 
 class EvolutionDataTest(unittest.TestCase):
     def test_evolution_dataset_schema_and_references(self):
@@ -542,6 +562,40 @@ class EvolutionDataTest(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("HOURWING_TEST_ENGINE"), "Set HOURWING_TEST_ENGINE to a native-query binary")
 class NativeBenchmarkTest(unittest.TestCase):
+    def test_local_launcher_seeds_current_engine(self):
+        with socket.socket() as page, socket.socket() as database:
+            page.bind(("127.0.0.1", 0))
+            database.bind(("127.0.0.1", 0))
+            port = page.getsockname()[1]
+            engine_port = database.getsockname()[1]
+        with tempfile.TemporaryDirectory() as folder:
+            process = subprocess.Popen([
+                sys.executable, "-B", str(Path(__file__).with_name("run_local.py")),
+                "--engine-bin", os.environ["HOURWING_TEST_ENGINE"], "--state-dir", folder,
+                "--port", str(port), "--engine-port", str(engine_port),
+            ], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            try:
+                deadline = time.monotonic() + 45
+                while time.monotonic() < deadline:
+                    if process.poll() is not None:
+                        self.fail(process.communicate()[0])
+                    try:
+                        page_data = Engine(port).request("GET", "/api/run")
+                        break
+                    except ConnectionRefusedError:
+                        time.sleep(0.1)
+                else:
+                    self.fail("local UI did not start")
+                self.assertNotEqual(json.loads(page_data)["state"], "unavailable")
+                engine = Engine(engine_port)
+                self.assertGreaterEqual(engine.stats()["acked"], 10_060)
+                result = engine.request("GET", "/api/v1/query?query=count(hourwing_demo_signal)")
+                self.assertEqual(json.loads(result)["data"]["result"][0]["value"][1], "10000")
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+                process.communicate(timeout=30)
+
     def wait_for_completion(self, benchmark):
         deadline = time.monotonic() + 12
         while time.monotonic() < deadline:

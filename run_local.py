@@ -36,7 +36,7 @@ def run():
     if args.engine_bin:
         engine_bin = shutil.which(os.path.expanduser(args.engine_bin))
     else:
-        engine_bin = shutil.which("hourwing") or shutil.which("cardinaldb")
+        engine_bin = shutil.which("hourwing")
     if engine_bin is None:
         parser.error("pass the executable path with --engine-bin or add hourwing to PATH")
     engine_bin = str(Path(engine_bin).resolve())
@@ -56,7 +56,7 @@ def run():
                "--engine-port", str(args.engine_port), "--data-dir", str(state / "data"),
                "--benchmark-engine-bin", engine_bin]
     engine = subprocess.Popen([engine_bin, "--listen", f"127.0.0.1:{args.engine_port}",
-                               "--data-dir", str(state / "data"), "--threads", "2"])
+                               "--tablet-cluster-dir", str(state / "data"), "--threads", "2"])
     try:
         for _ in range(60):
             if engine.poll() is not None:
@@ -74,9 +74,10 @@ def run():
             time.sleep(0.1)
         else:
             raise SystemExit("Private engine health check timed out")
-        if not (state / "seeded-v1").exists():
+        marker = state / "seeded-tablet-v1"
+        if not marker.exists():
             subprocess.run([*command, "--seed-once"], check=True)
-            (state / "seeded-v1").touch()
+            marker.touch()
         page = subprocess.Popen(command)
         try:
             while page.poll() is None:

@@ -84,6 +84,9 @@ See **[deploy/LIGHTHOUSE_GATEWAY.md](deploy/LIGHTHOUSE_GATEWAY.md)** for the ful
 ## Local Verification & Tests
 
 ```bash
+# Run the native tests with the current tablet engine from a sibling checkout
+export HOURWING_TEST_ENGINE="$PWD/../hourwing/engine/target/debug/hourwing"
+node test_console.cjs
 # Run Python unit, release-packaging, rollback, and benchmark tests
 python3 -m unittest test_ui_release.py test_http_rollback.py test_live_benchmark.py -v
 

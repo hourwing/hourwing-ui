@@ -61,8 +61,10 @@ python3 serve_console.py --hourwing-url http://127.0.0.1:9201 --port 18381
 ## 本地测试
 
 ```bash
+export HOURWING_TEST_ENGINE="$PWD/../hourwing/engine/target/debug/hourwing"
 python3 -m unittest test_ui_release.py test_http_rollback.py test_live_benchmark.py -v
-node --check portal.js evolution.js console.js
+node --check portal.js && node --check evolution.js && node --check console.js
+node test_console.cjs
 ```
 
 ## 许可证

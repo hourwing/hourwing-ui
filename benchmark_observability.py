@@ -6,6 +6,7 @@ from __future__ import annotations
 import bisect
 import math
 import os
+import re
 import stat
 import struct
 import sys
@@ -136,35 +137,55 @@ class ProcessUsage:
 
 @lru_cache(maxsize=256)
 def _page_bytes(path: Path, device: int, inode: int, size: int, mtime_ns: int) -> int:
-    """CDBPART1 stores the first compressed index-block offset in its footer metadata."""
-    del device, inode, mtime_ns  # Cache identity for immutable parts.
-    with path.open("rb") as file:
-        if size < 32:
-            raise ValueError("part has no footer")
-        file.seek(size - 32)
-        footer = file.read(32)
-        offset, length, _, magic, _ = struct.unpack("<QII8s8s", footer)
-        if magic != b"CDBPART1" or offset + length != size - 32:
-            raise ValueError("part footer does not match the file")
-        file.seek(offset)
-        prefix = file.read(min(length, 160))
-    values = []
-    value = shift = 0
-    for byte in prefix:
-        value |= (byte & 127) << shift
-        if byte < 128:
-            values.append(value)
-            if len(values) == 16:
-                break
-            value = shift = 0
-        else:
-            shift += 7
-            if shift >= 70:
-                raise ValueError("invalid part metadata varint")
-    if len(values) != 16 or values[0] != 1 or values[10] == 0 or not 0 < values[15] <= offset:
-        raise ValueError("part index offset is unavailable")
-    return values[15]
+    del device, inode, mtime_ns
+    if size < 32:
+        raise ValueError("part has no footer")
+    with path.open("rb") as part:
+        part.seek(size - 32)
+        offset, length, _, magic, reserved, _ = struct.unpack("<QII8sII", part.read(32))
+        if reserved or offset + length != size - 32 or not offset:
+            raise ValueError("invalid tablet part footer")
+        if magic == b"HWPART01":
+            return offset
+        if magic != b"HWTBL0P1" or not 4 <= length <= 10 * 1024 * 1024:
+            raise ValueError("invalid L0 directory")
+        part.seek(offset)
+        directory = part.read(length)
+    if len(directory) != length or int.from_bytes(directory[:4], "little") != 2:
+        raise ValueError("unknown L0 directory format")
+    position = 4
 
+    def integer() -> int:
+        nonlocal position
+        value = 0
+        for shift in range(0, 64, 7):
+            if position == length:
+                break
+            byte = directory[position]
+            position += 1
+            value |= (byte & 127) << shift
+            if byte < 128:
+                return value
+        raise ValueError("invalid directory integer")
+
+    integer()
+    integer()
+    sections = integer()
+    if not 1 <= sections <= 65536:
+        raise ValueError("invalid L0 section count")
+    pages = end = 0
+    for _ in range(sections):
+        integer()
+        start, size_bytes, index, index_bytes = integer(), integer(), integer(), integer()
+        if start != end or start + size_bytes != index:
+            raise ValueError("invalid L0 page span")
+        pages += size_bytes
+        end = index + index_bytes
+        for _ in range(9):
+            integer()
+    if position != length or end != offset:
+        raise ValueError("invalid L0 section lengths")
+    return pages
 
 def disk_usage(data_dir: Path) -> dict:
     usage = dict.fromkeys(
@@ -177,7 +198,9 @@ def disk_usage(data_dir: Path) -> dict:
 
     for directory, _, filenames in os.walk(data_dir, onerror=missed):
         parent = Path(directory)
-        area = (parent.relative_to(data_dir).parts or ("",))[0]
+        relative = parent.relative_to(data_dir).parts
+        area = (relative or ("",))[0]
+        tablet_node = len(relative) == 1 and re.fullmatch(r"node-[0-9]+", area)
         for name in filenames:
             path = parent / name
             try:
@@ -190,11 +213,11 @@ def disk_usage(data_dir: Path) -> dict:
             size = st.st_size
             usage["total_bytes"] += size
             usage["allocated_bytes"] += st.st_blocks * 512
-            if area == "wal" and name.endswith(".wal"):
+            if tablet_node and re.fullmatch(r"wal-[0-9a-f]{16}\.log", name):
                 usage["wal_bytes"] += size
-            elif area == "data" and name.startswith("cat-") and name.endswith(".cdc"):
+            elif tablet_node and re.fullmatch(r"catalog-[0-9a-f]{16}-[0-9a-f]{16}\.hwc", name):
                 usage["index_bytes"] += size
-            elif area == "data" and name.startswith("part-") and name.endswith(".cdp"):
+            elif tablet_node and re.fullmatch(r"l[01]-[0-9a-f]{16}\.part", name):
                 try:
                     pages = _page_bytes(path, st.st_dev, st.st_ino, size, st.st_mtime_ns)
                 except (OSError, ValueError, struct.error):

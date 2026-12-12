@@ -66,16 +66,6 @@ class Engine:
 
     def stats(self):
         text = self.request("GET", "/metrics").decode()
-        legacy_names = {"cdb_series": "series", "cdb_acked_samples_total": "acked",
-                        "cdb_disk_bytes": "disk_bytes", "cdb_disk_samples": "disk_samples"}
-        result = {}
-        for line in text.splitlines():
-            fields = line.split()
-            if len(fields) == 2 and fields[0] in legacy_names:
-                result[legacy_names[fields[0]]] = int(fields[1])
-        if set(result) == set(legacy_names.values()):
-            result["timestamp"] = milliseconds()
-            return result
         cluster_names = {"hourwing_samples_ingested": "acked", "hourwing_write_requests": "writes"}
         cluster_result = {}
         for line in text.splitlines():

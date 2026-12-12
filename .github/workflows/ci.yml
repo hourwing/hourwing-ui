@@ -32,7 +32,31 @@ jobs:
           node --check portal.js
           node --check evolution.js
           node --check console.js
+          node test_console.cjs
       - name: Validate evolution.json
         run: python3 -m json.tool evolution.json >/dev/null
       - name: Run Python unit tests
         run: python3 -m unittest test_ui_release.py test_http_rollback.py test_live_benchmark.py -v
+
+  engine:
+    name: Native engine compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: hourwing/hourwing
+          ref: main
+          path: native
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build Hourwing
+        working-directory: native/engine
+        run: cargo build --locked --bin hourwing
+      - name: Test actual writes, queries, restart and disk accounting
+        env:
+          HOURWING_TEST_ENGINE: ${{ github.workspace }}/native/engine/target/debug/hourwing
+        run: python3 -m unittest test_live_benchmark.NativeBenchmarkTest -v
