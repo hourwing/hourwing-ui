@@ -729,6 +729,30 @@ class NativeBenchmarkTest(unittest.TestCase):
 
 
 class PortalAndDeployHardeningTests(unittest.TestCase):
+    def test_wordmarks_favicon_and_social_card_share_the_header_symbol(self):
+        from xml.etree import ElementTree
+
+        root = Path(__file__).resolve().parent
+        brand = root / "brand"
+
+        def paths(filename):
+            svg = ElementTree.parse(brand / filename)
+            return [node.attrib["d"] for node in svg.iter("{http://www.w3.org/2000/svg}path")]
+
+        symbol = paths("hourwing-mark-light.svg")
+        self.assertTrue(symbol)
+        for filename in ("hourwing-mark.svg", "hourwing-wordmark-light.svg", "hourwing-wordmark-dark.svg",
+                         "favicon.svg", "hourwing-og.svg"):
+            with self.subTest(filename=filename):
+                self.assertEqual(paths(filename)[:len(symbol)], symbol)
+        for page in ("portal.html", "index.html", "console.html"):
+            self.assertIn('src="/brand/hourwing-mark-light.svg"', (root / page).read_text())
+        icon = (brand / "favicon.ico").read_bytes()
+        reserved, kind, count = struct.unpack_from("<HHH", icon)
+        self.assertEqual((reserved, kind), (0, 1))
+        sizes = {struct.unpack_from("BB", icon, 6 + 16 * index) for index in range(count)}
+        self.assertTrue({(16, 16), (32, 32)} <= sizes)
+
     def test_nginx_template_blocks_public_post_bench_run_and_allows_preview(self):
         import subprocess
 
@@ -766,6 +790,8 @@ class PortalAndDeployHardeningTests(unittest.TestCase):
         root = Path(__file__).resolve().parent
         for path, filename in (("/", "portal.html"), ("/bench/", "index.html"),
                                ("/console/", "console.html"), ("/bench/api/evolution", "evolution.json"),
+                               ("/brand/hourwing-mark-light.svg", "brand/hourwing-mark-light.svg"),
+                               ("/brand/favicon.svg", "brand/favicon.svg"),
                                ("/portal.js", "portal.js"), ("/bench/live.css", "live.css"),
                                ("/bench/evolution.js", "evolution.js"), ("/console/console.css", "console.css")):
             with self.subTest(path=path):

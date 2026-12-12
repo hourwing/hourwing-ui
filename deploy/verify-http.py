@@ -126,6 +126,8 @@ def verify_static(http):
             ("/apple-touch-icon.png", "brand/apple-touch-icon.png", "image/png"),
             ("/brand/favicon.svg", "brand/favicon.svg", "image/svg+xml"),
             ("/brand/hourwing-mark.svg", "brand/hourwing-mark.svg", "image/svg+xml"),
+            ("/brand/hourwing-mark-light.svg", "brand/hourwing-mark-light.svg", "image/svg+xml"),
+            ("/brand/hourwing-og.png", "brand/hourwing-og.png", "image/png"),
         ):
             payload, headers = http.request(route)
             require(payload == (SOURCE / rel).read_bytes(), f"Published brand asset differs: {route}")
@@ -393,6 +395,8 @@ def verify_rollback_routes(release, http, legacy_proxy):
             files["/favicon.svg"] = "brand/favicon.svg"
             files["/brand/favicon.svg"] = "brand/favicon.svg"
             files["/brand/hourwing-mark.svg"] = "brand/hourwing-mark.svg"
+            if (release / "brand/hourwing-mark-light.svg").is_file():
+                files["/brand/hourwing-mark-light.svg"] = "brand/hourwing-mark-light.svg"
     for route, filename in files.items():
         content, _ = http.request(route)
         require(content == (release / filename).read_bytes(), f"Rollback route differs from {release.name}: {route}")

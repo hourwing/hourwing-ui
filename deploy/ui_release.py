@@ -77,7 +77,8 @@ def stage_files(source, commit, stage):
         if not all((stage / f).is_file() for f in CONSOLE):
             raise ValueError("UI release is missing native console assets")
     if b'/brand/' in (stage / "portal.html").read_bytes():
-        for bfile in ("brand/favicon.svg", "brand/favicon.ico", "brand/hourwing-mark.svg"):
+        for bfile in ("brand/favicon.svg", "brand/favicon.ico", "brand/apple-touch-icon.png",
+                      "brand/hourwing-mark.svg", "brand/hourwing-mark-light.svg", "brand/hourwing-og.png"):
             if not (stage / bfile).is_file():
                 raise ValueError(f"UI release is missing brand asset: {bfile}")
     verify_bundle(stage / "prometheus-ui")
