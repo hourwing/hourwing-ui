@@ -2,7 +2,7 @@
 
 [![Hourwing](brand/hourwing-og.png)](https://hourwing.com/)
 
-Public web portal, structured benchmark report, and zero-dependency native cluster console for **[Hourwing](https://github.com/hourwing/hourwing)** — a strong-durability distributed time series database written in Rust.
+Public web portal, structured benchmark report, and zero-dependency native cluster console for **[Hourwing](https://github.com/hourwing/hourwing)** — an open source time series database with single-node and cluster modes.
 
 English | [简体中文](README.zh-CN.md)
 
@@ -30,7 +30,7 @@ docker compose up -d --build --wait
 
 ### Option 2 — Connect to an Hourwing HTTP endpoint
 
-Point the Python 3 server at a running query ingress or gateway. There is no Node build step.
+Point the Python 3 server at a running single node, query ingress or gateway. There is no Node build step.
 
 ```bash
 git clone https://github.com/hourwing/hourwing-ui.git
@@ -47,8 +47,8 @@ For clusters with strict Bearer authentication (`require_route_key: true`), pass
 
 All pages support instant `EN / 中文` switching (including `?lang=en|zh`), enforce a strict `Content-Security-Policy` (no inline scripts or styles), and require zero frontend build step:
 
-- [Home](https://hourwing.com/) explains when a write is acknowledged. The offline switch only changes the illustration. Copy the setup, query, and stop commands to try the stack locally.
-- [Console](https://hourwing.com/console/#overview) shows active series, memory, and replica health by node. Select a tablet to inspect its lease, epoch, and committed positions. Open [PromQL](https://hourwing.com/console/#query) to run `hourwing_self_up` on an engine with self-monitoring enabled.
+- [Home](https://hourwing.com/) compares single-node and cluster deployments. The replica switch only affects the cluster illustration. Copy the setup, query, and stop commands to try the stack locally.
+- [Console](https://hourwing.com/console/#overview) shows active series, memory, and replica health by node. A single-node report shows the primary only. A cluster missing its secondary reports a problem. Select a tablet to inspect its lease, epoch, and committed positions. Open [PromQL](https://hourwing.com/console/#query) to run `hourwing_self_up` on an engine with self-monitoring enabled.
 - [Benchmarks](https://hourwing.com/bench/) reads the checked-in [evolution.json](evolution.json). Select a stage to inspect series distribution, or switch between p50 and p99. The download includes the engine revision, binary digest, request latencies, and each collection deadline.
 - [Grafana](https://hourwing.com/grafana/) provides range queries on the hosted site. The standalone Python server hides this link.
 

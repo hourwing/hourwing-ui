@@ -27,6 +27,7 @@ try {
   page.setDefaultTimeout(7000);
   let stale = false;
   let recovering = false;
+  let singleNode = false;
   const tablets = Array.from({ length: 64 }, (_, index) => ({
     tablet_id: index + 1, slot_start: index * 100, slot_end: index * 100 + 99, epoch: 3,
     primary_node: 1, primary_healthy: true, primary_caught_up: true, primary_lease_valid: true,
@@ -52,15 +53,18 @@ try {
       }
       if (url.pathname === '/api/v1/status/cluster') {
         if (stale) return route.fulfill({ status: 503, body: 'offline' });
-        const members = [1, 2, 3];
+        const members = singleNode ? [1] : [1, 2, 3];
         return route.fulfill({ json: { status: 'success', data: {
-          cluster: 'offline-test', self: { healthy: true },
+          cluster: 'offline-test', replication_factor: singleNode ? 1 : undefined, self: { healthy: true },
           nodes: members.map(node_id => ({ node_id, healthy: true, reachable: true, rss_bytes: 1048576, active_series: 100 })),
           raft: { leader: 1, members, cluster_version: 1 },
-          tablets: tablets.map(tablet => recovering && tablet.tablet_id === 43
+          tablets: singleNode ? tablets.slice(0, 8).map(tablet => ({
+            ...tablet, secondary_node: null, secondary_healthy: null,
+            secondary_caught_up: null, secondary_committed_seq: null,
+          })) : tablets.map(tablet => recovering && tablet.tablet_id === 43
             ? { ...tablet, secondary_caught_up: false, secondary_backfill_started: true } : tablet),
           routes: [{ route_key: 'prod-k8s', scope_id: 4 }, { route_key: 'prod-edge', scope_id: 5 }],
-          summary: { total_active_series: 300 },
+          summary: singleNode ? { total_active_series: 100, active_series_by_route: [] } : { total_active_series: 300 },
         } } });
       }
       if (url.pathname === '/api/v1/status/tsdb') {
@@ -101,10 +105,17 @@ try {
   await page.goto(origin);
   const paths = ['/','/bench/','/console/','/grafana/'];
   await page.locator('#results').waitFor();
+  assert.deepEqual(await page.locator('#modes h2').allTextContents(), ['Single node', 'Cluster']);
+  assert.match(await page.locator('#modes a').first().getAttribute('href'), /#single-node-mode$/);
+  assert.equal(await page.locator('#modes a').last().getAttribute('href'), '#quickstart');
+  assert.match(await page.locator('.mode-note').textContent(), /cannot convert/);
+  assert.equal(await page.locator('.hero #simulate').count(), 0);
   assert.equal(await page.locator('#ack-code').textContent(), 'HTTP 204');
   await page.locator('#simulate').click();
   assert.equal(await page.locator('#ack-code').textContent(), 'HTTP 503');
   await page.locator('#lang-toggle').click();
+  assert.deepEqual(await page.locator('#modes h2').allTextContents(), ['单机版', '集群版']);
+  assert.match(await page.locator('.mode-note').textContent(), /不能原地/);
   assert.match(await page.locator('#ack-status').textContent(), /无法确认/);
   await page.locator('#simulate').click();
   await page.locator('#lang-toggle').click();
@@ -121,6 +132,24 @@ try {
   await page.locator('#plot-type').click();
   assert.match(await page.locator('#load-title').textContent(), /Memory/);
   assert.equal(await page.locator('#coverage-map .ok').count(), 64);
+  singleNode = true;
+  await page.locator('#refresh-btn').click();
+  await page.locator('#coverage-tally', { hasText: '8 / 8 ready' }).waitFor();
+  assert.equal(await page.locator('#health-pill').textContent(), 'Healthy');
+  assert.equal(await page.locator('#alerts').isVisible(), false);
+  assert.match(await page.locator('#host-spec-bar').textContent(), /Single node.*RF=1/);
+  assert.match(await page.locator('.kpi-sub').first().textContent(), /RF=1 target: 100 copies/);
+  assert.match(await page.locator('#tsdb-stats').textContent(), /Target copies \(RF=1\)100/);
+  await page.locator('.views a[href="#replicas"]').click();
+  await page.locator('.tablet-card').first().waitFor();
+  assert.equal(await page.locator('.replica-row').count(), 8);
+  assert.equal(await page.locator('.tablet-card.warn').count(), 0);
+  await page.locator('#console-lang-toggle').click();
+  assert.match(await page.locator('#tablets-summary').textContent(), /RF=1/);
+  assert.equal(await page.locator('#coverage-tally').textContent(), '8 / 8 就绪');
+  await page.locator('#console-lang-toggle').click();
+  await page.locator('.views a[href="#overview"]').click();
+  singleNode = false;
   tablets[0].secondary_committed_seq++;
   await page.locator('#refresh-btn').click();
   await page.locator('#health-pill', { hasText: 'Commit positions differ' }).waitFor();

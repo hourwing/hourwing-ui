@@ -30,7 +30,7 @@ docker compose up -d --build --wait
 
 ### 方式二　连接已有的 Hourwing 查询入口
 
-用 Python 3 启动本地服务，将它指向已有的查询节点或网关。无需安装 Node 或 Docker。
+用 Python 3 启动本地服务，将它指向单机版的 HTTP 入口、集群查询节点或网关。无需安装 Node 或 Docker。
 
 ```bash
 git clone https://github.com/hourwing/hourwing-ui.git
@@ -47,8 +47,8 @@ python3 serve_console.py --hourwing-url http://127.0.0.1:9201 --port 18381
 
 支持一键 `EN / 中文` 双语切换（及 `?lang=en|zh`）、严格 `Content-Security-Policy`（零内联脚本/样式），且无需前端构建步骤：
 
-- [首页](https://hourwing.com/?lang=zh)解释双副本写入的确认条件。离线开关只改变图示，不会修改集群。快速开始提供启动、查询和停止三组可复制的命令。
-- [控制台](https://hourwing.com/console/?lang=zh#overview)按节点展示活跃序列、内存和主备健康度。点选分片能看到租约、任期和提交水位。直接打开[查询页](https://hourwing.com/console/?lang=zh#query)会执行 `hourwing_self_up`。自监控需要在引擎上开启。
+- [首页](https://hourwing.com/?lang=zh)对比单机版和集群版。双副本写入演示只改变集群示意图，不会修改真实集群。快速开始提供启动、查询和停止三组可复制的命令。
+- [控制台](https://hourwing.com/console/?lang=zh#overview)按节点展示活跃序列、内存和副本健康度。单机版只展示主副本，集群缺少备副本时会告警。点选分片能看到租约、任期和提交水位。直接打开[查询页](https://hourwing.com/console/?lang=zh#query)会执行 `hourwing_self_up`。自监控需要在引擎上开启。
 - [压测报告](https://hourwing.com/bench/?lang=zh)读取仓库中的 [evolution.json](evolution.json)。点选扩容阶段可查看序列分布，切换 P50 和 P99 可比较各阶段延迟。下载文件含源码提交、二进制校验和、逐请求耗时和每一轮的逾期记录。
 - [Grafana](https://hourwing.com/grafana/) 提供独立的时间范围查询。只运行本地 Python 服务时隐藏此入口。
 

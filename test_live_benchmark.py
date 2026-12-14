@@ -52,7 +52,9 @@ if mode == "exit":
     sys.exit(7)
 if mode == "bad-port":
     print("hourwing: listening on 127.0.0.1:0", file=sys.stderr, flush=True)
-if mode in ("ignore-term", "bad-port", "no-port"):
+if mode == "bad-addr":
+    print("2026-12-14T01:02:03.004Z  INFO hourwing_cluster::http_server: HTTP API listening addr=0.0.0.0:9111", file=sys.stderr, flush=True)
+if mode in ("ignore-term", "bad-port", "bad-addr", "no-port"):
     time.sleep(30)
     sys.exit(8)
 
@@ -81,7 +83,12 @@ class Writer(BaseHTTPRequestHandler):
         self.end_headers()
 
 with HTTPServer(("127.0.0.1", 0), Writer) as server:
-    print(f"hourwing: listening on 127.0.0.1:{server.server_port}", file=sys.stderr, flush=True)
+    prefix = "hourwing: listening on "
+    if mode == "tracing":
+        assert os.environ["HOURWING_LOG_FORMAT"] == "text"
+        print("2026-12-14T01:02:03.003Z  INFO other: HTTP API listening addr=127.0.0.1:0", file=sys.stderr)
+        prefix = "2026-12-14T01:02:03.004Z  INFO hourwing_cluster::http_server: HTTP API listening addr="
+    print(f"{prefix}127.0.0.1:{server.server_port}", file=sys.stderr, flush=True)
     server.serve_forever()
 '''
 
@@ -252,8 +259,15 @@ class LiveBenchmarkTest(unittest.TestCase):
         started, _ = self.events(binary)
         self.assert_cleaned(started)
 
+    def test_tracing_port_announcement(self):
+        benchmark = self.executor(self.engine("tracing"))
+        benchmark.start(1, 1, 2)
+        result = self.finished(benchmark)
+        self.assertEqual(result["state"], "completed", result.get("error"))
+
     def test_startup_failures_leave_no_process_or_data(self):
-        for mode, error in (("exit", "status 7"), ("bad-port", "invalid loopback port"), ("no-port", "startup timeout")):
+        for mode, error in (("exit", "status 7"), ("bad-port", "invalid loopback port"),
+                            ("bad-addr", "invalid loopback port"), ("no-port", "startup timeout")):
             with self.subTest(mode=mode):
                 binary = self.engine(mode)
                 benchmark = self.executor(binary)

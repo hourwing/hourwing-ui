@@ -37,6 +37,19 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
     { primary_caught_up: false }, { secondary_caught_up: false }]) {
     assert.equal(sandbox.pairState({ ...unknown, ...issue }), "issue", JSON.stringify(issue));
   }
+  const single = { ...pair, secondary_node: null, secondary_healthy: null,
+    secondary_caught_up: null, secondary_committed_seq: null };
+  assert.equal(sandbox.replicationFactor({}), 2);
+  assert.equal(sandbox.replicationFactor({ replication_factor: 1 }), 1);
+  assert.equal(sandbox.pairState(single), "issue");
+  assert.equal(sandbox.pairState(single, 1), "ok");
+  assert.equal(sandbox.pairState({ ...single, primary_committed_seq: null }, 1), "unknown");
+  for (const key of ["primary_healthy", "primary_lease_valid", "primary_caught_up"]) {
+    assert.equal(sandbox.pairState({ ...single, [key]: false }, 1), "issue");
+    assert.equal(sandbox.pairState({ ...single, [key]: null }, 1), "unknown");
+  }
+  assert.equal(sandbox.selectTablets([single], "", true, 0, 1).total, 0);
+  assert.equal(sandbox.selectTablets([single], "", true, 0, 2).total, 1);
   const tablets = Array.from({ length: 62 }, (_, tablet_id) => ({ ...pair, tablet_id }));
   tablets[37].secondary_caught_up = false;
   assert.equal(sandbox.selectTablets(tablets, "", false, 3).current, 2);

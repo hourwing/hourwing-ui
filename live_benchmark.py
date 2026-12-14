@@ -34,7 +34,10 @@ _BATCH_SIZE = 1000
 _QUEUE_DEPTH = 2
 _RESOURCE_INTERVAL = 2.0
 _DISK_INTERVAL = 15.0
-_LISTEN_LINE = re.compile(rb"hourwing: listening on 127\.0\.0\.1:([0-9]{1,5})")
+_LISTEN_PREFIX = re.compile(
+    rb"(?:[0-9T:.Z-]+ +INFO +hourwing_cluster::http_server: HTTP API listening addr=|hourwing: listening on )"
+)
+_LOOPBACK = re.compile(rb"127\.0\.0\.1:([0-9]{1,5})")
 
 
 class BenchmarkBusy(RuntimeError):
@@ -296,6 +299,8 @@ class LiveBenchmark:
                 return subprocess.Popen(
                     [str(binary), "--listen", "127.0.0.1:0", "--tablet-cluster-dir", str(data_dir), "--threads", "1"],
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=stderr,
+                    # The private child must announce its assigned port even if the parent uses JSON or warn.
+                    env={**os.environ, "HOURWING_LOG_FORMAT": "text", "HOURWING_LOG": "info,openraft=warn"},
                 )
             except OSError as exc:
                 raise _RunFailed(f"Hourwing could not start ({exc.strerror})") from exc
@@ -314,8 +319,9 @@ class LiveBenchmark:
                     continue
                 *lines, pending = (pending + data).split(b"\n")
                 for line in lines:
-                    if line.startswith(b"hourwing: listening on "):
-                        match = _LISTEN_LINE.fullmatch(line.rstrip(b"\r"))
+                    prefix = _LISTEN_PREFIX.match(line)
+                    if prefix:
+                        match = _LOOPBACK.fullmatch(line.rstrip(b"\r"), prefix.end())
                         if match is None or not 1 <= int(match[1]) <= 65535:
                             raise _RunFailed("Hourwing announced an invalid loopback port")
                         return int(match[1])
