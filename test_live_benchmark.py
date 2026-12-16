@@ -820,11 +820,25 @@ class PortalAndDeployHardeningTests(unittest.TestCase):
                 finally:
                     conn.close()
 
-    def test_portal_and_bench_only_show_the_measured_run(self):
+    def test_portal_keeps_historical_comparisons_out_of_the_expansion_report(self):
         root = Path(__file__).resolve().parent
         for filename in ("portal.html", "portal.js", "index.html", "evolution.js"):
             text = (root / filename).read_text(encoding="utf-8")
-            for stale in ("/g7/", "nav_monitor", "VictoriaMetrics", "429.7k/s", "529,467", "55.08 ms"):
+            for stale in ("/g7/", "nav_monitor", "429.7k/s", "55.08 ms"):
+                self.assertNotIn(stale, text)
+            if filename == "portal.html":
+                before, marker, rest = text.partition('id="victoriametrics"')
+                comparison, end, after = rest.partition("</section>")
+                self.assertTrue(marker and end)
+                for evidence in ("Historical benchmarks", "VictoriaMetrics", "cfe1161",
+                                 "445a0ba", "v1.158.0", "529,467", "429,733",
+                                 "504,267", "574,667", "2026-12-13-product-path-disk-bytes.md",
+                                 "2026-12-08-m1-g7-v8-compaction-throughput-and-cvm-readiness.md"):
+                    self.assertIn(evidence, comparison)
+                self.assertNotIn('id="results"', comparison)
+                self.assertNotIn("/bench/api/evolution", comparison)
+                text = before + after
+            for stale in ("VictoriaMetrics", "529,467", "429,733"):
                 self.assertNotIn(stale, text)
         portal = (root / "portal.html").read_text(encoding="utf-8")
         self.assertIn('href="/console/#query"', portal)

@@ -110,12 +110,59 @@ try {
   assert.equal(await page.locator('#modes a').last().getAttribute('href'), '#quickstart');
   assert.match(await page.locator('.mode-note').textContent(), /cannot convert/);
   assert.equal(await page.locator('.hero #simulate').count(), 0);
+  const comparison = page.locator('#victoriametrics');
+  const expectComparison = async (kind, numbers) => {
+    const selected = comparison.locator('[aria-pressed="true"]');
+    assert.equal(await selected.getAttribute('aria-controls'), 'compare-' + kind);
+    assert.equal(await comparison.locator('table:visible').count(), 1);
+    assert.deepEqual(await comparison.locator('table:visible td').allTextContents(), numbers);
+    assert.match(await comparison.locator('a:visible').getAttribute('href'),
+      /^https:\/\/github\.com\/hourwing\/hourwing\/blob\/main\/docs\/evidence\/2026-12-/);
+  };
+  await expectComparison('ingest', ['529,467', '429,733', '504,267', '574,667', '301.9', '3,462.9', '4.28', '4.90']);
+  await comparison.getByRole('button', { name: 'Isolation' }).click();
+  await expectComparison('tenants', ['12.86', '55.08', '13.79', '55.41', '16.08', '1.30', '20.60', '2.81']);
+  await comparison.getByRole('button', { name: 'Disk' }).click();
+  const disk = ['1.57', '1.24', '2.22', '0.33', '0.04', '0.002', '3.83', '1.57'];
+  await expectComparison('disk', disk);
+  const memoryRows = page.locator('#memory-rows tr');
+  const checkMemory = async (mode, last) => {
+    assert.equal(await page.locator('[data-memory][aria-pressed="true"]').getAttribute('data-memory'), mode);
+    assert.equal(await memoryRows.count(), 6);
+    assert.equal(await memoryRows.last().locator('th').textContent(), last);
+    const change = await page.locator('#memory-change').textContent();
+    assert.ok(change.includes(mode === 'cluster' ? '194.61' : '83.86'));
+    assert.equal((change.match(/[+-]\d+\.\d%/g) || []).length, 2);
+    assert.match(change, (await page.locator('html').getAttribute('lang')) === 'zh-CN' ? /写入吞吐/ : /Write throughput/);
+    for (const line of await memoryRows.evaluateAll(rows => rows.map(row => ({
+      values: [...row.querySelectorAll('td:not(:has(svg))')].map(cell => Number(cell.textContent)),
+      widths: [...row.querySelectorAll('rect')].map(rect => parseFloat(rect.getAttribute('width')))
+    })))) {
+      for (const pair of [line.values, line.widths]) {
+        assert.equal(pair.length, 2);
+        assert.ok(pair[1] >= pair[0] && pair[0] > 0);
+      }
+      assert.ok(line.widths[1] <= 100);
+    }
+  };
+  await checkMemory('single', '3,147,776');
+  await page.locator('[data-memory="cluster"]').click();
+  await checkMemory('cluster', '788,480');
+  assert.match(await page.locator('#memory-caption').textContent(), /three local processes/);
   assert.equal(await page.locator('#ack-code').textContent(), 'HTTP 204');
   await page.locator('#simulate').click();
   assert.equal(await page.locator('#ack-code').textContent(), 'HTTP 503');
   await page.locator('#lang-toggle').click();
   assert.deepEqual(await page.locator('#modes h2').allTextContents(), ['单机版', '集群版']);
   assert.match(await page.locator('.mode-note').textContent(), /不能原地/);
+  await checkMemory('cluster', '788,480');
+  assert.match(await page.locator('#memory-caption').textContent(), /三个进程/);
+  await expectComparison('disk', disk);
+  assert.match(await comparison.locator('caption:visible').textContent(), /4 小时/);
+  await comparison.getByRole('button', { name: '写入' }).click();
+  assert.match(await comparison.locator('caption:visible').textContent(), /200 万活跃序列/);
+  await page.locator('[data-memory="single"]').click();
+  await checkMemory('single', '3,147,776');
   assert.match(await page.locator('#ack-status').textContent(), /无法确认/);
   await page.locator('#simulate').click();
   await page.locator('#lang-toggle').click();
@@ -279,6 +326,19 @@ try {
       await page.goto(origin + path);
       await page.locator(ready).first().waitFor();
       for (const language of ['en', 'zh']) {
+        if (path === '/') {
+          for (const mode of ['cluster', 'single']) {
+            await page.locator('[data-memory="' + mode + '"]').click();
+            assert.ok(await page.locator('#memory').evaluate(section =>
+              section.scrollWidth <= section.clientWidth && section.querySelector('svg').clientWidth > 0
+            ), 'Memory section overflows at ' + width + 'px ' + language + ' ' + mode);
+          }
+          for (const mode of ['tenants', 'disk', 'ingest']) {
+            await comparison.locator('[data-comparison="' + mode + '"]').click();
+            assert.ok(await comparison.evaluate(section => section.scrollWidth <= section.clientWidth),
+              'Comparison overflows at ' + width + 'px ' + language + ' ' + mode);
+          }
+        }
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
           'Page overflows at ' + path + ' ' + width + 'px ' + language);
         await page.locator('.lang-btn').click();
