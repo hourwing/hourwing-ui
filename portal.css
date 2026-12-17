@@ -204,6 +204,8 @@ details[open] summary::after { content: "−"; }
 details a { display: inline-block; margin: 12px 0 21px; }
 .site-footer { gap: 24px; padding-block: 32px; color: var(--muted); font-size: 14px; flex-wrap: wrap; }
 .site-footer .brand { color: var(--ink); margin-right: auto; font-size: 18px; }
+#site-filings { flex-basis: 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 20px; font-size: 13px; }
+#site-filings a { display: inline-flex; align-items: center; gap: 5px; }
 @media (max-width: 980px) {
   .split { gap: 5%; }
   .intro .eyebrow { font-size: 11px; }

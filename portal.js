@@ -1,6 +1,9 @@
 "use strict";
 
 const byId = id => document.getElementById(id);
+if (["hourwing.com", "www.hourwing.com"].includes(location.hostname)) {
+  byId("site-filings").hidden = false;
+}
 const languageKey = "hourwing_lang_pref";
 let lang = new URLSearchParams(location.search).get("lang");
 if (lang !== "en" && lang !== "zh") {

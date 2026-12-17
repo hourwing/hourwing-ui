@@ -10,6 +10,7 @@ const release = process.env.HOURWING_RELEASE_DIR;
 const root = release ? pathToFileURL(resolve(release) + '/') : new URL('../', import.meta.url);
 const data = JSON.parse(await readFile(new URL('evolution.json', root), 'utf8'));
 const origin = 'http://127.0.0.1:18080';
+const publicOrigins = ['https://hourwing.com', 'https://www.hourwing.com'];
 const assets = new Map([
   ['/', 'portal.html'], ['/favicon.svg', 'brand/favicon.svg'], ['/favicon.ico', 'brand/favicon.ico'],
   ['/apple-touch-icon.png', 'brand/apple-touch-icon.png'],
@@ -44,7 +45,7 @@ try {
   await context.route('**/*', async route => {
     const req = route.request();
     const url = new URL(req.url());
-    if (url.origin === origin) {
+    if (url.origin === origin || publicOrigins.includes(url.origin)) {
       if (assets.has(url.pathname)) {
         return route.fulfill({
           path: fileURLToPath(new URL(assets.get(url.pathname), root)),
@@ -103,6 +104,7 @@ try {
     await route.abort();
   });
   await page.goto(origin);
+  assert.ok(await page.locator('#site-filings').isHidden());
   const paths = ['/','/bench/','/console/','/grafana/'];
   await page.locator('#results').waitFor();
   assert.deepEqual(await page.locator('#modes h2').allTextContents(), ['Single node', 'Cluster']);
@@ -321,6 +323,18 @@ try {
   evolution = data;
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
+    for (const site of publicOrigins) {
+      await page.goto(site + '/?lang=en');
+      const filing = page.locator('.site-footer #site-filings a');
+      for (const language of ['en', 'zh-CN']) {
+        assert.equal(await page.locator('html').getAttribute('lang'), language);
+        assert.ok(await filing.isVisible());
+        assert.equal(await filing.innerText(), '粤ICP备2026208134号');
+        assert.equal(await filing.getAttribute('href'), 'https://beian.miit.gov.cn/');
+        assert.ok(await filing.evaluate(a => a.getBoundingClientRect().right <= innerWidth));
+        await page.locator('.lang-btn').click();
+      }
+    }
     for (const [path, ready] of [['/', '#results'], ['/bench/', '#report'], ['/console/', '#coverage-tally strong'],
       ['/console/#query', '#query-tbody tr'], ['/console/#replicas', '.tablet-card']]) {
       await page.goto(origin + path);
