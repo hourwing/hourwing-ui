@@ -331,7 +331,11 @@ try {
         assert.ok(await filing.isVisible());
         assert.equal(await filing.innerText(), '粤ICP备2026208134号');
         assert.equal(await filing.getAttribute('href'), 'https://beian.miit.gov.cn/');
-        assert.ok(await filing.evaluate(a => a.getBoundingClientRect().right <= innerWidth));
+        const brand = await page.locator('.site-footer .brand').boundingBox();
+        const icp = await filing.boundingBox();
+        assert.ok(icp.x >= brand.x + brand.width && icp.x + icp.width <= width);
+        assert.ok(Math.abs(brand.y + brand.height / 2 - icp.y - icp.height / 2) < 1,
+          'Footer brand and ICP link should share a row at ' + width + 'px');
         await page.locator('.lang-btn').click();
       }
     }
