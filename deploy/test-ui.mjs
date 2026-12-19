@@ -114,6 +114,24 @@ try {
   assert.equal(await page.locator('.hero #simulate').count(), 0);
   assert.deepEqual(await page.locator('#scale dd').allTextContents(), ['10,000,000', '2.10 GiB', '20,000,000']);
   assert.match(await page.locator('#rate-title').textContent(), /80,000/);
+  const alerting = page.locator('#alerting');
+  const expectAlerting = async (kind, numbers) => {
+    const selected = alerting.locator('[aria-pressed="true"]');
+    assert.equal(await selected.getAttribute('aria-controls'), 'alert-' + kind);
+    assert.equal(await alerting.locator('table:visible').count(), 1);
+    assert.deepEqual(await alerting.locator('table:visible td').allTextContents(), numbers);
+    assert.match(await alerting.locator('a:visible').getAttribute('href'),
+      /^https:\/\/github\.com\/hourwing\/hourwing\/blob\/[0-9a-f]{40}\/docs\/evidence\/2026-12-20-w3-churn-alerts\.md$/);
+  };
+  await expectAlerting('freshness', ['3.37', '3,921.85', '6.07', '7,650.89', '9.97', '3,950.17', '100.0%', '0.0%', '0 / 60', '60 / 60']);
+  await alerting.getByRole('button', { name: 'Pushdown' }).click();
+  await expectAlerting('pushdown', ['0.46', '49.71', '2.67', '13.99', '2.82', '27.57', '2.87', '11.79', '+0.78%', '+1.03%']);
+  await page.locator('#lang-toggle').click();
+  assert.match(await alerting.locator('caption:visible').textContent(), /分布式告警下推/);
+  await alerting.getByRole('button', { name: '新鲜度' }).click();
+  assert.match(await alerting.locator('caption:visible').textContent(), /每轮 20% 序列更替/);
+  await page.locator('#lang-toggle').click();
+  await expectAlerting('freshness', ['3.37', '3,921.85', '6.07', '7,650.89', '9.97', '3,950.17', '100.0%', '0.0%', '0 / 60', '60 / 60']);
   const growth = page.locator('#history');
   const expectGrowth = async (period, values) => {
     assert.equal(await growth.locator('[aria-pressed="true"]').getAttribute('data-period'), period);
@@ -382,6 +400,11 @@ try {
             assert.ok(await page.locator('#memory').evaluate(section =>
               section.scrollWidth <= section.clientWidth && section.querySelector('svg').clientWidth > 0
             ), 'Memory section overflows at ' + width + 'px ' + language + ' ' + mode);
+          }
+          for (const mode of ['pushdown', 'freshness']) {
+            await alerting.locator('[data-alerting="' + mode + '"]').click();
+            assert.ok(await alerting.evaluate(section => section.scrollWidth <= section.clientWidth),
+              'Alerting section overflows at ' + width + 'px ' + language + ' ' + mode);
           }
           for (const mode of ['tenants', 'disk', 'ingest']) {
             await comparison.locator('[data-comparison="' + mode + '"]').click();
