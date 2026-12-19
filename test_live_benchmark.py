@@ -837,7 +837,15 @@ class PortalAndDeployHardeningTests(unittest.TestCase):
                     self.assertIn(evidence, comparison)
                 self.assertNotIn('id="results"', comparison)
                 self.assertNotIn("/bench/api/evolution", comparison)
-                text = before + after
+                lead, marker, rest = before.partition('id="history"')
+                history, end, tail = rest.partition("</section>")
+                self.assertTrue(marker and end)
+                for evidence in ("VictoriaMetrics", "8d8dd6b8", "v1.158.0", "200,000",
+                                 "2 million", "storage-process RSS", "both logs to sync"):
+                    self.assertIn(evidence, history)
+                self.assertNotIn("/bench/api/evolution", history)
+                self.assertEqual(before.count("2026-12-18-w1-churn-baseline.md#"), 3)
+                text = lead + tail + after
             for stale in ("VictoriaMetrics", "529,467", "429,733"):
                 self.assertNotIn(stale, text)
         portal = (root / "portal.html").read_text(encoding="utf-8")

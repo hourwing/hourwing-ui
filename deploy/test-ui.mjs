@@ -112,6 +112,33 @@ try {
   assert.equal(await page.locator('#modes a').last().getAttribute('href'), '#quickstart');
   assert.match(await page.locator('.mode-note').textContent(), /cannot convert/);
   assert.equal(await page.locator('.hero #simulate').count(), 0);
+  assert.deepEqual(await page.locator('#scale dd').allTextContents(), ['10,000,000', '2.10 GiB', '20,000,000']);
+  assert.match(await page.locator('#rate-title').textContent(), /80,000/);
+  const growth = page.locator('#history');
+  const expectGrowth = async (period, values) => {
+    assert.equal(await growth.locator('[aria-pressed="true"]').getAttribute('data-period'), period);
+    assert.deepEqual(await growth.locator('strong').allTextContents(), values.map(n => '+' + n.toFixed(2) + '%'));
+    const bars = await growth.locator('rect').evaluateAll(rects => rects.map(r => parseFloat(r.getAttribute('width'))));
+    assert.deepEqual(bars, values.map(n => n / 200 * 100));
+  };
+  await expectGrowth('day', [12.10, 156.28]);
+  await growth.locator('[data-period=days]').click();
+  await expectGrowth('days', [14.46, 152.05]);
+  for (const [index, values] of [[6.28, 152.65], [14.46, 146.19], [18.55, 152.05]].entries()) {
+    await growth.locator('select').selectOption(String(index));
+    await expectGrowth('days', values);
+  }
+  await page.locator('#lang-toggle').click();
+  await expectGrowth('days', [18.55, 152.05]);
+  assert.equal(await growth.locator('option:checked').textContent(), '第 3 轮');
+  await growth.locator('[data-period=day]').click();
+  for (const [index, values] of [[3.61, 130.02], [15.48, 165.64], [12.10, 156.28]].entries()) {
+    await growth.locator('select').selectOption(String(index));
+    await expectGrowth('day', values);
+  }
+  await growth.locator('select').selectOption('median');
+  await page.locator('#lang-toggle').click();
+  await expectGrowth('day', [12.10, 156.28]);
   const comparison = page.locator('#victoriametrics');
   const expectComparison = async (kind, numbers) => {
     const selected = comparison.locator('[aria-pressed="true"]');
@@ -345,6 +372,11 @@ try {
       await page.locator(ready).first().waitFor();
       for (const language of ['en', 'zh']) {
         if (path === '/') {
+          for (const period of ['days', 'day']) {
+            await growth.locator('[data-period=' + period + ']').click();
+            assert.ok(await growth.evaluate(section => section.scrollWidth <= section.clientWidth),
+              'History comparison overflows at ' + width + 'px ' + language);
+          }
           for (const mode of ['cluster', 'single']) {
             await page.locator('[data-memory="' + mode + '"]').click();
             assert.ok(await page.locator('#memory').evaluate(section =>
