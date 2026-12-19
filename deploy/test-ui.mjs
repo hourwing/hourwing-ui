@@ -71,6 +71,21 @@ try {
       if (url.pathname === '/api/v1/status/tsdb') {
         return route.fulfill({ json: { status: 'success', data: { headStats: { numSeries: 15 } } } });
       }
+      if (url.pathname === '/api/v1/status/cardinality') {
+        const win = url.searchParams.get('window') === '60m' ? 3600 : 900;
+        return route.fulfill({ json: { status: 'success', data: {
+          enabled: true, window_seconds: win, generated_at_ms: 1766168000000, partial: false,
+          totals: { active_series: 300, new_series_in_window: 120, new_series_per_sec: 0.133, attributed_new_series: 120, tracked_schemas: 4, overflow_active_series: 0, sketch_bytes: 512 },
+          top_tenants: [{ tenant: 'prod', active_series: 300, new_series: 120, new_series_per_sec: 0.133, products: 2 }],
+          top_products: [{ product: 'prod:k8s', tenant: 'prod', active_series: 220, new_series: 100, new_series_per_sec: 0.111, quota: { max_active_series: 10000, max_new_series_per_hour: 5000, new_series_burst: 1000, active_utilization_pct: 2.2 } }],
+          top_metrics: [{ metric: 'http_requests_total', product: 'prod:k8s', tenant: 'prod', active_series: 220, new_series: 100, new_series_per_sec: 0.111 }],
+          top_labels: [{ label: 'pod', active_series: 220, new_series: 100, new_series_per_sec: 0.111, distinct_new_values: 100 }],
+          churn_attribution: {
+            by_label: [{ label: 'pod', attributed_new_series: 100, attributed_per_sec: 0.111, churn_share_pct: 83.33, distinct_new_values: 100, new_series_with_label: 100, top_products: ['prod:k8s'], top_metrics: ['http_requests_total'] }],
+            by_product_label: [{ product: 'prod:k8s', tenant: 'prod', label: 'pod', attributed_new_series: 100, attributed_per_sec: 0.111, churn_share_pct: 100.0, distinct_new_values: 100, new_series_with_label: 100, top_metrics: ['http_requests_total'] }],
+          },
+        } } });
+      }
       if (url.pathname === '/r/hourwing-internal/api/v1/query') {
         return route.fulfill({ json: { status: 'success', data: { resultType: 'vector',
           result: [{ metric: { __name__: 'hourwing_self_up' }, value: [1710000000, '1'] }] } } });
@@ -303,6 +318,22 @@ try {
   await page.locator('#console-lang-toggle').click();
   await page.locator('.preset-chip[data-scope="prod-edge"]').click();
   await page.locator('#query-tbody').getByText('edge_http_latency_ms', { exact: true }).waitFor();
+  await page.locator('.views a[href="#governance"]').click();
+  await page.locator('#gov-churn-tbody').getByText('pod', { exact: true }).waitFor();
+  assert.match(await page.locator('#gov-sources-tbody').textContent(), /prod:k8s.*2\.2% \/ 10,000/);
+  await page.locator('[data-gov-dim="top_tenants"]').click();
+  assert.match(await page.locator('#gov-sources-tbody').textContent(), /prod/);
+  await page.locator('[data-gov-dim="top_metrics"]').click();
+  assert.match(await page.locator('#gov-sources-tbody').textContent(), /http_requests_total/);
+  await page.locator('[data-gov-dim="top_labels"]').click();
+  assert.match(await page.locator('#gov-sources-tbody').textContent(), /pod/);
+  await page.locator('[data-gov-attr="by_product_label"]').click();
+  assert.match(await page.locator('#gov-churn-tbody').textContent(), /prod:k8s · pod/);
+  await page.locator('#gov-window-select').selectOption('60m');
+  await page.locator('#gov-kpi-grid').getByText('Window 60m', { exact: false }).waitFor();
+  await page.locator('#console-lang-toggle').click();
+  assert.match(await page.locator('#gov-churn-title').textContent(), /Churn 变化标签归因/);
+  await page.locator('#console-lang-toggle').click();
   await nav.locator('a[href="/grafana/"]').click();
   assert.equal(await page.title(), 'Grafana fixture');
   await page.goBack();
@@ -385,7 +416,7 @@ try {
       }
     }
     for (const [path, ready] of [['/', '#results'], ['/bench/', '#report'], ['/console/', '#coverage-tally strong'],
-      ['/console/#query', '#query-tbody tr'], ['/console/#replicas', '.tablet-card']]) {
+      ['/console/#query', '#query-tbody tr'], ['/console/#replicas', '.tablet-card'], ['/console/#governance', '#gov-churn-tbody tr']]) {
       await page.goto(origin + path);
       await page.locator(ready).first().waitFor();
       for (const language of ['en', 'zh']) {

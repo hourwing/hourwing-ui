@@ -47,7 +47,7 @@ BRAND_MIME = {
 }
 
 PROXY_PATH_RE = re.compile(
-    r"^/(?:-/ready|api/v1/status/(?:cluster|tsdb)|(?:r/[^/]+/)?api/v1/query)$"
+    r"^/(?:-/ready|api/v1/status/(?:cluster|tsdb|cardinality)|(?:r/[^/]+/)?api/v1/(?:query|status/cardinality))$"
 )
 
 

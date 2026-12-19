@@ -68,4 +68,15 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.match(detail, /52,000/);
   assert.match(detail, /Last success|最近成功/);
   assert.match(detail, /Tablet #7.*node-1 \(export\).*node-2 \(rpc\)/);
+  const govSample = {
+    top_tenants: [{ tenant: "acme", active_series: 60, new_series: 40, new_series_per_sec: 0.44, products: 2 }],
+    top_products: [{ product: "acme:payments", active_series: 40, new_series: 30, new_series_per_sec: 0.33,
+      quota: { max_active_series: 1000, active_utilization_pct: 4.0 } }],
+    top_metrics: [{ metric: "http_requests_total", product: "acme:payments", active_series: 40, new_series: 30, new_series_per_sec: 0.33 }],
+    top_labels: [{ label: "pod", active_series: 40, new_series: 30, new_series_per_sec: 0.33, distinct_new_values: 30 }],
+  };
+  assert.equal(sandbox.selectGovernanceRows(govSample, "top_tenants")[0].name, "acme");
+  assert.equal(sandbox.selectGovernanceRows(govSample, "top_products")[0].extra, "4.0% / 1,000");
+  assert.equal(sandbox.selectGovernanceRows(govSample, "top_metrics")[0].extra, "acme:payments");
+  assert.equal(sandbox.selectGovernanceRows(govSample, "top_labels")[0].extra, "30");
 }
