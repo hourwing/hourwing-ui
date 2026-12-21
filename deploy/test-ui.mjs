@@ -185,7 +185,7 @@ try {
   await comparison.getByRole('button', { name: 'Isolation' }).click();
   await expectComparison('tenants', ['12.86', '55.08', '13.79', '55.41', '16.08', '1.30', '20.60', '2.81']);
   await comparison.getByRole('button', { name: 'Disk' }).click();
-  const disk = ['1.57', '1.24', '2.22', '0.33', '0.04', '0.002', '3.83', '1.57'];
+  const disk = ['1.01', '2.37', '46.4', '134.1', '148.8', '134.8', '4.04', '5.88'];
   await expectComparison('disk', disk);
   const memoryRows = page.locator('#memory-rows tr');
   const checkMemory = async (mode, last) => {

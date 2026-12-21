@@ -831,7 +831,7 @@ class PortalAndDeployHardeningTests(unittest.TestCase):
                 comparison, end, after = rest.partition("</section>")
                 self.assertTrue(marker and end)
                 for evidence in ("Historical benchmarks", "VictoriaMetrics", "cfe1161",
-                                 "445a0ba", "v1.158.0", "529,467", "429,733",
+                                 "010184a1", "0.346×", "1.104×", "v1.158.0", "529,467", "429,733",
                                  "504,267", "574,667", "2026-12-13-product-path-disk-bytes.md",
                                  "2026-12-08-m1-g7-v8-compaction-throughput-and-cvm-readiness.md"):
                     self.assertIn(evidence, comparison)
