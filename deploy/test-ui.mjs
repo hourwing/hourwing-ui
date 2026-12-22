@@ -16,6 +16,7 @@ const assets = new Map([
   ['/apple-touch-icon.png', 'brand/apple-touch-icon.png'],
   ['/brand/favicon.svg', 'brand/favicon.svg'], ['/brand/hourwing-mark.svg', 'brand/hourwing-mark.svg'],
   ['/brand/hourwing-mark-light.svg', 'brand/hourwing-mark-light.svg'], ['/brand/apple-touch-icon.png', 'brand/apple-touch-icon.png'],
+  ['/brand/mps-beian.png', 'brand/mps-beian.png'],
   ['/portal.js', 'portal.js'], ['/portal.css', 'portal.css'],
   ['/console/', 'console.html'], ['/console/console.css', 'console.css'], ['/console/console.js', 'console.js'],
   ['/bench/', 'index.html'], ['/bench/evolution.js', 'evolution.js'], ['/bench/live.css', 'live.css'],
@@ -220,7 +221,7 @@ try {
   await checkMemory('cluster', '788,480');
   assert.match(await page.locator('#memory-caption').textContent(), /三个进程/);
   await expectComparison('disk', disk);
-  assert.match(await comparison.locator('caption:visible').textContent(), /4 小时/);
+  assert.match(await comparison.locator('caption:visible').textContent(), /固定序列配对实测.*两份副本合计占用（2026-12-20）/);
   await comparison.getByRole('button', { name: '写入' }).click();
   assert.match(await comparison.locator('caption:visible').textContent(), /200 万活跃序列/);
   await page.locator('[data-memory="single"]').click();
@@ -400,25 +401,59 @@ try {
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     for (const site of publicOrigins) {
-      await page.goto(site + '/?lang=en');
-      const filing = page.locator('.site-footer #site-filings a');
-      for (const language of ['en', 'zh-CN']) {
-        assert.equal(await page.locator('html').getAttribute('lang'), language);
-        assert.ok(await filing.isVisible());
-        assert.equal(await filing.innerText(), '粤ICP备2026208134号');
-        assert.equal(await filing.getAttribute('href'), 'https://beian.miit.gov.cn/');
-        const brand = await page.locator('.site-footer .brand').boundingBox();
-        const icp = await filing.boundingBox();
-        assert.ok(icp.x >= brand.x + brand.width && icp.x + icp.width <= width);
-        assert.ok(Math.abs(brand.y + brand.height / 2 - icp.y - icp.height / 2) < 1,
-          'Footer brand and ICP link should share a row at ' + width + 'px');
-        await page.locator('.lang-btn').click();
+      for (const [path, ready] of [['/', '#results'], ['/bench/', '#report'], ['/console/', '#coverage-tally strong']]) {
+        await page.goto(site + path + '?lang=en');
+        await page.locator(ready).first().waitFor();
+        const filings = page.locator('.site-footer #site-filings');
+        const links = filings.locator('a');
+        const icpLink = filings.locator('a[data-filing="icp"]');
+        const psbLink = filings.locator('a[data-filing="psb"]');
+        const psbIcon = psbLink.locator('img.filing-icon');
+        for (const language of ['en', 'zh-CN']) {
+          assert.equal(await page.locator('html').getAttribute('lang'), language);
+          assert.ok(await filings.isVisible(), 'Filings should be visible on ' + site + path);
+          assert.equal(await links.count(), 2, 'Both ICP and PSB filings should render on ' + site + path);
+          assert.ok(await icpLink.isVisible());
+          assert.equal(await icpLink.innerText(), '粤ICP备2026208134号-1');
+          assert.equal(await icpLink.getAttribute('href'), 'https://beian.miit.gov.cn/');
+          assert.equal(await icpLink.getAttribute('target'), '_blank');
+          assert.equal(await icpLink.getAttribute('rel'), 'noopener noreferrer');
+          assert.equal(await icpLink.getAttribute('lang'), 'zh-CN');
+          assert.ok(await psbLink.isVisible());
+          assert.equal(await psbLink.innerText(), '粤公网安备44030002021539号');
+          assert.equal(await psbLink.getAttribute('href'), 'https://beian.mps.gov.cn/#/query/webSearch?code=44030002021539');
+          assert.equal(await psbLink.getAttribute('target'), '_blank');
+          assert.equal(await psbLink.getAttribute('rel'), 'noopener noreferrer');
+          assert.equal(await psbLink.getAttribute('lang'), 'zh-CN');
+          assert.equal(await psbIcon.getAttribute('src'), '/brand/mps-beian.png');
+          assert.ok(await psbIcon.evaluate(img => img.complete && img.naturalWidth > 0),
+            'PSB badge icon should load on ' + site + path);
+          const icp = await icpLink.boundingBox();
+          const psb = await psbLink.boundingBox();
+          assert.ok(icp.x >= 0 && icp.x + icp.width <= width,
+            'ICP link overflows viewport on ' + site + path + ' at ' + width + 'px');
+          assert.ok(psb.x >= 0 && psb.x + psb.width <= width,
+            'PSB link overflows viewport on ' + site + path + ' at ' + width + 'px');
+          if (path === '/' && width >= 768) {
+            const brand = await page.locator('.site-footer .brand').boundingBox();
+            assert.ok(icp.x >= brand.x + brand.width && psb.x >= icp.x + icp.width && psb.x + psb.width <= width);
+            assert.ok(Math.abs(brand.y + brand.height / 2 - icp.y - icp.height / 2) < 1,
+              'Footer brand and ICP link should share a row at ' + width + 'px');
+            assert.ok(Math.abs(icp.y + icp.height / 2 - psb.y - psb.height / 2) < 1,
+              'Footer ICP and PSB links should share a row at ' + width + 'px');
+          }
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+            'Public page overflows at ' + site + path + ' ' + width + 'px ' + language);
+          await page.locator('.lang-btn').click();
+        }
       }
     }
     for (const [path, ready] of [['/', '#results'], ['/bench/', '#report'], ['/console/', '#coverage-tally strong'],
       ['/console/#query', '#query-tbody tr'], ['/console/#replicas', '.tablet-card'], ['/console/#governance', '#gov-churn-tbody tr']]) {
       await page.goto(origin + path);
       await page.locator(ready).first().waitFor();
+      assert.ok(await page.locator('#site-filings').isHidden(),
+        'Filings must stay hidden on non-public origin ' + path);
       for (const language of ['en', 'zh']) {
         if (path === '/') {
           for (const period of ['days', 'day']) {

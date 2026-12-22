@@ -1,6 +1,75 @@
 "use strict";
 
 const byId = id => document.getElementById(id);
+const SITE_FILINGS = {
+  hosts: ["hourwing.com", "www.hourwing.com"],
+  icp: {
+    number: "粤ICP备2026208134号-1",
+    url: "https://beian.miit.gov.cn/",
+  },
+  psb: {
+    number: "粤公网安备44030002021539号",
+    code: "44030002021539",
+    icon: "/brand/mps-beian.png",
+  },
+};
+
+function psbFilingUrl(code) {
+  const digits = typeof code === "string" ? code.trim() : "";
+  return /^\d+$/.test(digits)
+    ? "https://beian.mps.gov.cn/#/query/webSearch?code=" + digits
+    : "";
+}
+
+function renderSiteFilings(container, hostname, config = SITE_FILINGS) {
+  if (!container) return false;
+  const host = String(hostname || "").toLowerCase();
+  const hosts = Array.isArray(config?.hosts) ? config.hosts : [];
+  if (!hosts.includes(host)) {
+    container.hidden = true;
+    return false;
+  }
+  const items = [];
+  const icpNumber = typeof config.icp?.number === "string" ? config.icp.number.trim() : "";
+  const icpUrl = typeof config.icp?.url === "string" ? config.icp.url.trim() : "";
+  if (icpNumber && /^https:\/\/beian\.miit\.gov\.cn(?:\/.*)?$/i.test(icpUrl)) {
+    const link = document.createElement("a");
+    link.dataset.filing = "icp";
+    link.href = icpUrl;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.lang = "zh-CN";
+    link.textContent = icpNumber;
+    items.push(link);
+  }
+  const psbNumber = typeof config.psb?.number === "string" ? config.psb.number.trim() : "";
+  const psbUrl = psbFilingUrl(config.psb?.code);
+  if (psbNumber && psbUrl) {
+    const link = document.createElement("a");
+    link.dataset.filing = "psb";
+    link.href = psbUrl;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.lang = "zh-CN";
+    const icon = typeof config.psb?.icon === "string" ? config.psb.icon.trim() : "";
+    if (/^\/brand\/[a-zA-Z0-9._-]+\.(?:png|svg)$/.test(icon)) {
+      const img = document.createElement("img");
+      img.className = "filing-icon";
+      img.src = icon;
+      img.width = 15;
+      img.height = 16;
+      img.alt = "";
+      img.setAttribute("aria-hidden", "true");
+      link.append(img);
+    }
+    link.append(document.createTextNode(psbNumber));
+    items.push(link);
+  }
+  container.replaceChildren(...items);
+  container.hidden = items.length === 0;
+  return !container.hidden;
+}
+
 const languageKey = "hourwing_lang_pref";
 let lang = new URLSearchParams(location.search).get("lang");
 if (lang !== "en" && lang !== "zh") {
@@ -305,6 +374,7 @@ function validRun(run) {
 }
 
 async function load() {
+  renderSiteFilings(byId("site-filings"), location.hostname);
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
   byId("visitor-panel").hidden = !local || document.body.matches("[data-standalone], [data-readonly]");
   for (const id of ["home-link", "grafana-link", "console-link"]) {

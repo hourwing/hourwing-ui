@@ -79,4 +79,89 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(sandbox.selectGovernanceRows(govSample, "top_products")[0].extra, "4.0% / 1,000");
   assert.equal(sandbox.selectGovernanceRows(govSample, "top_metrics")[0].extra, "acme:payments");
   assert.equal(sandbox.selectGovernanceRows(govSample, "top_labels")[0].extra, "30");
+
+  // Filing helper unit tests (ICP + optional PSB fail-closed behavior)
+  const makeNode = (tag) => {
+    const node = {
+      tag,
+      dataset: {},
+      attrs: {},
+      children: [],
+      hidden: true,
+      textContent: "",
+      setAttribute(name, value) { this.attrs[name] = String(value); },
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = [...items]; },
+    };
+    return node;
+  };
+  sandbox.document.createElement = makeNode;
+  sandbox.document.createTextNode = (text) => ({ tag: "#text", text });
+
+  assert.equal(sandbox.psbFilingUrl("44030002000001"), "https://beian.mps.gov.cn/#/query/webSearch?code=44030002000001");
+  assert.equal(sandbox.psbFilingUrl(" 44030002000001 "), "https://beian.mps.gov.cn/#/query/webSearch?code=44030002000001");
+  for (const bad of ["", "abc", "4403-1", "javascript:alert(1)", null, undefined]) {
+    assert.equal(sandbox.psbFilingUrl(bad), "", String(bad));
+  }
+
+  for (const host of ["127.0.0.1", "localhost", "hourwing.com.evil.example", "not-hourwing.com", ""]) {
+    const box = makeNode("div");
+    assert.equal(sandbox.renderSiteFilings(box, host), false, host);
+    assert.equal(box.hidden, true, host);
+    assert.equal(box.children.length, 0, host);
+  }
+
+  for (const host of ["hourwing.com", "www.hourwing.com", "HOURWING.COM"]) {
+    const box = makeNode("div");
+    assert.equal(sandbox.renderSiteFilings(box, host), true, host);
+    assert.equal(box.hidden, false, host);
+    assert.equal(box.children.length, 2, host);
+    const icp = box.children[0];
+    assert.equal(icp.dataset.filing, "icp");
+    assert.equal(icp.textContent, "粤ICP备2026208134号-1");
+    assert.equal(icp.href, "https://beian.miit.gov.cn/");
+    assert.equal(icp.target, "_blank");
+    assert.equal(icp.rel, "noopener noreferrer");
+    assert.equal(icp.lang, "zh-CN");
+    const psb = box.children[1];
+    assert.equal(psb.dataset.filing, "psb");
+    assert.equal(psb.href, "https://beian.mps.gov.cn/#/query/webSearch?code=44030002021539");
+    assert.equal(psb.target, "_blank");
+    assert.equal(psb.rel, "noopener noreferrer");
+    assert.equal(psb.lang, "zh-CN");
+    assert.equal(psb.children.length, 2);
+    assert.equal(psb.children[0].tag, "img");
+    assert.equal(psb.children[0].src, "/brand/mps-beian.png");
+    assert.equal(psb.children[0].attrs["aria-hidden"], "true");
+    assert.equal(psb.children[1].text, "粤公网安备44030002021539号");
+  }
+
+  // Unconfigured PSB renders only ICP without fake/empty PSB links
+  const icpOnly = makeNode("div");
+  assert.equal(sandbox.renderSiteFilings(icpOnly, "hourwing.com", {
+    hosts: ["hourwing.com"],
+    icp: { number: "粤ICP备2026208134号-1", url: "https://beian.miit.gov.cn/" },
+    psb: { number: "", code: "", icon: "" },
+  }), true);
+  assert.equal(icpOnly.children.length, 1);
+  assert.equal(icpOnly.children[0].dataset.filing, "icp");
+
+  const unsafeConfig = makeNode("div");
+  assert.equal(sandbox.renderSiteFilings(unsafeConfig, "hourwing.com", {
+    hosts: ["hourwing.com"],
+    icp: { number: "粤ICP备2026208134号-1", url: "https://example.invalid/" },
+    psb: { number: "粤公网安备", code: "bad-code", icon: "https://evil.example/a.png" },
+  }), false);
+  assert.equal(unsafeConfig.hidden, true);
+  assert.equal(unsafeConfig.children.length, 0);
+
+  const unsafeIcon = makeNode("div");
+  assert.equal(sandbox.renderSiteFilings(unsafeIcon, "hourwing.com", {
+    hosts: ["hourwing.com"],
+    icp: { number: "", url: "https://beian.miit.gov.cn/" },
+    psb: { number: "粤公网安备44030002021539号", code: "44030002021539", icon: "/brand/../secret.png" },
+  }), true);
+  assert.equal(unsafeIcon.children.length, 1);
+  assert.equal(unsafeIcon.children[0].children.length, 1);
+  assert.equal(unsafeIcon.children[0].children[0].tag, "#text");
 }
