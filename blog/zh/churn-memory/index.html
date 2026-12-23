@@ -104,7 +104,7 @@
         <ol class="pod-steps">
           <li>
             <a class="pod-badge" href="#t1">01 · T1</a>
-            <div class="pod-body"><span class="pod-stage">出生与活跃</span><strong>活页名册：</strong>内存里只给“现在还活着的 Pod”留名册——外层按相邻 64 个编号分块，块内再按租户、结构与到期分钟分组；持续写入按“最近一次写入 + 2 小时、向上取整到整分钟”滑动续期并迁入新到期组，只有真正停写满 2 小时的序列留在旧组随组清理，整块内所有组清空才释放块对象。</div>
+            <div class="pod-body"><span class="pod-stage">出生与活跃</span><strong>活页名册：</strong>内存里只给“现在还活着的 Pod”留名册——外层按相邻 64 个编号分块，块内再按作用域、结构与到期分钟分组；持续写入按“最大样本时间 + 2 小时、向上取整到整分钟”滑动续期并迁入新到期组（乱序回填旧样本不续期也不缩短既有期限），只有真正停写满 2 小时的序列留在旧组随组清理，整块内所有组清空才释放块对象。</div>
           </li>
           <li>
             <a class="pod-badge" href="#t2">02 · T2</a>
@@ -304,8 +304,8 @@
       <div class="hw-pair">
         <div class="hw-card why">
           <div class="hw-label">Hourwing 怎么破局</div>
-          <div class="intuition"><b>一句话直觉：</b>像给活着的 Pod 建一本“64 人一页的活页名册”——同一批出生的 Pod 挤在同一页里，页内按到期分钟分组；还在报数的 Pod 每过一分钟自动挪到新的到期组续期，只有真正停写满 2 小时的才留在旧组里被整组清走，整页彻底空了才撕掉。</div>
-          <p><strong>主副本用“分块活页名册”做精确统计与滑动续期。</strong>外层先把相邻的 64 个序列编号划成一块，只给“仍有活跃序列”的块分配内存；块内再按 <code>(租户, 结构编号, 到期分钟)</code> 分组，因此同一个组里所有序列的到期分钟完全相同。持续上报的序列按<strong>“最近一次写入时间 + 2 小时，向上取整到整分钟”</strong>滑动续期——比如每 15 秒采集一次，连续 4 次里前 3 次落在同一到期分钟完全不用搬家，平均大约每分钟才跨组迁移 1 次；整批同分钟的已知活跃序列还可直接走免锁快路径。迁入新到期分钟组后绝不会被误删；只有真正停写满 2 小时的序列才会留在旧分钟组里随组清理，直到整块内所有组清空，才真正释放这块对象。</p>
+          <div class="intuition"><b>一句话直觉：</b>像给活着的 Pod 建一本“64 人一页的活页名册”——同一批出生的 Pod 挤在同一页里，页内按到期分钟分组；持续写入的 Pod 按最大样本时间顺延到期，15 秒采集稳态下平均每 4 次写入才挪一次组（约每分钟一次），乱序旧点不改期限，只有真正停写满 2 小时的留在旧组里被整组清走，整页彻底空了才撕掉。</div>
+          <p><strong>主副本用“分块活页名册”做精确统计与滑动续期。</strong>外层先把相邻的 64 个序列编号划成一块，只给“仍有活跃序列”的块分配内存；块内再按 <code>(作用域, 结构编号, 到期分钟)</code> 分组，因此同一个组里所有序列的到期分钟完全相同。持续上报的序列按<strong>“最大样本时间 + 2 小时，向上取整到整分钟”</strong>滑动续期——乱序回填旧点既不会续期，也不会缩短既有期限；在每 15 秒采集一次的稳态下，平均每 4 次写入跨组迁移 1 次（约每分钟一次），条件满足时还可跳过基数写锁。迁入新到期分钟组后绝不会被误删；只有真正停写满 2 小时的序列才会留在旧分钟组里随组清理，直到整块内所有组清空，才真正释放这块对象。</p>
           <p><strong>从副本用极小的“人数估算器”免去双倍名册。</strong>多副本集群中副本角色由调度分配，单节点可能同时兼任主副本和从副本；如果从副本也照抄一份精确名册，内存开销就会明显放大。Hourwing 只让主副本维护精确名册，本机则用大约 <strong>9 KiB</strong> 的轻量滑动计数器（覆盖最近 9 个 15 分钟窗口）去估算整机主、从一共活跃了多少序列，只用来给标签缓存划预算，绝不参与查询结果或配额硬裁决。</p>
         </div>
         <div class="hw-card cost">
@@ -348,7 +348,7 @@
               <rect x="26" y="112" width="368" height="62" rx="7" fill="#ffffff" stroke="#9a9ea6" stroke-dasharray="3 2"/>
               <text x="36" y="127" fill="#50545c" font-size="11.3" font-weight="700">共享属性邮戳（共 16 B）</text>
               <rect x="34" y="133" width="104" height="34" rx="5" fill="#f2f2ef" stroke="#d4d5d8"/>
-              <text x="86" y="148" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="700">租户标识</text>
+              <text x="86" y="148" text-anchor="middle" fill="#1f2328" font-size="10.8" font-weight="700">作用域标识</text>
               <text x="86" y="161" text-anchor="middle" fill="#6b6f77" font-size="10.7">4 B</text>
 
               <rect x="144" y="133" width="124" height="34" rx="5" fill="#fbf8f1" stroke="#b89155" stroke-width="1.2"/>
@@ -455,8 +455,8 @@
             <div class="td-group-title">Hourwing 主副本 ActiveBlocks 与编码边界</div>
             <ul>
               <li><strong>位拆分与键</strong>：<code>SeriesId</code> 由 16 位槽号 + 48 位槽内 <code>local</code> 编码（<code>local=0</code> 非法，跨槽无全局单调保证）。<code>ActiveBlocks</code> 用 <code>id.0 &gt;&gt; 6</code> 作为外层 <code>FastHashMap</code> 块键，<code>id.0 &amp; 63</code> 与掩码 <code>1u64 &lt;&lt; 位号</code> 定位块内位。</li>
-              <li><strong>内存布局与编译断言</strong>：块内按 <code>(scope, schema_id, 到期分钟)</code> 分组（滑动续期按「最近一次写入时间 + 2h 向上取整到整分钟」计算，同组序列到期分钟完全相同）。<code>Stamp</code> 含 <code>scope: ScopeId</code>（4 B）、<code>schema_id: u32</code>（4 B，复用原对齐空洞）、<code>expiry: i64</code>（8 B），与 <code>mask: u64</code>（8 B）共同组成 <code>Group</code>。按声明分组，<code>repr(Rust)</code> 不保证字段字节偏移，但编译期断言 <code>Stamp=16 B</code>、<code>Group=24 B</code>；满组仅 Group 本体摊 <code>24 / 64 = 0.375 B/条</code>（对抗最坏每块 ≤64 个 Group）。</li>
-              <li><strong>滑动续期与迁组真实代价（基线 <code>e90f052f</code>）</strong>：持续写入按整分钟向上取整续期（如 15 s 采集周期下连续 4 次里前 3 次落在同一分钟不搬家，平均约每分钟跨组迁移 1 次；整批同分钟已知活跃序列可走免锁快路径），停写满 2h 留在旧组随组清理、整块所有组清空才释放块对象。当前实现中块内组列表为线性数组（最多 64 组）：若同块序列到期高度分散，单次搬家最多可能扫 3 趟 <code>O(G)</code>；同块 64 条序列逐条结算续写到同一新分钟时，虽新分钟桶去重后只增 1 个块成员，仍会触发多次桶插入与 <code>generation</code> 递增；高基数下整分钟边界集中续写或集中到期会拉长共享基数写锁的持有时间（WAL 刷盘在锁外）。</li>
+              <li><strong>内存布局与编译断言</strong>：块内按 <code>(scope, schema_id, 到期分钟)</code> 分组（滑动续期按「最大样本时间 + 2h 向上取整到整分钟」计算，乱序回填旧点不续期也不缩短既有期限，同组序列到期分钟完全相同）。<code>Stamp</code> 含 <code>scope: ScopeId</code>（作用域标识，4 B）、<code>schema_id: u32</code>（4 B，复用原对齐空洞）、<code>expiry: i64</code>（8 B），与 <code>mask: u64</code>（8 B）共同组成 <code>Group</code>。按声明分组，<code>repr(Rust)</code> 不保证字段字节偏移，但编译期断言 <code>Stamp=16 B</code>、<code>Group=24 B</code>；满组仅 Group 本体摊 <code>24 / 64 = 0.375 B/条</code>（对抗最坏每块 ≤64 个 Group）。</li>
+              <li><strong>滑动续期与迁组真实代价（基线 <code>e90f052f</code>）</strong>：持续写入按最大样本时间 + 2h 向上取整至整分钟续期（15 s 采集稳态下平均每 4 次写入跨组迁移 1 次，约每分钟一次；乱序旧点不改变到期分钟；条件满足时可跳过基数写锁，但源码 <code>runtime.rs</code> 仍会获取读锁及池写锁），停写满 2h 留在旧组随组清理、整块所有组清空才释放块对象。当前实现中块内组列表为线性数组（最多 64 组）：若同块序列到期高度分散，单次搬家最多可能扫 3 趟 <code>O(G)</code>；同块 64 条序列逐条结算续写到同一新分钟时，虽新分钟桶去重后只增 1 个块成员，仍会触发多次桶插入与 <code>generation</code> 递增；高基数下整分钟边界集中续写或集中到期会拉长共享基数写锁的持有时间（WAL 刷盘在锁外）。</li>
               <li><strong>对比基准</strong>：若用 <code>HashMap&lt;SeriesId, Stamp&gt;</code>，每条需 <code>8 B + 16 B = 24 B</code>，20 万条仅净载荷即约 <code>4.58 MiB</code>（未计桶空槽与到期索引）。</li>
             </ul>
           </div>

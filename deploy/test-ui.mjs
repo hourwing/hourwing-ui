@@ -341,7 +341,41 @@ try {
   await nav.locator('a[href="/grafana/"]').click();
   assert.equal(await page.title(), 'Grafana fixture');
   await page.goBack();
-  await nav.locator('a[href="/bench/"]').click();
+  await nav.locator('a[href="/blog/"]').click();
+  await page.locator('.post-card.featured a[href="/blog/churn-memory/"]').waitFor();
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  await page.locator('.tools .lang-btn').click();
+  await page.locator('.post-card.featured a[href="/blog/zh/churn-memory/"]').waitFor();
+  assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
+  await page.locator('.post-card.featured a[href="/blog/zh/churn-memory/"]').click();
+  await page.locator('#vis-bars .bar-row').first().waitFor();
+  assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
+  await page.locator('.tools .lang-btn').click();
+  await page.locator('#vis-bars .bar-row').first().waitFor();
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  // Verify T1–T5 interactive tabs and B1a/B1b signed bar zero-axis & tick alignment
+  await page.locator('[data-viz="t1"] .viz-tabs button[data-pane="hashmap"]').click();
+  assert.ok(await page.locator('[data-viz="t1"] .viz-pane[data-pane="hashmap"]').isVisible());
+  for (const mode of ['multi', 'same']) {
+    await page.locator(`.chooser button[data-mode="${mode}"]`).click();
+    const check = await page.locator('#vis-bars .bar-group').first().evaluate(group => {
+      const svg = group.querySelector('svg.bar-svg');
+      const negBar = svg.querySelector('rect[data-sign="neg"]');
+      const zero = svg.querySelector('line[data-role="zero"]');
+      const zeroTick = group.querySelector('.axis-tick.zero');
+      const svgBox = svg.getBoundingClientRect();
+      const tickBox = zeroTick.getBoundingClientRect();
+      const zeroPx = svgBox.left + (parseFloat(zero.getAttribute('x1')) / 400) * svgBox.width;
+      const tickCenterPx = tickBox.left + tickBox.width / 2;
+      const x = parseFloat(negBar.getAttribute('x'));
+      const w = parseFloat(negBar.getAttribute('width'));
+      const zx = parseFloat(zero.getAttribute('x1'));
+      return { x, right: x + w, zx, tickDelta: Math.abs(zeroPx - tickCenterPx) };
+    });
+    assert.ok(check.x < check.zx && check.right <= check.zx + 1e-6, 'Negative bar crossed zero axis: ' + JSON.stringify(check));
+    assert.ok(check.tickDelta <= 2, '0% tick misaligned with SVG zero line: ' + JSON.stringify(check));
+  }
+  await page.goto(origin + '/bench/');
   await page.locator('#stages tr').first().waitFor();
   assert.equal(await page.locator('#stages tr').count(), 7);
   assert.equal(await page.locator('#write-latency').textContent(), data.during_joins.write.p99_ms.toFixed(2) + ' ms');
@@ -452,12 +486,15 @@ try {
       }
     }
     for (const [path, ready] of [['/', '#results'], ['/bench/', '#report'], ['/console/', '#coverage-tally strong'],
-      ['/console/#query', '#query-tbody tr'], ['/console/#replicas', '.tablet-card'], ['/console/#governance', '#gov-churn-tbody tr']]) {
+      ['/console/#query', '#query-tbody tr'], ['/console/#replicas', '.tablet-card'], ['/console/#governance', '#gov-churn-tbody tr'],
+      ['/blog/', '.post-card.featured'], ['/blog/zh/', '.post-card.featured'],
+      ['/blog/churn-memory/', '#vis-bars .bar-row'], ['/blog/zh/churn-memory/', '#vis-bars .bar-row']]) {
       await page.goto(origin + path);
       await page.locator(ready).first().waitFor();
       assert.ok(await page.locator('#site-filings').isHidden(),
         'Filings must stay hidden on non-public origin ' + path);
-      for (const language of ['en', 'zh']) {
+      const isBlog = path.startsWith('/blog/');
+      for (const language of (isBlog ? ['single'] : ['en', 'zh'])) {
         if (path === '/') {
           for (const period of ['days', 'day']) {
             await growth.locator('[data-period=' + period + ']').click();
@@ -483,7 +520,7 @@ try {
         }
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
           'Page overflows at ' + path + ' ' + width + 'px ' + language);
-        await page.locator('.lang-btn').click();
+        if (!isBlog) await page.locator('.lang-btn').click();
       }
     }
   }

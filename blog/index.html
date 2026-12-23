@@ -51,7 +51,7 @@
     <h2><a href="/blog/churn-memory/">Why High-Cardinality Churn Breaks Time-Series Database Memory</a></h2>
     <p class="post-summary">When active series stay flat at 200k while retired pod identities grow 10× to 2M, how do you keep resident memory tracking the active working set instead of the graveyard? A walkthrough of five volatile-layer mechanisms (zero on-disk format changes), five real engineering lessons—including a 6-hour rotating soak failure and its two-stage fix—and a direct comparison against VictoriaMetrics, Prometheus, and Grafana Mimir.</p>
     <div class="post-caveat">
-      <strong>Measurement scope:</strong> Current numbers are single-host macOS development baselines (Apple M4 Pro, shared disk, RF=2 WAL sync, no Linux <code>cgroup v2</code>). Mainline <code>e90f052f</code> failed its 3×2h rotating-ID soak (tail span <code>86.7 / 154.7 MiB</code> vs. <code>64 MiB</code> target); the two-stage fix on branch <code>w1b-rotating-rss-20261223</code> has passed 144-round paired dev self-tests (<code>37.5 / 40.8 MiB</code>), with formal 3×2h re-runs and independent Linux bare-metal (ext4 / <code>fdatasync</code> / <code>cgroup v2</code>) verification still ahead.
+      <strong>Measurement scope:</strong> Except for an early Ubuntu/ext4 experiment cited in Lesson 2, current numbers are single-host macOS development baselines (Apple M4 Pro, shared disk, RF=2 WAL sync, no Linux <code>cgroup v2</code>). Mainline <code>e90f052f</code> failed its 3×2h rotating-ID soak (cold tail <code>86.7 MiB</code> / hot tail <code>154.7 MiB</code> vs. <code>64 MiB</code> budget); the two-stage fix on branch <code>w1b-rotating-rss-20261223</code> brought 144-round paired dev self-tests to hot <code>37.5 MiB</code> / cold <code>40.8 MiB</code>, while formal 3×2h re-runs and independent Linux bare-metal (ext4 / <code>fdatasync</code> / <code>cgroup v2</code>) verification remain ahead.
     </div>
     <div class="post-actions">
       <a class="post-cta" href="/blog/churn-memory/">Read the deep dive →</a>
@@ -65,7 +65,7 @@
       <div class="upcoming-card">
         <span class="badge-soon">Series 02 / 03 · Coming soon</span>
         <h3>Fresh Alerts &amp; Strong Durability Under Churn</h3>
-        <p>Why 20% per-cycle churn stalls read-after-write alerting, how storage-side pushdown cuts cross-node query payloads by 99% while keeping RF=2 WAL sync durability, and why we chose a native streaming PromQL executor.</p>
+        <p>How Hourwing approaches low-latency alert visibility under sustained series churn, storage-side aggregation pushdown alongside RF=2 synchronous WAL durability, and the trade-offs behind a native streaming PromQL executor.</p>
       </div>
       <div class="upcoming-card">
         <span class="badge-soon">Series 03 / 03 · Coming soon</span>

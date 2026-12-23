@@ -55,6 +55,7 @@ BRAND_MIME = {
 PROXY_PATH_RE = re.compile(
     r"^/(?:-/ready|api/v1/status/(?:cluster|tsdb|cardinality)|(?:r/[^/]+/)?api/v1/(?:query|status/cardinality))$"
 )
+BODY_OPEN_RE = re.compile(rb"<body(\s[^>]*)?>", re.IGNORECASE)
 
 
 class ConsoleServer(ThreadingHTTPServer):
@@ -115,7 +116,12 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             if file_path.is_file():
                 payload = file_path.read_bytes()
                 if mime.startswith("text/html"):
-                    payload = payload.replace(b"<body>", b"<body data-standalone>", 1)
+                    payload = BODY_OPEN_RE.sub(
+                        lambda m: m.group(0) if b"data-standalone" in m.group(0).lower()
+                        else b"<body data-standalone" + (m.group(1) or b"") + b">",
+                        payload,
+                        count=1,
+                    )
                 return self._send_bytes(200, payload, mime)
             return self._send_bytes(404, b"Not found\n", "text/plain; charset=utf-8")
         if path.startswith("/brand/"):

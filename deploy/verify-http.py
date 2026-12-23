@@ -83,6 +83,10 @@ def seconds(timestamp):
     return f"{timestamp // 1000}.{timestamp % 1000:03d}"
 
 
+STRICT_CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self'; "
+    "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+)
 CONSOLE_ROUTES = {"/console/": "console.html", "/console/console.css": "console.css", "/console/console.js": "console.js"}
 BLOG_ROUTES = {
     "/blog/": "blog/index.html",
@@ -98,7 +102,7 @@ def verify_static(http):
     manifest = verify_bundle(STATIC_UI)
     portal, portal_headers = http.request("/")
     require(portal == (SOURCE / "portal.html").read_bytes(), "Portal page does not match this release")
-    require(portal_headers.get("Content-Security-Policy"), "Portal page CSP missing")
+    require(portal_headers.get("Content-Security-Policy") == STRICT_CSP, "Portal page CSP mismatch")
     for pfile in ("portal.css", "portal.js"):
         asset, _ = http.request("/" + pfile)
         require(asset == (SOURCE / pfile).read_bytes(), f"Portal asset does not match this release: {pfile}")
@@ -107,7 +111,7 @@ def verify_static(http):
         content, headers = http.request(route)
         require(content == (SOURCE / name).read_bytes(), f"Published console asset differs: {name}")
         if name == "console.html":
-            require(headers.get("Content-Security-Policy"), "Console CSP missing")
+            require(headers.get("Content-Security-Policy") == STRICT_CSP, "Console CSP mismatch")
     if (SOURCE / "blog/index.html").is_file():
         for short in ("/blog", "/blog/zh", "/blog/churn-memory", "/blog/zh/churn-memory"):
             redirect(http, short, short + "/", 308)
@@ -115,7 +119,7 @@ def verify_static(http):
             content, headers = http.request(route)
             require(content == (SOURCE / name).read_bytes(), f"Published blog asset differs: {name}")
             if name.endswith(".html"):
-                require(headers.get("Content-Security-Policy"), f"Blog CSP missing: {route}")
+                require(headers.get("Content-Security-Policy") == STRICT_CSP, f"Blog CSP mismatch: {route}")
     redirect(http, "/graph?g0.expr=up", "/query?g0.expr=up", 302)
     redirect(http, "/user/index.html", "/bench/", 302)
     redirect(http, "/bench", "/bench/", 308)
@@ -177,7 +181,7 @@ def verify_routes(http, loopback_preview):
             "Benchmark page or its relative asset URLs are missing")
     require(b'id="comparison-panel"' in bench and b'id="timeline-panel"' in bench and b'href="../grafana/"' in bench and b'href="../console/"' in bench,
             "Benchmark report panels or Grafana/Console links missing")
-    require(headers.get("Content-Security-Policy"), "Benchmark page CSP missing")
+    require(headers.get("Content-Security-Policy") == STRICT_CSP, "Benchmark page CSP mismatch")
     redirect(http, "/bench/report-2026-11-24.html", "/bench/", 302)
     redirect(http, "/bench/evolution.html", "/bench/", 302)
     for filename in ("live.css", "evolution.js"):

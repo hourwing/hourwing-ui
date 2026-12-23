@@ -51,7 +51,7 @@
     <h2><a href="/blog/zh/churn-memory/">高基数 Churn 为什么会拖垮时序库内存？</a></h2>
     <p class="post-summary">活跃序列稳在 20 万、退役历史涨到 10 倍（200 万）时，怎样让常驻内存尽量只跟活跃集走？全文按「遇到什么麻烦 → 一句话直觉 → 怎么运作 → 付出代价」拆解五项不改盘上格式的内核机制，完整复盘五次真实工程返工（含 6 小时轮换长测失控与两阶段修复），并与 VictoriaMetrics、Prometheus、Grafana Mimir 做逐项对照。</p>
     <div class="post-caveat">
-      <strong>数据口径说明：</strong>当前数据均采自单机 macOS 开发期摸底（Apple M4 Pro、共享盘、RF=2 两副本 WAL 同步确认，无 Linux <code>cgroup v2</code>）。主仓基线 <code>e90f052f</code> 的轮换 ID 3×2h 长测未通过（冷/热尾跨度 <code>86.7 / 154.7 MiB</code>，超 <code>64 MiB</code> 目标）；隔离分支 <code>w1b-rotating-rss-20261223</code> 两阶段修复已在 macOS 144 轮配对开发期自测压至 <code>37.5 / 40.8 MiB</code>，正式 3×2h 长测与独立 Linux 真机（ext4 / <code>fdatasync</code> / <code>cgroup v2</code>）复测仍在进行中。
+      <strong>数据口径说明：</strong>除学费 2 援引的早期 Ubuntu/ext4 旧试验外，当前数据均采自单机 macOS 开发期摸底（Apple M4 Pro、共享盘、RF=2 两副本 WAL 同步确认，无 Linux <code>cgroup v2</code>）。主仓基线 <code>e90f052f</code> 的轮换 ID 3×2h 长测未通过（冷尾 <code>86.7 MiB</code> / 热尾 <code>154.7 MiB</code>，超 <code>64 MiB</code> 目标）；隔离分支 <code>w1b-rotating-rss-20261223</code> 两阶段修复在 macOS 144 轮配对开发期自测中将热尾 / 冷尾压至 <code>37.5 / 40.8 MiB</code>，正式 3×2h 复测与独立 Linux 真机（ext4 / <code>fdatasync</code> / <code>cgroup v2</code>）验收均尚未完成。
     </div>
     <div class="post-actions">
       <a class="post-cta" href="/blog/zh/churn-memory/">阅读全文 →</a>
@@ -65,7 +65,7 @@
       <div class="upcoming-card">
         <span class="badge-soon">技术系列 02 / 03 · 即将发布</span>
         <h3>高换代下的实时告警下推与强持久设计</h3>
-        <p>拆解每轮 20% 序列换代时告警为何会滞后、存储端聚合下推如何把跨节点查询正文压降 99% 同时坚持 RF=2 WAL 同步确认，以及原生流式 PromQL 执行器的路线取舍。</p>
+        <p>拆解持续序列换代场景下的实时告警可见性、在坚持 RF=2 WAL 同步确认前提下的存储端聚合下推机制，以及原生流式 PromQL 执行器的架构取舍。</p>
       </div>
       <div class="upcoming-card">
         <span class="badge-soon">技术系列 03 / 03 · 即将发布</span>

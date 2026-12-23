@@ -219,32 +219,54 @@ function buildBarRow(g, r) {
   if (g.signed) {
     const span = g.max - g.min;
     const zeroX = ((0 - g.min) / span) * 400;
-    const barW = Math.min(400, (Math.abs(r.val) / span) * 400);
-    const leftX = r.val < 0 ? Math.max(0, zeroX - barW) : zeroX;
-    svg.append(svgEl("rect", {
-      x: leftX.toFixed(2),
-      y: 1,
-      width: Math.max(1.5, barW).toFixed(2),
-      height: 12,
-      rx: 4,
-      fill,
-    }));
+    const rawW = (Math.abs(r.val) / span) * 400;
+    const visW = r.val === 0 ? 0 : Math.max(2.5, Math.min(400, rawW));
+    if (r.val < 0) {
+      const leftX = Math.max(0, zeroX - visW);
+      const drawW = zeroX - leftX;
+      svg.append(svgEl("rect", {
+        "data-role": "bar",
+        "data-sign": "neg",
+        x: leftX.toFixed(2),
+        y: 1,
+        width: drawW.toFixed(2),
+        height: 12,
+        rx: 2,
+        fill,
+      }));
+    } else if (r.val > 0) {
+      const drawW = Math.min(400 - zeroX, visW);
+      svg.append(svgEl("rect", {
+        "data-role": "bar",
+        "data-sign": "pos",
+        x: zeroX.toFixed(2),
+        y: 1,
+        width: drawW.toFixed(2),
+        height: 12,
+        rx: 2,
+        fill,
+      }));
+    }
     svg.append(svgEl("line", {
+      "data-role": "zero",
       x1: zeroX.toFixed(2),
       y1: 0,
       x2: zeroX.toFixed(2),
       y2: 14,
       stroke: "#7b7e85",
       "stroke-width": 1.5,
+      "vector-effect": "non-scaling-stroke",
     }));
   } else {
     const barW = Math.min(400, Math.max(0, (r.val / g.max) * 400));
     svg.append(svgEl("rect", {
+      "data-role": "bar",
+      "data-sign": "pos",
       x: 0,
       y: 1,
-      width: Math.max(1.5, barW).toFixed(2),
+      width: (r.val === 0 ? 0 : Math.max(2, barW)).toFixed(2),
       height: 12,
-      rx: 4,
+      rx: 3,
       fill,
     }));
   }
@@ -264,19 +286,26 @@ function buildAxisRow(g) {
   const rightPad = document.createElement("span");
 
   const span = g.max - g.min;
-  const zeroX = ((0 - g.min) / span) * 400;
-  const svg = svgEl("svg", {
-    class: "axis-svg",
-    viewBox: "0 0 400 18",
-    "aria-hidden": "true",
-  });
-  svg.append(
-    svgEl("text", { x: 0, y: 13, "text-anchor": "start", fill: "#9a9ca1", "font-size": 11 }, g.min + "%"),
-    svgEl("text", { x: zeroX.toFixed(2), y: 13, "text-anchor": "middle", fill: "#9a9ca1", "font-size": 11 }, "0%"),
-    svgEl("text", { x: 400, y: 13, "text-anchor": "end", fill: "#9a9ca1", "font-size": 11 }, "+" + g.max + "%"),
-  );
+  const zeroPct = Math.round(((0 - g.min) / span) * 100);
+  const track = document.createElement("div");
+  track.className = "axis-track";
+  track.dataset.zeroPct = String(zeroPct);
+  track.setAttribute("aria-hidden", "true");
 
-  row.append(leftPad, svg, rightPad);
+  const minTick = document.createElement("span");
+  minTick.className = "axis-tick min";
+  minTick.textContent = g.min + "%";
+
+  const zeroTick = document.createElement("span");
+  zeroTick.className = "axis-tick zero zero-" + zeroPct;
+  zeroTick.textContent = "0%";
+
+  const maxTick = document.createElement("span");
+  maxTick.className = "axis-tick max";
+  maxTick.textContent = "+" + g.max + "%";
+
+  track.append(minTick, zeroTick, maxTick);
+  row.append(leftPad, track, rightPad);
   return row;
 }
 
