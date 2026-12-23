@@ -286,7 +286,7 @@ const I18N = {
   }
 };
 
-let activeLang = "zh";
+let activeLang = "en";
 let lastClusterData = null;
 let lastTsdbData = null;
 let lastGovData = null;
@@ -315,11 +315,11 @@ function detectLang() {
   } catch {
     // ignore
   }
-  return navigator.language.startsWith("zh") ? "zh" : "en";
+  return "en";
 }
 
 function applyLang(lang, persist = false) {
-  activeLang = lang === "en" ? "en" : "zh";
+  activeLang = lang === "zh" ? "zh" : "en";
   const dict = I18N[activeLang];
   document.documentElement.lang = activeLang === "en" ? "en" : "zh-CN";
   document.title = dict.page_title;
@@ -327,8 +327,14 @@ function applyLang(lang, persist = false) {
     const key = node.getAttribute("data-i18n");
     if (key && dict[key]) node.textContent = dict[key];
   });
+  document.querySelectorAll('a[data-blog-link], .site-nav a[href="/blog/"], .site-nav a[href="/blog/zh/"]').forEach((link) => {
+    link.setAttribute("href", activeLang === "zh" ? "/blog/zh/" : "/blog/");
+  });
   const btn = $("console-lang-toggle");
-  if (btn) btn.textContent = activeLang === "en" ? "中文" : "EN";
+  if (btn) {
+    btn.textContent = activeLang === "en" ? "中文" : "EN";
+    btn.setAttribute("aria-label", activeLang === "en" ? "切换到中文" : "Switch to English");
+  }
   if (persist) {
     try {
       localStorage.setItem(LANG_STORAGE_KEY, activeLang);

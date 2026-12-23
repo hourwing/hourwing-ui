@@ -75,7 +75,7 @@ const languageKey = "hourwing_lang_pref";
 let lang = new URLSearchParams(location.search).get("lang");
 if (lang !== "en" && lang !== "zh") {
   try { lang = localStorage.getItem(languageKey); } catch {}
-  if (lang !== "en" && lang !== "zh") lang = navigator.language.startsWith("zh") ? "zh" : "en";
+  if (lang !== "en" && lang !== "zh") lang = "en";
 }
 
 const translations = Array.from(document.querySelectorAll("[data-zh]"), node => ({
@@ -85,6 +85,9 @@ const translations = Array.from(document.querySelectorAll("[data-zh]"), node => 
 function translate(persist = false) {
   document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
   for (const item of translations) item.node.textContent = item[lang];
+  document.querySelectorAll('a[data-blog-link], .site-nav a[href="/blog/"], .site-nav a[href="/blog/zh/"]').forEach(link => {
+    link.setAttribute("href", lang === "zh" ? "/blog/zh/" : "/blog/");
+  });
   const toggle = document.querySelector(".lang-btn");
   toggle.textContent = lang === "zh" ? "EN" : "中文";
   toggle.setAttribute("aria-label", lang === "zh" ? "Switch to English" : "切换到中文");

@@ -164,4 +164,58 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(unsafeIcon.children.length, 1);
   assert.equal(unsafeIcon.children[0].children.length, 1);
   assert.equal(unsafeIcon.children[0].children[0].tag, "#text");
+
+  // Default language is always "en" even under a zh-CN browser locale
+  const store = new Map();
+  sandbox.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  sandbox.navigator = { language: "zh-CN" };
+  sandbox.window = { location: { search: "" } };
+  sandbox.URLSearchParams = URLSearchParams;
+  assert.equal(sandbox.detectLang(), "en");
+  store.set("hourwing_lang_pref", "zh");
+  assert.equal(sandbox.detectLang(), "zh");
+  sandbox.window.location.search = "?lang=en";
+  assert.equal(sandbox.detectLang(), "en");
+  sandbox.window.location.search = "?lang=zh";
+  store.set("hourwing_lang_pref", "en");
+  assert.equal(sandbox.detectLang(), "zh");
+}
+
+// Blog language redirect & persistence unit tests (loop-free & CSP-clean)
+{
+  const blogSource = path.join(__dirname, "blog", "blog.js");
+  const store = new Map();
+  const blogSandbox = {
+    URLSearchParams,
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+    },
+    location: { hostname: "127.0.0.1", pathname: "/blog/", search: "", hash: "", replace() {} },
+    window: { addEventListener() {} },
+    document: {
+      documentElement: { dataset: { lang: "en" } },
+      getElementById: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+    },
+  };
+  vm.runInNewContext(fs.readFileSync(blogSource, "utf8"), blogSandbox, { filename: blogSource });
+  const act = (...args) => ({ ...blogSandbox.resolveBlogLanguageAction(...args) });
+  assert.deepEqual(act({ pathname: "/blog/", search: "", hash: "" }, "en", null), { persist: null, redirect: null });
+  assert.deepEqual(act({ pathname: "/blog/", search: "", hash: "" }, "en", "en"), { persist: null, redirect: null });
+  assert.deepEqual(act({ pathname: "/blog/", search: "", hash: "#top" }, "en", "zh"), { persist: null, redirect: "/blog/zh/#top" });
+  assert.deepEqual(act({ pathname: "/blog/churn-memory/", search: "", hash: "#lesson5" }, "en", "zh"), { persist: null, redirect: "/blog/zh/churn-memory/#lesson5" });
+  assert.deepEqual(act({ pathname: "/blog/", search: "?lang=en", hash: "" }, "en", "zh"), { persist: "en", redirect: null });
+  assert.deepEqual(act({ pathname: "/blog/", search: "?lang=zh", hash: "#t1" }, "en", null), { persist: "zh", redirect: "/blog/zh/#t1" });
+  assert.deepEqual(act({ pathname: "/blog/zh/", search: "", hash: "" }, "zh", null), { persist: null, redirect: null });
+  assert.deepEqual(act({ pathname: "/blog/zh/", search: "", hash: "" }, "zh", "en"), { persist: null, redirect: null });
+  assert.deepEqual(act({ pathname: "/blog/zh/", search: "", hash: "" }, "zh", "zh"), { persist: null, redirect: null });
+  assert.deepEqual(act({ pathname: "/blog/zh/", search: "?lang=zh", hash: "" }, "zh", "en"), { persist: "zh", redirect: null });
+  assert.deepEqual(act({ pathname: "/blog/zh/", search: "?lang=en", hash: "#a" }, "zh", "zh"), { persist: "en", redirect: "/blog/#a" });
+  assert.deepEqual(act({ pathname: "/blog/zh/churn-memory/", search: "?lang=en", hash: "#bench" }, "zh", "zh"), { persist: "en", redirect: "/blog/churn-memory/#bench" });
 }

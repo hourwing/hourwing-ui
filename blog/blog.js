@@ -72,17 +72,86 @@ function renderSiteFilings(container, hostname, config = SITE_FILINGS) {
   return !container.hidden;
 }
 
-renderSiteFilings(byId("site-filings"), location.hostname);
+const LANG_STORAGE_KEY = "hourwing_lang_pref";
 
-const langLink = document.querySelector(".tools .lang-btn");
-if (langLink) {
-  langLink.addEventListener("click", () => {
-    const target = langLink.dataset.targetLang;
-    if (target === "en" || target === "zh") {
-      try { localStorage.setItem("hourwing_lang_pref", target); } catch {}
-    }
-  });
+function normalizeBlogPath(pathname) {
+  let p = String(pathname || "");
+  if (!p.startsWith("/")) p = "/" + p;
+  if (!p.endsWith("/")) p += "/";
+  return p;
 }
+
+function counterpartBlogPath(pathname, targetLang) {
+  const p = normalizeBlogPath(pathname);
+  if (!p.startsWith("/blog/")) return null;
+  if (targetLang === "zh") {
+    if (p === "/blog/zh/" || p.startsWith("/blog/zh/")) return p;
+    return "/blog/zh/" + p.slice("/blog/".length);
+  }
+  if (targetLang === "en") {
+    if (p === "/blog/zh/") return "/blog/";
+    if (p.startsWith("/blog/zh/")) return "/blog/" + p.slice("/blog/zh/".length);
+    return p;
+  }
+  return null;
+}
+
+function resolveBlogLanguageAction(loc, pageLang, savedLang) {
+  const pathname = normalizeBlogPath(loc?.pathname || "");
+  const hash = String(loc?.hash || "");
+  const param = new URLSearchParams(loc?.search || "").get("lang");
+  const isZhPage = pageLang === "zh";
+
+  if (param === "en" || param === "zh") {
+    const target = counterpartBlogPath(pathname, param);
+    const redirect = target && target !== pathname ? target + hash : null;
+    return { persist: param, redirect };
+  }
+
+  if (!isZhPage && savedLang === "zh") {
+    const target = counterpartBlogPath(pathname, "zh");
+    const redirect = target && target !== pathname ? target + hash : null;
+    return { persist: null, redirect };
+  }
+
+  return { persist: null, redirect: null };
+}
+
+function initBlogLanguage() {
+  const pageLang = document.documentElement?.dataset?.lang === "zh" ? "zh" : "en";
+  let savedLang = null;
+  try { savedLang = localStorage.getItem(LANG_STORAGE_KEY); } catch {}
+  const action = resolveBlogLanguageAction(location, pageLang, savedLang);
+  if (action.persist) {
+    try { localStorage.setItem(LANG_STORAGE_KEY, action.persist); } catch {}
+  }
+  if (action.redirect) {
+    location.replace(action.redirect);
+    return true;
+  }
+  document.querySelectorAll("a[data-target-lang]").forEach(link => {
+    link.addEventListener("click", () => {
+      const target = link.dataset.targetLang;
+      if (target === "en" || target === "zh") {
+        try { localStorage.setItem(LANG_STORAGE_KEY, target); } catch {}
+      }
+    });
+  });
+  if (pageLang === "zh") {
+    document.querySelectorAll(".site-header .site-nav a, .site-header .brand, .site-footer .brand").forEach(link => {
+      const href = link.getAttribute("href") || "";
+      if (link.dataset.targetLang === "en" || href.startsWith("/grafana")) return;
+      link.addEventListener("click", () => {
+        try { localStorage.setItem(LANG_STORAGE_KEY, "zh"); } catch {}
+      });
+    });
+  }
+  return false;
+}
+
+const blogRedirected = initBlogLanguage();
+
+renderSiteFilings(byId("site-filings"), location.hostname);
 
 const CHART_DATA = {
   zh: {

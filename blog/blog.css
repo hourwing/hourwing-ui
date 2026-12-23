@@ -112,8 +112,11 @@ a:hover { color: var(--accent-hover); }
 .tools .lang-btn {
   display: inline-flex;
   align-items: center;
-  padding: 8px 4px;
-  color: #41564f;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand-ink);
+  cursor: pointer;
   white-space: nowrap;
 }
 .tools .print-btn {

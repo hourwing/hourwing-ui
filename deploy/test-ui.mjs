@@ -46,7 +46,7 @@ try {
   let polls = 0;
   let terminalState = 'completed';
   let evolution = data;
-  await context.route('**/*', async route => {
+  const routeHandler = async route => {
     const req = route.request();
     const url = new URL(req.url());
     if (url.origin === origin || publicOrigins.includes(url.origin)) {
@@ -121,7 +121,8 @@ try {
     }
     failures.push(req.method() + ' ' + url.pathname);
     await route.abort();
-  });
+  };
+  await context.route('**/*', routeHandler);
   await page.goto(origin);
   assert.ok(await page.locator('#site-filings').isHidden());
   const paths = ['/','/bench/','/console/','/blog/','/grafana/'];
@@ -342,15 +343,19 @@ try {
   assert.equal(await page.title(), 'Grafana fixture');
   await page.goBack();
   await nav.locator('a[href="/blog/"]').click();
-  await page.locator('.post-card.featured a[href="/blog/churn-memory/"]').waitFor();
+  await page.waitForURL(origin + '/blog/');
+  await page.locator('.post-card.featured a.post-cta[href="/blog/churn-memory/"]').waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   await page.locator('.tools .lang-btn').click();
-  await page.locator('.post-card.featured a[href="/blog/zh/churn-memory/"]').waitFor();
+  await page.waitForURL(origin + '/blog/zh/');
+  await page.locator('.post-card.featured a.post-cta[href="/blog/zh/churn-memory/"]').waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
-  await page.locator('.post-card.featured a[href="/blog/zh/churn-memory/"]').click();
+  await page.locator('.post-card.featured a.post-cta[href="/blog/zh/churn-memory/"]').click();
+  await page.waitForURL(origin + '/blog/zh/churn-memory/');
   await page.locator('#vis-bars .bar-row').first().waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
   await page.locator('.tools .lang-btn').click();
+  await page.waitForURL(origin + '/blog/churn-memory/');
   await page.locator('#vis-bars .bar-row').first().waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   // Verify T1–T5 interactive tabs and B1a/B1b signed bar zero-axis & tick alignment
@@ -524,6 +529,110 @@ try {
       }
     }
   }
+  // Unified site-wide language behavior under a zh-CN browser locale:
+  // default EN everywhere, cross-page sync across /, /bench/, /console/, and /blog/*.
+  const zhContext = await browser.newContext({ locale: 'zh-CN', serviceWorkers: 'block' });
+  try {
+    await zhContext.route('**/*', routeHandler);
+    const zhPage = await zhContext.newPage();
+    zhPage.setDefaultTimeout(7000);
+    zhPage.on('pageerror', error => failures.push('zhContext: ' + error.message));
+
+    // 1. Clean localStorage always defaults to English even with zh-CN browser locale.
+    await zhPage.goto(origin + '/');
+    await zhPage.locator('#results').waitFor();
+    await zhPage.evaluate(() => localStorage.clear());
+    for (const [path, ready, blogSel] of [
+      ['/', '#results', 'header nav a[data-blog-link]'],
+      ['/bench/', '#report', '#blog-link'],
+      ['/console/', '#coverage-tally strong', 'header nav a[data-blog-link]'],
+      ['/blog/', '.post-card.featured a.post-cta[href="/blog/churn-memory/"]', null],
+    ]) {
+      await zhPage.goto(origin + path);
+      await zhPage.locator(ready).first().waitFor();
+      assert.equal(new URL(zhPage.url()).pathname, path, 'Clean storage must not redirect ' + path);
+      assert.equal(await zhPage.locator('html').getAttribute('lang'), 'en', 'Default lang must be en on ' + path);
+      if (blogSel) {
+        assert.equal(await zhPage.locator(blogSel).getAttribute('href'), '/blog/');
+        assert.equal(await zhPage.locator(blogSel).textContent(), 'Blog');
+      }
+    }
+
+    // 2. Switching to zh on / syncs Blog nav href, /blog/ auto-redirect, /bench/, and /console/.
+    await zhPage.goto(origin + '/');
+    await zhPage.locator('#results').waitFor();
+    await zhPage.locator('#lang-toggle').click();
+    assert.equal(await zhPage.locator('html').getAttribute('lang'), 'zh-CN');
+    assert.equal(await zhPage.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'zh');
+    assert.equal(await zhPage.locator('header nav a[data-blog-link]').getAttribute('href'), '/blog/zh/');
+    assert.equal(await zhPage.locator('header nav a[data-blog-link]').textContent(), '博客');
+
+    await zhPage.goto(origin + '/blog/');
+    await zhPage.waitForURL(origin + '/blog/zh/');
+    await zhPage.locator('.post-card.featured a.post-cta[href="/blog/zh/churn-memory/"]').waitFor();
+    assert.equal(await zhPage.locator('html').getAttribute('lang'), 'zh-CN');
+
+    await zhPage.goto(origin + '/blog/churn-memory/#lesson5');
+    await zhPage.waitForURL(origin + '/blog/zh/churn-memory/#lesson5');
+    await zhPage.locator('#vis-bars .bar-row').first().waitFor();
+    assert.equal(await zhPage.locator('html').getAttribute('lang'), 'zh-CN');
+
+    await zhPage.goto(origin + '/bench/');
+    await zhPage.locator('#report').waitFor();
+    assert.equal(await zhPage.locator('html').getAttribute('lang'), 'zh-CN');
+    assert.equal(await zhPage.locator('#blog-link').getAttribute('href'), '/blog/zh/');
+    assert.equal(await zhPage.locator('#blog-link').textContent(), '博客');
+
+    await zhPage.goto(origin + '/console/');
+    await zhPage.locator('#coverage-tally strong').waitFor();
+    assert.equal(await zhPage.locator('html').getAttribute('lang'), 'zh-CN');
+    assert.equal(await zhPage.locator('header nav a[data-blog-link]').getAttribute('href'), '/blog/zh/');
+    assert.equal(await zhPage.locator('header nav a[data-blog-link]').textContent(), '博客');
+
+    // 3. Clicking EN on /blog/zh/churn-memory/ persists en and returns to / in en.
+    await zhPage.goto(origin + '/blog/zh/churn-memory/');
+    await zhPage.locator('#vis-bars .bar-row').first().waitFor();
+    await zhPage.locator('.tools .lang-btn').click();
+    await zhPage.waitForURL(origin + '/blog/churn-memory/');
+    await zhPage.locator('#vis-bars .bar-row').first().waitFor();
+    assert.equal(await zhPage.locator('html').getAttribute('lang'), 'en');
+    assert.equal(await zhPage.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'en');
+
+    await zhPage.goto(origin + '/');
+    await zhPage.locator('#results').waitFor();
+    assert.equal(await zhPage.locator('html').getAttribute('lang'), 'en');
+    assert.equal(await zhPage.locator('header nav a[data-blog-link]').getAttribute('href'), '/blog/');
+
+    // 4. Direct visit to /blog/zh/ with empty storage stays on zh without looping,
+    // and clicking Chinese top-nav Home preserves zh on /.
+    await zhPage.evaluate(() => localStorage.clear());
+    await zhPage.goto(origin + '/blog/zh/');
+    await zhPage.locator('.post-card.featured a.post-cta[href="/blog/zh/churn-memory/"]').waitFor();
+    assert.equal(new URL(zhPage.url()).pathname, '/blog/zh/');
+    assert.equal(await zhPage.locator('html').getAttribute('lang'), 'zh-CN');
+    await zhPage.locator('header nav a[href="/"]').click();
+    await zhPage.waitForURL(origin + '/');
+    await zhPage.locator('#results').waitFor();
+    assert.equal(await zhPage.locator('html').getAttribute('lang'), 'zh-CN');
+    assert.equal(await zhPage.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'zh');
+
+    // 5. Explicit ?lang= overrides on blog pages persist preference and preserve hash.
+    await zhPage.goto(origin + '/blog/?lang=en');
+    await zhPage.locator('.post-card.featured a.post-cta[href="/blog/churn-memory/"]').waitFor();
+    assert.equal(new URL(zhPage.url()).pathname, '/blog/');
+    assert.equal(await zhPage.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'en');
+
+    await zhPage.goto(origin + '/blog/?lang=zh#upcoming-title');
+    await zhPage.waitForURL(origin + '/blog/zh/#upcoming-title');
+    assert.equal(await zhPage.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'zh');
+
+    await zhPage.goto(origin + '/blog/zh/churn-memory/?lang=en#bench');
+    await zhPage.waitForURL(origin + '/blog/churn-memory/#bench');
+    assert.equal(await zhPage.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'en');
+  } finally {
+    await zhContext.close();
+  }
+
   assert.deepEqual(failures, []);
   console.log('Passed navigation, responsive layouts, RF=2 simulation, replica states, query scopes, measurements and visitor runs.');
 } finally {
