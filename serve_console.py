@@ -36,6 +36,12 @@ STATIC_ROUTES = {
     "/console/": ("console.html", "text/html; charset=utf-8"),
     "/console/console.css": ("console.css", "text/css; charset=utf-8"),
     "/console/console.js": ("console.js", "text/javascript; charset=utf-8"),
+    "/blog/": ("blog/index.html", "text/html; charset=utf-8"),
+    "/blog/zh/": ("blog/zh/index.html", "text/html; charset=utf-8"),
+    "/blog/churn-memory/": ("blog/churn-memory/index.html", "text/html; charset=utf-8"),
+    "/blog/zh/churn-memory/": ("blog/zh/churn-memory/index.html", "text/html; charset=utf-8"),
+    "/blog/blog.css": ("blog/blog.css", "text/css; charset=utf-8"),
+    "/blog/blog.js": ("blog/blog.js", "text/javascript; charset=utf-8"),
     "/favicon.ico": ("brand/favicon.ico", "image/x-icon"),
     "/LICENSE": ("LICENSE", "text/plain; charset=utf-8"),
 }
@@ -101,7 +107,7 @@ class ConsoleHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlsplit(self.path)
         path = parsed.path
-        if path in ("/console", "/bench"):
+        if path in ("/console", "/bench", "/blog", "/blog/zh", "/blog/churn-memory", "/blog/zh/churn-memory"):
             return self._redirect(path + "/", 308)
         if path in STATIC_ROUTES:
             rel, mime = STATIC_ROUTES[path]

@@ -1,0 +1,1652 @@
+<!doctype html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>高基数 Churn 为什么会拖垮时序库内存？ · Hourwing 工程博客</title>
+  <meta name="description" content="活跃序列不变、退役历史涨到 10 倍时，怎样让常驻内存尽量只跟活跃集走——Hourwing 五项内核机制与五次工程复盘。">
+  <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+  <meta name="theme-color" content="#fafbf8">
+  <meta property="og:title" content="高基数 Churn 为什么会拖垮时序库内存？ · Hourwing">
+  <meta property="og:description" content="活跃序列不变、退役历史涨到 10 倍时，怎样让常驻内存尽量只跟活跃集走——五项内核机制与五次工程复盘。">
+  <meta property="og:image" content="/brand/hourwing-og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/blog/blog.css">
+  <script defer src="/blog/blog.js"></script>
+</head>
+<body id="top">
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="34" height="34" alt="">Hourwing</a>
+    <nav class="site-nav" aria-label="导航">
+      <a href="/">首页</a>
+      <a href="/bench/">压测报告</a>
+      <a href="/console/">控制台</a>
+      <a href="/blog/zh/" class="nav-active" aria-current="page">博客</a>
+      <a href="/grafana/">Grafana</a>
+    </nav>
+    <div class="tools">
+      <a class="lang-btn" href="/blog/churn-memory/" hreflang="en" data-target-lang="en" aria-label="Switch to English">EN</a>
+      <button id="print" class="print-btn" type="button">打印 / PDF</button>
+      <a class="repo" href="https://github.com/hourwing/hourwing" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 22v-4c-4 .9-4-2-6-2m12 6v-3.87a3.4 3.4 0 0 0-1-2.63c3.28-.36 6.72-1.61 6.72-7.23A5.65 5.65 0 0 0 19.22 4.4 5.23 5.23 0 0 0 19.08 1S17.9.64 15 2.48a13.38 13.38 0 0 0-6 0C6.1.64 4.92 1 4.92 1a5.23 5.23 0 0 0-.14 3.4 5.65 5.65 0 0 0-1.5 3.87c0 5.62 3.44 6.87 6.72 7.23A3.4 3.4 0 0 0 9 18.13"/></svg><span>GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+<nav class="article-toc" aria-label="章节导航">
+    <small>导读</small>
+    <a href="#problem"><span>01</span>问题与全景导读</a>
+    <a href="#landscape"><span>02</span>三家系统怎么做</a>
+    <small>五项机制</small>
+    <a href="#t1"><span>T1</span>活页名册</a>
+    <a href="#t2"><span>T2</span>旧字典搬盘</a>
+    <a href="#t3"><span>T3</span>编号范围跳过</a>
+    <a href="#t4"><span>T4</span>冷热隔离合并</a>
+    <a href="#t5"><span>T5</span>签收单挪出内存</a>
+    <small>复盘与数据</small>
+    <a href="#revert"><span>03</span>五笔学费</a>
+    <a href="#lesson5"><span>↳</span>轮换长测复盘</a>
+    <a href="#bench"><span>04</span>开发期对照数据</a>
+    <a href="#qa"><span>05</span>同行追问</a>
+  </nav>
+
+  <main class="article-main" data-lang="zh">
+    <div class="breadcrumb-row"><a href="/blog/zh/">← 工程博客</a><span>/</span><span>01 · Churn 内存治理</span></div>
+    <div class="eyebrow">Hourwing 技术系列 · 01 / 03</div>
+    <h1>高基数 Churn 为什么会拖垮时序库内存？</h1>
+    <p class="subtitle">活跃序列不变、退役历史涨到 10 倍时，怎样让常驻内存尽量只跟活跃集走——五项内核机制与五次工程复盘</p>
+    <div class="status-bar" aria-label="文档状态与实测口径">
+      <span class="status-pill is-draft"><span class="status-dot"></span>开发期实证 · 持续迭代</span>
+      <span class="status-pill">开发期 macOS 摸底 · 外发待 Linux 真机复测</span>
+      <span class="status-pill">单机共享盘 · RF=2 WAL 同步确认</span>
+      <span class="status-pill is-metric">12/20 S3 10× 稳态 RSS 增幅（三对中位）同日 +7.06% · 跨日 −0.11%</span>
+    </div>
+    <p class="lead">在频繁发版的 Kubernetes 集群里，在线干活的 Pod 数量一直没怎么变，却容易不断推高监控系统内存与扫描压力的，是那些早已下线、却还留在索引与缓存里的历史 Pod 身份。这篇文章先用通俗主线讲清 Hourwing 破局的五步设计，再把每一步的源码常量与竞品对照收进折叠卡，方便按需深查；后半篇如实记录我们踩过的五次坑、开发期单机摸底数据，以及目前还没补齐的短板。</p>
+
+    <aside class="scope" aria-label="阅读口径">
+      <div class="scope-head"><strong>阅读前的口径说明</strong><span>2026-12-23 · 开发期摸底与长测口径</span></div>
+      <dl>
+        <dt>数据来源</dt>
+        <dd>除“学费 2”援引的早期 Ubuntu/ext4 旧试验外，文中实测数字均来自<strong>单台 48 GiB Apple M4 Pro</strong>（macOS arm64、APFS <code>F_FULLFSYNC</code>，无 Linux <code>cgroup v2</code> 与 <code>/proc</code> 细粒度拆分），只作开发期摸底。<strong>对外发布前，必须全部替换为独立 Linux 真机（ext4 / <code>fdatasync</code> / <code>cgroup v2</code>）复测数据</strong>，并同步报告稳态 RSS 与写入期采样峰值 RSS。</dd>
+        <dt>拓扑与持久</dt>
+        <dd>单机共享盘、3 进程回环 TCP、<strong>RF=2 两副本 WAL 同步确认</strong>（非独立双盘容灾；跨独立主机/磁盘的 <code>M1-G7 / M1-G8</code> 门禁属后续阶段）。对照组 VM 集群在内存 / OS 缓冲异步返回 HTTP 204。</dd>
+        <dt>主线长测</dt>
+        <dd>主仓基线 <code>e90f052f</code> 固定 ID 3×2h 通过、重启审计 4/4 通过，但<strong>轮换 ID 3×2h 未过</strong>（退出码 1，后 184 轮冷/热跨度 <code>86.7 / 154.7 MiB</code>，均超 <code>64 MiB</code> 目标）。</dd>
+        <dt>分支修复</dt>
+        <dd>隔离分支 <code>w1b-rotating-rss-20261223</code> 已完成零盘上格式改动两阶段修复（阶段一 <code>fe248100</code>/<code>d24ce6a5</code>，阶段二 <code>22258f5e</code>），在 macOS 144 轮配对开发期自测中把轮换热/冷尾跨度压到 <code>37.5 / 40.8 MiB</code>、<code>bounds</code> 活 FD 降 <code>97.2%</code>（<code>843 → 24</code>），轮换冷点写入波次 P99（<code>cold_p99_ms</code>）由 <code>157.51 → 148.90 ms</code>。<strong>这仅是开发期自测，不是正式独立验收，也尚未重跑 3×2h 正式长测与 Linux 真机复测。</strong></dd>
+        <dt>对标范围</dt>
+        <dd>全文固定以三家作统一参照：<strong>VictoriaMetrics <code>v1.158.0-cluster</code></strong>（tag <code>508475f</code>，唯一实测对照组）+ <strong>Prometheus 单机 TSDB</strong> + <strong>Grafana Mimir</strong>（后两家架构对照，未实测）。</dd>
+      </dl>
+      <p class="scope-foot">正文不再逐句重复这些限定。凡标有 <span class="data-tag">macOS 摸底</span> 的数字、以及第四节全部数据，均适用本框口径；每节末尾的「工程实现与源码核验细节」默认折叠，可按需展开核对。</p>
+    </aside>
+
+    <section id="problem">
+      <div class="kicker">01 · 问题与全景导读</div>
+      <h2>最近 5 分钟的看板，为什么会被早已消失的 Pod 拖慢</h2>
+      <p>设想一个再普通不过的 K8s 集群：在线一直稳定在 <strong>20 万条活跃序列</strong>，每 15 秒采集一次。但业务每天都在滚动发版、HPA 扩缩容、Pod 重建——每次重建都会冒出新的 <code>pod="checkout-7d9f8c-x4k2p"</code> 和新 IP。几个月下来，在线干活的<strong>依然只有那 20 万条</strong>，磁盘上累计的退役身份却涨到了 200 万乃至 2,000 万条。</p>
+      <p class="table-note">第四节 B1/B2 实测基准固定为：活跃 20 万条，退役从 20 万增到 200 万，即 10× 退役历史规模。</p>
+      <p>面对这种负载，我们给自己定了两条非常朴素的原则：</p>
+      <ol class="principles">
+        <li><strong>历史留盘，常驻内存尽量跟“活跃工作集”走</strong>在线活跃序列和写入速率不变时，盘上退役历史涨 10 倍，稳态常驻内存（RSS）不应随之线性上涨。</li>
+        <li><strong>查询代价尽量只跟“时间窗与租户范围”走</strong>查最近 5 分钟的看板或告警时，窗口外多出 10 倍已退役 Pod，候选集、读盘页数与冷查耗时不应随之失控。</li>
+      </ol>
+      <p>原则听起来简单，落地却很难。因为时序引擎里原本有五件事天然容易缠在一起：<strong>谁还活着的名单、按标签查序列的字典、怎么跳过旧字典、后台数据怎么合并、以及写入防重用的签收单</strong>。只要其中任何一件把“死掉的旧 Pod”一直留在内存里，或者跟“活着的 Pod”搅进同一个数据块，都可能增加内存或扫描压力。</p>
+
+      <div class="pod-story" aria-label="1 分钟看懂全文">
+        <div class="pod-story-head">
+          <h3>1 分钟看懂全文：跟着一个 Pod 走完全程</h3>
+          <p>先别管底层结构体和代码名，顺着一个普通 Pod <strong>出生 → 写入 → 死亡 → 5 分钟后查看板</strong> 的过程，用五步串起 Hourwing 的整套解法（全都不改盘上持久格式）：</p>
+        </div>
+        <ol class="pod-steps">
+          <li>
+            <a class="pod-badge" href="#t1">01 · T1</a>
+            <div class="pod-body"><span class="pod-stage">出生与活跃</span><strong>活页名册：</strong>内存里只给“现在还活着的 Pod”留名册——外层按相邻 64 个编号分块，块内再按租户、结构与到期分钟分组；持续写入按“最近一次写入 + 2 小时、向上取整到整分钟”滑动续期并迁入新到期组，只有真正停写满 2 小时的序列留在旧组随组清理，整块内所有组清空才释放块对象。</div>
+          </li>
+          <li>
+            <a class="pod-badge" href="#t2">02 · T2</a>
+            <div class="pod-body"><span class="pod-stage">死亡落盘</span><strong>旧字典搬盘、小窗翻页：</strong>死 Pod 的标签索引按写入量封代，每个分片最多保留 6 本临时小册子放磁盘；后台整理保有句柄且读取成功时，每路只开几 KB 到 64 KB 的小窗翻着读（读失败仍可回退读原映射），减少无约束映射把冷页拖进内存。</div>
+          </li>
+          <li>
+            <a class="pod-badge" href="#t3">03 · T3</a>
+            <div class="pod-body"><span class="pod-stage">5 分钟后查</span><strong>按编号范围跳过旧册子：</strong>同一槽位内序列编号单调递增；查“最近 5 分钟”前，先按槽合并所选分片整段与可见暂存区的编号范围，和旧册子比对，不沾边直接跳过；老 Pod 复活写新数据时该槽范围必然包含它（若该槽已有更低编号则无需再拉低下界），绝不漏查。</div>
+          </li>
+          <li>
+            <a class="pod-badge" href="#t4">04 · T4</a>
+            <div class="pod-body"><span class="pod-stage">后台合并</span><strong>合并时不把死人和活人装进同一个箱子：</strong>后台合并数据块前先算两个块的序列重合度，换代太剧烈就不硬合在一起，免得查活数据时顺带解压一大堆死数据。</div>
+          </li>
+          <li>
+            <a class="pod-badge" href="#t5">05 · T5</a>
+            <div class="pod-body"><span class="pod-stage">网络防重</span><strong>旧签收单也挪出内存：</strong>针对副本子批防重、默认保留 10 分钟的写入签收单（超高写入触及容量上限时仍可能提前淘汰），在满足条数与状态条件并成功溢写后，内存热表才裁到最新 128 张，旧的打包放进临时文件并用极小的速查表挡在前面。</div>
+          </li>
+        </ol>
+      </div>
+
+      <div class="glossary" aria-label="常用词人话对照">
+        <div class="glossary-title">常用词人话对照 <span>读懂正文只需这 5 个词</span></div>
+        <dl>
+          <dt>Churn（高频换代）</dt>
+          <dd>在线 Pod 数量没涨，但老 Pod 不断下线、新 Pod 不断冒出来，导致历史身份越攒越多。</dd>
+          <dt>活跃集 vs 退役历史</dt>
+          <dd>活跃集是现在还在持续上报指标的序列；退役历史是已经停写、但因保留期要求还必须能查到的旧序列。</dd>
+          <dt>RSS（常驻物理内存）</dt>
+          <dd>进程实打实占用的物理内存总量；容器里一旦它持续攀升并在触及内存硬限且无法及时回收时，就会面临 OOM Kill 风险。</dd>
+          <dt>倒排索引</dt>
+          <dd>一本“按标签找序列”的字典——比如你查 <code>service="checkout"</code>，引擎靠它翻出所有匹配的序列编号。</dd>
+          <dt>分片 / Tablet</dt>
+          <dd>数据库切分数据存储与管理的最小独立单元，每个单元管自己那一块的写入、索引和后台整理。</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section id="landscape">
+      <div class="kicker">02 · 参照系</div>
+      <h2>三家成熟系统怎么做</h2>
+      <p class="section-lead">动手改造之前，先看业界最成熟的三套方案是怎么处理高 Churn 的。全文固定用 <strong>VictoriaMetrics <code>v1.158.0-cluster</code></strong>（本轮唯一实测对照组）、<strong>Prometheus 单机 TSDB</strong> 和 <strong>Grafana Mimir</strong>（后两家为架构对照，未实测）作为统一参照，三家按行分清、不混写。</p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th class="col-18">对标系统</th>
+              <th class="col-28">核心做法（通俗概括）</th>
+              <th class="col-28">高 Churn 下的痛点与局限</th>
+              <th class="col-26">官方已有缓解手段与取舍</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>VictoriaMetrics</strong><br><code>v1.158.0-cluster</code><br><em>（本轮实测对照组）</em></td>
+              <td>数据按月分大区，里面的标签字典默认<strong>按天（UTC 天）</strong>切开，跨天或跨月前会提前预热下一份字典。写路径配了离堆缓存来加速名称查编号，并按小时做快速去重。</td>
+              <td>
+                <ul class="cell-list">
+                  <li><span class="cn">①</span><strong>同日高频发版切不开</strong>：同一天内死掉的 Pod 全挤在当日字典里，宽条件查询可能拉出大量候选并触发限额或限流；</li>
+                  <li><span class="cn">②</span><strong>缓存淘汰不等于立刻退内存</strong>：离堆缓存随新序列增长，内部虽会轮换淘汰，但不保证活跃集变小后立即把物理内存还给系统，因此跨日实测 RSS 仍大幅上升；</li>
+                  <li><span class="cn">③</span><strong>跨日重复登记</strong>：长寿 Pod 跨天后需要重新登记，跨多天查询要合并多份字典。</li>
+                </ul>
+              </td>
+              <td>可关闭按天索引切回全局索引（但会失去按天剪枝）；也可手动调小各项缓存上限。值得一提的是，跨日 Churn 下按天索引对冷查剪枝效果非常显著（本轮跨日实测中 VM 10× 冷查耗时反而变快，且全程零报错）。</td>
+            </tr>
+            <tr>
+              <td><strong>Prometheus</strong><br>单机 TSDB<br><em>（架构对照，未实测）</em></td>
+              <td>刚进来的数据先放在内存热区（Head），写满的数据块可提前映射到磁盘减轻内存压力；当 Head 跨度达到约 3 小时时把前 2 小时压成不可变磁盘块，再由 Go 垃圾回收清理已死序列，后续还会把旧块继续合并变大。</td>
+              <td>
+                <ul class="cell-list">
+                  <li><span class="cn">①</span><strong>内存回收慢半拍</strong>：2–3 小时内如果突发大量 Pod 换代，死掉的序列必须等到打包截断和 GC 后才能释放，容易顶高内存峰值和重启回放时间；</li>
+                  <li><span class="cn">②</span><strong>磁盘块索引映射难控</strong>：历史块索引通常交给操作系统内存映射管理，大范围翻查时物理内存怎么留、怎么踢由内核决定，数据库很难硬控。</li>
+                </ul>
+              </td>
+              <td>支持把已写满的样本块提前落盘、用检查点缩短重启回放，并可用单次采集条数上限配合规则丢弃无用序列（但不构成跨次采集的全局上限）；单机无法水平扩展，把切块时间改太短又会增加小文件合并开销。</td>
+            </tr>
+            <tr>
+              <td><strong>Grafana Mimir</strong><br>分布式多租户<br><em>（架构对照，未实测）</em></td>
+              <td>多租户分布式集群：写入端先在 Ingester 内存里攒成约 2 小时数据块再传到对象存储（经典模式多副本直写，新架构先过 Kafka）；后台按 2h / 12h / 24h 合并对象块；查询时近期数据查 Ingester，历史数据由 Store-Gateway 本地建索引头并按需读取对象存储块，不用把整份索引常驻内存。</td>
+              <td>
+                <ul class="cell-list">
+                  <li><span class="cn">①</span><strong>写入节点仍扛近 2 小时突发压力</strong>：突发大量新序列时，写入端内存依然承压（即便走了 Kafka，同一分区仍可能由多个节点消费并各自维护本地热区），主要靠租户硬限流兜底；</li>
+                  <li><span class="cn">②</span><strong>对象存储与合并链路重</strong>：上传对象存储、远端范围读取和构建本地索引头都会增加延迟与网络开销，后台按时间合并也同样不看序列换代重合度。</li>
+                </ul>
+              </td>
+              <td>拥有非常完善的租户级硬限流保护、查询端按需加载索引头省内存，以及成熟的水平扩缩容能力，非常适合超大规模多租户平台。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span>展开：工程实现与源码核验细节 · 三家参照系统的底层机制与配置项</span>
+          <span class="td-sum-hint">源码与参数核验</span>
+        </summary>
+        <div class="td-body">
+          <div class="td-group">
+            <div class="td-group-title">VictoriaMetrics v1.158.0-cluster（tag 508475f · 实测对照组）</div>
+            <ul>
+              <li><strong>按天倒排与预热</strong>：数据按月分区，分区内倒排索引（<code>IndexDB</code>，底层为 <code>lib/mergeset</code>）默认按 UTC 天组织；同月分区进入次日前 1h 由 <code>updatePerDateData</code> 渐进预填次日索引，跨月分区切换时由 <code>prefillNextIndexDB</code> 提前预热（<code>-storage.idbPrefillStart</code> 默认 <code>1h</code>）。</li>
+              <li><strong>离堆缓存与小时去重</strong>：写路径配离堆 <code>workingsetcache</code>（如 <code>storage/tsid</code> 映射 <code>MetricNameRaw→TSID</code>，默认约占 <code>allowed</code> 预算的 37%，p2 单节点实测快照约 <code>911 / 2,416 MB</code>）与 <code>currHourMetricIDs / prevHourMetricIDs</code> 小时级去重集合。</li>
+              <li><strong>限额与参数取舍</strong>：同日宽标签选择器超过 <code>vmstorage</code> 限额时查询可能失败，<code>vmselect</code> 也可进一步限流；可用 <code>-disablePerDayIndex</code> 切回全局索引（关闭按日索引预填、放弃按天剪枝，但跨月分区切换仍会预填）；可用 <code>-storage.cacheSizeStorageTSID</code> 等参数精调各缓存占比。</li>
+            </ul>
+          </div>
+          <div class="td-group">
+            <div class="td-group-title">Prometheus 单机 TSDB（架构对照 · 未实测）</div>
+            <ul>
+              <li>写入先进入内存 <strong>Head</strong>（分片表 <code>stripeSeries</code> + 活跃 Chunk，支持将已完成 Chunk 映射到盘上 <code>m-mapped chunks</code>）；默认块周期 <code>2h</code>，当 Head 时间跨度达到约 <code>1.5×</code> 块时长（默认 ~3h）时触发将前 <code>2h</code> 压实为不可变磁盘块，截断 Head 后经 Go GC 回收已死序列；持久化块后续还会按阶梯继续合并。</li>
+              <li>持久化块 <code>index</code> 常以 <code>mmap</code> 供 OS 页缓存读取，大范围扫描历史块时容器 <code>RssFile</code> 驻留受 OS 淘汰策略支配；官方支持 WAL checkpoint、<code>sample_limit</code> 与 <code>metric_relabel_configs</code>（不构成跨次采集的全局基数上限）。</li>
+            </ul>
+          </div>
+          <div class="td-group">
+            <div class="td-group-title">Grafana Mimir（分布式多租户 · 架构对照 · 未实测）</div>
+            <ul>
+              <li>写入分两种架构：<strong>经典架构</strong>由 Distributor 向多副本 Ingester 写入，<strong>ingest storage 架构</strong>先提交 Kafka 再由 Ingester 消费（同一分区仍可由多个 Ingester 消费并各自维护本地 Head，不能简单等同于“单份 Head 内存”）。</li>
+              <li>Ingester 本地以类 TSDB Head 聚合成默认 <code>2h</code> 块并上传对象存储；后台 <strong>Compactor</strong> 默认按 <code>2h / 12h / 24h</code> 窗口合并多副本块；查询侧 <strong>Store-Gateway</strong> 按范围读取对象存储块索引，在本地构建 <code>index-header</code> 并按需加载；具备租户级 <code>max_global_series_per_user</code> 硬限流。</li>
+            </ul>
+          </div>
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>关于参照系的三个澄清</summary>
+        <p><strong>1）为什么本文不把 InfluxDB TSI、GreptimeDB、ClickHouse、Lindorm 拉进横评？</strong><br>因为本轮既没有对它们跑同口径实测，也没有把它们的最新实现源码逐行核验完毕。保留统一的三家直接竞品（VM <code>v1.158.0-cluster</code> + Prometheus 单机 TSDB + Grafana Mimir），才能保证每条机制与局限都可追溯到官方源码或官方文档，不做“稻草人”或拍脑袋横评（关于 GreptimeDB 的专项说明另见文末 Q7）。下文 T2/T3 中提及 LSM 分层或 Zone-Map 时，仅作为通用算法/学术设计灵感来源说明。</p>
+        <p><strong>2）VM 的跨日 Churn 查询不是已经很好了吗？</strong><br>是的——本轮 <code>B1b</code> 跨日实测中，VM 10× 历史下冷查反而更快、且全程零错误。差别主要在两处：① <strong>同日高频发版（B1a）</strong>无法被按天索引切开；② <strong>常驻内存哲学不同</strong>——VM 的离堆 <code>workingsetcache</code> 随负载增长、内部有轮换淘汰，但不保证在活跃集缩小后立即把 RSS 归还给 OS（实测单节点亦未吃满额度，如 p2 单节点快照约 <code>911 / 2,416 MB</code>），而 Hourwing 目标是让常驻内存尽量锚定在当前活跃工作集。</p>
+        <p><strong>3）Prometheus 与 Mimir 为什么必须分栏写？</strong><br>Prometheus 是单机 TSDB，Mimir 是多租户分布式系统（Ingester + 对象存储 + Compactor <code>2h/12h/24h</code> + Store-Gateway 按需加载 <code>index-header</code>，且分经典架构与 Kafka 架构）。两者共享 TSDB 块思想，但在扩展模型、合并节奏、索引加载和去重语义上差异很大，混为一谈既不专业也不公允。</p>
+      </details>
+
+      <p>看清三家各自的取舍之后，Hourwing 的思路就很明确了：保留 Prometheus 精确的标签倒排索引语义，把前面提到的五件事逐一拆开，让所有改动都落在<strong>易失内存、匿名临时页和在线规划层</strong>，绝不改动 WAL、Manifest 和盘上持久格式。图 1 标出了这五步在写入与查询链路上的位置。</p>
+
+      <figure class="diagram-box">
+        <svg viewBox="0 0 920 278" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Hourwing Churn 内存解耦与裁剪架构图">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#2f5d9a"/>
+            </marker>
+            <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#3f7a72"/>
+            </marker>
+          </defs>
+          <!-- Write lane -->
+          <rect x="14" y="16" width="176" height="74" rx="10" fill="#2b2f36"/>
+          <text x="102" y="45" text-anchor="middle" fill="#f8f8f6" font-size="13.2" font-weight="700">Remote Write / OTLP</text>
+          <text x="102" y="67" text-anchor="middle" fill="#d4d5d8" font-size="11">单机共享盘 · RF=2 WAL 同步确认</text>
+
+          <rect x="236" y="10" width="204" height="58" rx="9" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.3"/>
+          <text x="338" y="34" text-anchor="middle" fill="#1f2328" font-size="12.6" font-weight="700">T1 活页名册 + 轻量估计</text>
+          <text x="338" y="54" text-anchor="middle" fill="#50545c" font-size="11.4">2h 稀疏位图块 · 约 9 KiB 寄存器</text>
+
+          <rect x="236" y="82" width="204" height="58" rx="9" fill="#fbf8f1" stroke="#b89155" stroke-width="1.2"/>
+          <text x="338" y="106" text-anchor="middle" fill="#7a5520" font-size="12.6" font-weight="700">T5 旧签收单挪出内存</text>
+          <text x="338" y="126" text-anchor="middle" fill="#6b4a1c" font-size="11">10 分钟回执 · 10× 落页 96–98%</text>
+
+          <rect x="492" y="10" width="210" height="62" rx="9" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.3"/>
+          <text x="597" y="34" text-anchor="middle" fill="#1f2328" font-size="12.6" font-weight="700">T2 旧字典搬盘 + 小窗翻页</text>
+          <text x="597" y="54" text-anchor="middle" fill="#50545c" font-size="10.8">每代 ≤65,536 行 · ≤6 本临时册 · 小窗读</text>
+
+          <rect x="492" y="86" width="210" height="62" rx="9" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.3"/>
+          <text x="597" y="110" text-anchor="middle" fill="#1f2328" font-size="12.6" font-weight="700">T4 冷热隔离合并</text>
+          <text x="597" y="130" text-anchor="middle" fill="#50545c" font-size="11.4">15m 基准窗 · 低重合拒并活跃尾</text>
+
+          <!-- Query lane -->
+          <rect x="14" y="182" width="176" height="68" rx="10" fill="#3f7a72"/>
+          <text x="102" y="210" text-anchor="middle" fill="#f8f8f6" font-size="13.2" font-weight="700">PromQL 固定窗查询</text>
+          <text x="102" y="232" text-anchor="middle" fill="#dcebe8" font-size="11.8">如最近 5 分钟告警/看板</text>
+
+          <rect x="236" y="180" width="260" height="72" rx="9" fill="#f2f7f6" stroke="#79aba4" stroke-width="1.3"/>
+          <text x="366" y="205" text-anchor="middle" fill="#355f59" font-size="12.6" font-weight="700">T3 按编号范围跳过旧册子</text>
+          <text x="366" y="225" text-anchor="middle" fill="#3d4148" font-size="11.4">汇总窗口内分片与暂存数据的编号范围</text>
+          <text x="366" y="242" text-anchor="middle" fill="#3d4148" font-size="11.4">仅安全跳过不相交旧册 · 不漏回流老序列</text>
+
+          <rect x="748" y="92" width="158" height="90" rx="10" fill="#2f5d9a"/>
+          <text x="827" y="122" text-anchor="middle" fill="#ffffff" font-size="13.2" font-weight="700">受控读盘与归约</text>
+          <text x="827" y="144" text-anchor="middle" fill="#dde6f2" font-size="11.8">S3 中位候选增幅 0.000%</text>
+          <text x="827" y="162" text-anchor="middle" fill="#dde6f2" font-size="11.8">读页 +0.86% / −0.59%</text>
+
+          <!-- Arrows -->
+          <path d="M190 44 L232 39" stroke="#2f5d9a" stroke-width="1.6" fill="none" marker-end="url(#arr)"/>
+          <path d="M190 68 L232 108" stroke="#2f5d9a" stroke-width="1.6" fill="none" marker-end="url(#arr)"/>
+          <path d="M440 39 L488 39" stroke="#2f5d9a" stroke-width="1.6" fill="none" marker-end="url(#arr)"/>
+          <path d="M440 56 L488 112" stroke="#2f5d9a" stroke-width="1.6" fill="none" marker-end="url(#arr)"/>
+          <path d="M190 216 L232 216" stroke="#3f7a72" stroke-width="1.6" fill="none" marker-end="url(#arr2)"/>
+          <path d="M472 180 L472 64 Q472 58 478 58 L488 58" stroke="#3f7a72" stroke-width="1.6" stroke-dasharray="5 3" fill="none" marker-end="url(#arr2)"/>
+          <path d="M496 216 L597 152" stroke="#3f7a72" stroke-width="1.6" fill="none" marker-end="url(#arr2)"/>
+          <path d="M702 42 L744 118" stroke="#2f5d9a" stroke-width="1.6" fill="none" marker-end="url(#arr)"/>
+          <path d="M702 120 L744 135" stroke="#2f5d9a" stroke-width="1.6" fill="none" marker-end="url(#arr)"/>
+        </svg>
+        <figcaption>图 1：写入链路上的五步内存解耦，以及查询侧的编号范围裁剪。图中“候选增幅 0.000%、读页 +0.86% / −0.59%”为开发期 macOS S3 三对中位数，“落页 96–98%”为 10× 摸底观测区间，其余为设计参数。</figcaption>
+      </figure>
+    </section>
+
+    <section id="t1">
+      <div class="kicker">T1 · 活页名册</div>
+      <h2>活跃集与历史解耦：只给活着的 Pod 留名册</h2>
+      <p class="section-lead">第一步解决最直接的麻烦：内存里记录“现在有哪些序列还活着”的那张表，很容易被不断换代的老编号撑出大片空洞，或者把早已死掉的 Pod 留在内存里迟迟不清。</p>
+
+      <div class="hw-pair">
+        <div class="hw-card why">
+          <div class="hw-label">Hourwing 怎么破局</div>
+          <div class="intuition"><b>一句话直觉：</b>像给活着的 Pod 建一本“64 人一页的活页名册”——同一批出生的 Pod 挤在同一页里，页内按到期分钟分组；还在报数的 Pod 每过一分钟自动挪到新的到期组续期，只有真正停写满 2 小时的才留在旧组里被整组清走，整页彻底空了才撕掉。</div>
+          <p><strong>主副本用“分块活页名册”做精确统计与滑动续期。</strong>外层先把相邻的 64 个序列编号划成一块，只给“仍有活跃序列”的块分配内存；块内再按 <code>(租户, 结构编号, 到期分钟)</code> 分组，因此同一个组里所有序列的到期分钟完全相同。持续上报的序列按<strong>“最近一次写入时间 + 2 小时，向上取整到整分钟”</strong>滑动续期——比如每 15 秒采集一次，连续 4 次里前 3 次落在同一到期分钟完全不用搬家，平均大约每分钟才跨组迁移 1 次；整批同分钟的已知活跃序列还可直接走免锁快路径。迁入新到期分钟组后绝不会被误删；只有真正停写满 2 小时的序列才会留在旧分钟组里随组清理，直到整块内所有组清空，才真正释放这块对象。</p>
+          <p><strong>从副本用极小的“人数估算器”免去双倍名册。</strong>多副本集群中副本角色由调度分配，单节点可能同时兼任主副本和从副本；如果从副本也照抄一份精确名册，内存开销就会明显放大。Hourwing 只让主副本维护精确名册，本机则用大约 <strong>9 KiB</strong> 的轻量滑动计数器（覆盖最近 9 个 15 分钟窗口）去估算整机主、从一共活跃了多少序列，只用来给标签缓存划预算，绝不参与查询结果或配额硬裁决。</p>
+        </div>
+        <div class="hw-card cost">
+          <div class="hw-label">我们付出的代价</div>
+          <p>① <strong>外层索引与容器余量</strong>：分块名册依然需要外层哈希查找、到期桶索引与容器余量，内存并非与活跃序列数呈“零额外开销的严格正比”。</p>
+          <p>② <strong>迁组与整分钟边界锁开销（当前实现 <code>e90f052f</code>）</strong>：块内组列表采用线性数组（最多 64 组），若同块序列到期时间高度分散，单次跨组搬家最多可能扫 3 趟 <code>O(G)</code>；同块 64 条序列逐条结算续写到同一新分钟时，虽然新分钟桶去重后只增 1 个块成员，但仍会执行多次桶插入与代际计数递增；高基数下，整分钟边界集中续写或集中到期还会拉长共享基数写锁的持有时间（WAL 刷盘在锁外）。</p>
+          <p>③ <strong>轻量估算器的近似边界</strong>：估算器增加了逐行哈希计算的 CPU 开销，且有最多 15 分钟的窗口滞后和一定误差——所以它只当缓存预算的“温度计”，不能用来做精确计数。</p>
+        </div>
+      </div>
+
+      <div class="viz-card" data-viz="t1">
+        <div class="viz-head">
+          <div class="viz-title">T1 原理图解：24 B 分块活页名册 vs 逐条哈希表 vs 稠密大数组</div>
+          <div class="viz-tabs" role="group" aria-label="切换 T1 对比视图">
+            <button type="button" data-pane="blocks" aria-pressed="true">Hourwing 分块位图 + 9 KiB 估算</button>
+            <button type="button" data-pane="hashmap" aria-pressed="false">对比：逐条哈希表</button>
+            <button type="button" data-pane="bitvec" aria-pressed="false">对比：按最大编号铺稠密数组</button>
+          </div>
+        </div>
+        <div class="viz-pane active" data-pane="blocks" data-label="视图 1 / 3 · Hourwing 分块位图 + 9 KiB 估算">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 222" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ActiveBlocks 24 B Group 与 9 KiB HLL 结构示意">
+              <defs>
+                <marker id="t1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#2f5d9a"/></marker>
+                <marker id="t1-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#b89155"/></marker>
+              </defs>
+              <rect x="14" y="14" width="356" height="44" rx="8" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+              <text x="192" y="33" text-anchor="middle" fill="#1f2328" font-size="11.8" font-weight="700">外层块号：按高位分组定位活页</text>
+              <text x="192" y="49" text-anchor="middle" fill="#50545c" font-size="11.3">只为仍有活跃序列的块留位，整块变空即释放</text>
+              <rect x="376" y="14" width="184" height="44" rx="8" fill="#fbf8f1" stroke="#b89155" stroke-width="1.2"/>
+              <text x="468" y="33" text-anchor="middle" fill="#7a5520" font-size="12" font-weight="700">块内位号：低 6 位</text>
+              <text x="468" y="49" text-anchor="middle" fill="#6b4a1c" font-size="11.3">对应 64 位位图中的 1 位</text>
+
+              <path d="M192 58 L192 80" stroke="#2f5d9a" stroke-width="1.5" fill="none" marker-end="url(#t1-a)"/>
+              <path d="M468 58 L468 118" stroke="#b89155" stroke-width="1.5" stroke-dasharray="4 2" fill="none" marker-end="url(#t1-b)"/>
+
+              <rect x="14" y="84" width="546" height="124" rx="10" fill="#f8f8f6" stroke="#d4d5d8" stroke-width="1.2"/>
+              <text x="28" y="103" fill="#1f2328" font-size="11.5" font-weight="700">每组 24 B · 最多管 64 条相邻序列（字段声明与编译断言见下方核验折叠卡）</text>
+
+              <rect x="26" y="112" width="368" height="62" rx="7" fill="#ffffff" stroke="#9a9ea6" stroke-dasharray="3 2"/>
+              <text x="36" y="127" fill="#50545c" font-size="11.3" font-weight="700">共享属性邮戳（共 16 B）</text>
+              <rect x="34" y="133" width="104" height="34" rx="5" fill="#f2f2ef" stroke="#d4d5d8"/>
+              <text x="86" y="148" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="700">租户标识</text>
+              <text x="86" y="161" text-anchor="middle" fill="#6b6f77" font-size="10.7">4 B</text>
+
+              <rect x="144" y="133" width="124" height="34" rx="5" fill="#fbf8f1" stroke="#b89155" stroke-width="1.2"/>
+              <text x="206" y="148" text-anchor="middle" fill="#7a5520" font-size="11" font-weight="700">结构编号</text>
+              <text x="206" y="161" text-anchor="middle" fill="#8f6526" font-size="10.6">4 B · 复用原对齐空洞</text>
+
+              <rect x="274" y="133" width="112" height="34" rx="5" fill="#f2f2ef" stroke="#d4d5d8"/>
+              <text x="330" y="148" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="700">到期时间</text>
+              <text x="330" y="161" text-anchor="middle" fill="#6b6f77" font-size="10.6">8 B · 2h 取整分</text>
+
+              <rect x="402" y="112" width="146" height="62" rx="7" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.4"/>
+              <text x="475" y="138" text-anchor="middle" fill="#2a5288" font-size="12.2" font-weight="700">64 位活页位图</text>
+              <text x="475" y="156" text-anchor="middle" fill="#50545c" font-size="11.2">8 B · 最多 64 条</text>
+
+              <text x="28" y="194" fill="#50545c" font-size="10">满组每条均摊仅 24 / 64 = 0.375 B（另有外层哈希表桶、容器余量与到期索引；最坏每块 ≤64 组）</text>
+
+              <rect x="582" y="14" width="244" height="194" rx="10" fill="#f2f7f6" stroke="#79aba4" stroke-width="1.2"/>
+              <text x="704" y="38" text-anchor="middle" fill="#355f59" font-size="12.2" font-weight="700">RF=2 多副本 9×15m 轻量估计</text>
+              <text x="704" y="57" text-anchor="middle" fill="#50545c" font-size="11.4">免去从副本再维护一套精确名册</text>
+              <rect x="600" y="72" width="208" height="36" rx="6" fill="#ffffff" stroke="#cfe2de"/>
+              <text x="704" y="94" text-anchor="middle" fill="#1f2328" font-size="11.6">9 个滑动分片 × 1,024 B = 约 9 KiB</text>
+              <rect x="600" y="118" width="208" height="34" rx="6" fill="#ffffff" stroke="#cfe2de"/>
+              <text x="704" y="139" text-anchor="middle" fill="#3d4148" font-size="11.4">锁外观察本机主/从已提交数据</text>
+              <rect x="600" y="162" width="208" height="32" rx="6" fill="#3f7a72"/>
+              <text x="704" y="182" text-anchor="middle" fill="#ffffff" font-size="11.2" font-weight="600">仅用于裁剪标签缓存预算</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>一眼看懂：</strong>同一批新建 Pod 的相邻编号通常共享租户、结构与到期分钟，塞进一个 <code>24 B</code> 位图组里均摊不到半字节；从副本则靠约 <code>9 KiB</code> 的滑动估算器感知整机活跃度，避免两副本把精确名册翻倍。</p>
+        </div>
+        <div class="viz-pane" data-pane="hashmap" data-label="视图 2 / 3 · 对比：逐条哈希表">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 132" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="HashMap 方案开销示意">
+              <rect x="16" y="18" width="250" height="72" rx="8" fill="#fbf3f3" stroke="#c98d96" stroke-width="1.2"/>
+              <text x="141" y="44" text-anchor="middle" fill="#8c3a47" font-size="12" font-weight="700">每条序列单独存一份记录</text>
+              <text x="141" y="64" text-anchor="middle" fill="#50545c" font-size="11.6">8 B 编号 + 16 B 属性 = 24 B/条</text>
+              <text x="141" y="81" text-anchor="middle" fill="#6b6f77" font-size="11.3">20 万条仅净载荷即约 4.58 MiB</text>
+              <rect x="296" y="18" width="250" height="72" rx="8" fill="#fbf8f1" stroke="#b89155" stroke-width="1.2"/>
+              <text x="421" y="44" text-anchor="middle" fill="#7a5520" font-size="12" font-weight="700">+ 哈希表空槽与控制字节</text>
+              <text x="421" y="64" text-anchor="middle" fill="#50545c" font-size="11.6">负载因子余量 + 扩容后难以及时缩容</text>
+              <text x="421" y="81" text-anchor="middle" fill="#6b6f77" font-size="11.3">突发 Churn 过后仍残留高水位容量</text>
+              <rect x="576" y="18" width="248" height="72" rx="8" fill="#f8f8f6" stroke="#d4d5d8" stroke-width="1.2"/>
+              <text x="700" y="44" text-anchor="middle" fill="#1f2328" font-size="12" font-weight="700">为何不选</text>
+              <text x="700" y="64" text-anchor="middle" fill="#50545c" font-size="11.6">没利用相邻编号共享属性的局部性</text>
+              <text x="700" y="81" text-anchor="middle" fill="#6b6f77" font-size="11.3">逐条重复存相同租户与到期时间</text>
+              <text x="16" y="114" fill="#6b6f77" font-size="11.8">注：以上 4.58 MiB 为 200,000 × 24 B 精确净载荷计算值，实际整表占用另含哈希桶空槽与到期索引。</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>为什么不用逐条哈希表：</strong>每条活跃序列重复存一遍编号和到期属性（20 万条仅净载荷就约 <code>4.58 MiB</code>），还要背负哈希表空槽和扩容后难以缩回的高水位容量。</p>
+        </div>
+        <div class="viz-pane" data-pane="bitvec" data-label="视图 3 / 3 · 对比：按最大编号铺稠密数组">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 136" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="稠密 BitVec 空洞问题示意">
+              <text x="16" y="24" fill="#1f2328" font-size="11.6" font-weight="700">假设单槽内序列编号一路涨到 20,000,000（编号从 1 起），最后只剩末尾 20 万条活跃：</text>
+              <rect x="16" y="38" width="722" height="38" rx="6" fill="#fbf3f3" stroke="#c98d96" stroke-dasharray="4 3"/>
+              <text x="377" y="61" text-anchor="middle" fill="#8c3a47" font-size="11.6" font-weight="600">99% 已退役空位（1 .. 19,800,000）—— 按最大编号铺连续数组，前端留出 99% 空位</text>
+              <rect x="740" y="38" width="84" height="38" rx="6" fill="#2f5d9a"/>
+              <text x="782" y="54" text-anchor="middle" fill="#ffffff" font-size="11.3" font-weight="700">活跃 1%</text>
+              <text x="782" y="68" text-anchor="middle" fill="#dde6f2" font-size="9.2">示意放大·非等比</text>
+              <text x="16" y="102" fill="#50545c" font-size="11.8">说明：按最大编号分配连续位数组会把逻辑容量绑死在历史创建总量上（不代表未触碰页必然常驻物理 RSS，但仍持续推高逻辑容量与管理开销）。</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>为什么不用稠密位数组：</strong>单槽编号随 Pod 换代一路往上长；如果按历史最大编号铺连续数组，最后只剩末尾 1% 还活着时，前面 99% 全是死编号空位。</p>
+        </div>
+      </div>
+
+      <div class="sub-kicker">横向对照 · 三家成熟系统怎么做</div>
+      <div class="compare-matrix">
+        <div class="cm-head">
+          <div>对标系统</div>
+          <div>业界怎么做</div>
+          <div>痛点与局限</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">VictoriaMetrics</span>
+            <span class="cm-sub"><code>v1.158.0-cluster</code></span>
+          </div>
+          <div class="cm-how">用离堆字节缓存记录“序列名 → 内部编号”的映射，内部会轮换淘汰；写路径另按小时维护去重集合。</div>
+          <div class="cm-gap">缓存虽然内部轮换淘汰，但不保证活跃集缩小后立即向操作系统归还物理内存；高 Churn 下随着新序列涌入，稳态 RSS 容易一路抬升。</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">Prometheus 单机 TSDB</span>
+          </div>
+          <div class="cm-how">近期活跃和刚停写的序列都留在 Go 内存热区里，等写满约 1.5 倍块时长触发打包截断后，再交由 Go 垃圾回收释放。</div>
+          <div class="cm-gap">2–3 小时内如果突发大规模 Pod 换代，死序列必须等到打包和 GC 才能释放，拉高内存峰值和重启回放开销。</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">Grafana Mimir</span>
+          </div>
+          <div class="cm-how">写入节点本地维护类似 Prometheus 的 2 小时内存热区（经典架构多副本直写，新架构经 Kafka 分发消费），打包后传对象存储。</div>
+          <div class="cm-gap">单租户突发换代会直接冲击写入节点内存（经典架构按副本数放大，Kafka 架构同一分区也可能由多节点各自建热区），主要靠租户限流与扩容缓冲。</div>
+        </div>
+      </div>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span>展开：工程实现与源码核验细节 · 分块位图布局、轻量估算器与竞品源码</span>
+          <span class="td-sum-hint">结构体 · 断言 · 官方源码链接</span>
+        </summary>
+        <div class="td-body">
+          <div class="td-group">
+            <div class="td-group-title">Hourwing 主副本 ActiveBlocks 与编码边界</div>
+            <ul>
+              <li><strong>位拆分与键</strong>：<code>SeriesId</code> 由 16 位槽号 + 48 位槽内 <code>local</code> 编码（<code>local=0</code> 非法，跨槽无全局单调保证）。<code>ActiveBlocks</code> 用 <code>id.0 &gt;&gt; 6</code> 作为外层 <code>FastHashMap</code> 块键，<code>id.0 &amp; 63</code> 与掩码 <code>1u64 &lt;&lt; 位号</code> 定位块内位。</li>
+              <li><strong>内存布局与编译断言</strong>：块内按 <code>(scope, schema_id, 到期分钟)</code> 分组（滑动续期按「最近一次写入时间 + 2h 向上取整到整分钟」计算，同组序列到期分钟完全相同）。<code>Stamp</code> 含 <code>scope: ScopeId</code>（4 B）、<code>schema_id: u32</code>（4 B，复用原对齐空洞）、<code>expiry: i64</code>（8 B），与 <code>mask: u64</code>（8 B）共同组成 <code>Group</code>。按声明分组，<code>repr(Rust)</code> 不保证字段字节偏移，但编译期断言 <code>Stamp=16 B</code>、<code>Group=24 B</code>；满组仅 Group 本体摊 <code>24 / 64 = 0.375 B/条</code>（对抗最坏每块 ≤64 个 Group）。</li>
+              <li><strong>滑动续期与迁组真实代价（基线 <code>e90f052f</code>）</strong>：持续写入按整分钟向上取整续期（如 15 s 采集周期下连续 4 次里前 3 次落在同一分钟不搬家，平均约每分钟跨组迁移 1 次；整批同分钟已知活跃序列可走免锁快路径），停写满 2h 留在旧组随组清理、整块所有组清空才释放块对象。当前实现中块内组列表为线性数组（最多 64 组）：若同块序列到期高度分散，单次搬家最多可能扫 3 趟 <code>O(G)</code>；同块 64 条序列逐条结算续写到同一新分钟时，虽新分钟桶去重后只增 1 个块成员，仍会触发多次桶插入与 <code>generation</code> 递增；高基数下整分钟边界集中续写或集中到期会拉长共享基数写锁的持有时间（WAL 刷盘在锁外）。</li>
+              <li><strong>对比基准</strong>：若用 <code>HashMap&lt;SeriesId, Stamp&gt;</code>，每条需 <code>8 B + 16 B = 24 B</code>，20 万条仅净载荷即约 <code>4.58 MiB</code>（未计桶空槽与到期索引）。</li>
+            </ul>
+          </div>
+          <div class="td-group">
+            <div class="td-group-title">Hourwing 多副本节点 9×15m 轻量 HLL</div>
+            <ul>
+              <li>RF=2 集群中副本角色由调度分配、不保证严格对半。节点在锁外观察本机主、从两种副本角色的已提交前缀，维护 <code>9×15m</code> 分片（每片 <code>1,024</code> 字节寄存器，寄存器本体约 <code>9 KiB</code>）。</li>
+              <li><code>≤ now − 2h</code> 的历史回填直接忽略，未来时间戳截断到 <code>now</code>；取主副本精确数为下界，再以 <code>max(16 MiB, 128 B × 估计值)</code> 裁剪已配置的 <code>label_cache_bytes</code>；结果<strong>只用于在线换页预算</strong>，不参与精确配额、查询结果或复制水位。</li>
+            </ul>
+          </div>
+          <div class="td-group">
+            <div class="td-group-title">竞品源码深拆（VictoriaMetrics v1.158.0-cluster / Prometheus / Mimir）</div>
+            <ul>
+              <li><strong>VM <code>storage/tsid</code>（<code>workingsetcache</code>）</strong>：离堆分片字节缓存减少 Go GC 压力，Key 为 <code>MetricNameRaw</code>、Value 为 <code>TSID</code>；默认约占 <code>allowed</code> 预算的 37%，可用 <code>-storage.cacheSizeStorageTSID</code> 调整。内部采用 <code>prev / curr</code> 轮换淘汰冷条目，但已申请离堆页留待复用、不承诺立即归还 OS RSS（如 p2 实测单节点快照约 <code>911 MB / 2,416 MB</code>）。</li>
+              <li><strong>VM <code>storage/hour_metric_ids</code></strong>：两个 <code>atomic.Pointer[hourMetricIDs]</code> 维护 <code>currHourMetricIDs / prevHourMetricIDs</code>（压缩 <code>uint64set</code>），跳过本小时已见 <code>MetricID</code> 向按天 <code>IndexDB</code> 的重复写入。</li>
+              <li><strong>参考源码</strong>：<a href="https://github.com/VictoriaMetrics/VictoriaMetrics/blob/v1.158.0-cluster/lib/storage/storage.go#L367" target="_blank" rel="noopener noreferrer">VM v1.158.0-cluster storage.go</a> · <a href="https://github.com/VictoriaMetrics/VictoriaMetrics/blob/v1.158.0-cluster/lib/workingsetcache/cache.go#L165" target="_blank" rel="noopener noreferrer">workingsetcache/cache.go</a> · <a href="https://docs.victoriametrics.com/victoriametrics/faq/#what-is-high-churn-rate" target="_blank" rel="noopener noreferrer">VM 官方高 Churn 说明</a></li>
+              <li><strong>Prometheus / Mimir</strong>：Prometheus 使用 <code>stripeSeries</code> Go 堆 Head + <code>m-mapped chunks</code>（~<code>1.5×</code> 块时长压实截断）；Mimir 经典架构由 Distributor 写多副本 Ingester，ingest storage 架构先写 Kafka 再由 Ingester 消费建 2h 本地 Head。</li>
+            </ul>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <section id="t2">
+      <div class="kicker">T2 · 旧字典搬盘与小窗翻页</div>
+      <h2>索引分页与冷读取：死字典不常驻内存，整理时小窗翻页</h2>
+      <p class="section-lead">活页名册管住了“谁还活着”，但退役 Pod 在数据保留期内仍然留在“按标签找序列”的字典里。第二步要解决：这份越攒越厚的历史字典，怎么既不整本常驻内存，又能在后台整理时别把内存拉爆。</p>
+
+      <div class="hw-pair">
+        <div class="hw-card why">
+          <div class="hw-label">Hourwing 怎么破局</div>
+          <div class="intuition"><b>一句话直觉：</b>把厚厚的历史标签字典按写入量封代，每个分片最多留 6 本“易失临时小册子”放磁盘；后台整理保有文件句柄且读取成功时，每路只开几 KB 到 64 KB 的小窗顺序翻读（读失败仍可回退读原映射），避免裸映射扫全文件。</div>
+          <p><strong>按写入量封代，每分片最多 6 本临时小册子，重启可直接重建。</strong>新写入的标签先攒在内存里，按写入行数攒够一批（不是固定按时间）就封成一本只读的匿名临时小册子放进磁盘；小册子里的序号默认用 16 位短号压缩序数区，只有合并变大后才自动拓宽成 32 位。后台按层级合并，保证每个分片最多只有 <strong>6 本封存小册子</strong>，而且整套结构都是易失加速层，完全不改 WAL 和盘上持久格式。</p>
+          <p><strong>后台整理走“小窗翻页”，失败仍有回退。</strong>如果直接把冷索引文件整片内存映射（<code>mmap</code>）顺序扫，操作系统预读进页缓存（不等于进程全部常驻）且回收权全由内核支配，容易顺带抬高进程文件驻留内存。Hourwing 在后台冷归并时，只要保有文件句柄且读取成功，每路就显式采用几百字节到 64 KiB 的固定小窗顺序读（读失败时仍可回退读原映射），把应用层扫描缓冲锁在几十 KB 级别，降低整理旧字典时抬高常驻内存的风险。</p>
+        </div>
+        <div class="hw-card cost">
+          <div class="hw-label">我们付出的代价与边界</div>
+          <p>① 小窗读只能管住应用层的归并缓冲，<strong>绝不等于给容器加了物理内存硬上限</strong>——查询热路径仍会短暂使用只读映射，操作系统页缓存和多路缓冲也仍会占内存。</p>
+          <p>② 如果磁盘写满或读取出错，<strong>不存在万能的“自动回退内存继续跑”</strong>：读取失败只能复用已有映射，磁盘满时持久写依然会报错。</p>
+          <p>③ 后台反复分层整理会带来写放大和临时磁盘占用（早期千万序列审计中累计目录写放大约 <code>9.9×</code>，旧版整集群重启重建耗时约 <code>27.24 s</code>）。</p>
+        </div>
+      </div>
+
+      <div class="viz-card" data-viz="t2">
+        <div class="viz-head">
+          <div class="viz-title">T2 原理图解：≤6 本临时小册子 + 小窗顺序翻页 vs 无约束全量内存映射</div>
+          <div class="viz-tabs" role="group" aria-label="切换 T2 对比视图">
+            <button type="button" data-pane="hw" aria-pressed="true">Hourwing：≤6 本册子 + 小窗翻页</button>
+            <button type="button" data-pane="mmap" aria-pressed="false">对比：无约束全量 mmap 归并</button>
+          </div>
+        </div>
+        <div class="viz-pane active" data-pane="hw" data-label="视图 1 / 2 · Hourwing：≤6 本册子 + 小窗翻页">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 198" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="匿名 LSM 与滑动 pread 读窗结构示意">
+              <defs><marker id="t2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#2f5d9a"/></marker></defs>
+              <rect x="14" y="14" width="424" height="170" rx="10" fill="#f8f8f6" stroke="#7d9bc6" stroke-width="1.2"/>
+              <text x="28" y="36" fill="#1f2328" font-size="12" font-weight="700">易失临时字典（匿名文件 · 零盘上持久格式改动）</text>
+              <rect x="28" y="48" width="176" height="58" rx="7" fill="#ffffff" stroke="#d4d5d8"/>
+              <text x="116" y="68" text-anchor="middle" fill="#1f2328" font-size="12.2" font-weight="700">内存活跃写入代</text>
+              <text x="116" y="84" text-anchor="middle" fill="#50545c" font-size="11.2">基础 8,192–65,536 行</text>
+              <text x="116" y="98" text-anchor="middle" fill="#6b6f77" font-size="10.2">零基第 1 代错峰可低至 4,096 行</text>
+              <path d="M204 77 L232 77" stroke="#2f5d9a" stroke-width="1.5" fill="none" marker-end="url(#t2-a)"/>
+              <rect x="236" y="48" width="188" height="58" rx="7" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.3"/>
+              <text x="330" y="68" text-anchor="middle" fill="#2a5288" font-size="12.2" font-weight="700">磁盘封存 ≤ 6 本小册子</text>
+              <text x="330" y="84" text-anchor="middle" fill="#3d4148" font-size="11.1">≤65,536 行用 16 位短号（省一半）</text>
+              <text x="330" y="98" text-anchor="middle" fill="#50545c" font-size="10.8">合并超 65,536 行自动拓宽 32 位</text>
+              <rect x="28" y="118" width="396" height="54" rx="7" fill="#ffffff" stroke="#e6e6e3"/>
+              <text x="40" y="136" fill="#1f2328" font-size="11.6" font-weight="600">为什么不无限分层，也不用原地大 B-Tree？</text>
+              <text x="40" y="152" fill="#50545c" font-size="11.1">• 每分片最多 6 本封存册，元数据受列名/边界/过滤器预算约束</text>
+              <text x="40" y="166" fill="#50545c" font-size="11.1">• 弃原地大 B-Tree：避随机写放大与锁争用，故障时可丢弃重建</text>
+
+              <rect x="456" y="14" width="370" height="170" rx="10" fill="#fbf8f1" stroke="#b89155" stroke-width="1.2"/>
+              <text x="470" y="36" fill="#7a5520" font-size="12" font-weight="700">后台冷整理：固定小窗顺序翻页（pread）</text>
+              <rect x="470" y="52" width="342" height="32" rx="6" fill="#ffffff" stroke="#eadcb8"/>
+              <rect x="524" y="54" width="74" height="28" rx="4" fill="#b89155"/>
+              <text x="561" y="72" text-anchor="middle" fill="#ffffff" font-size="11.3" font-weight="700">滑动小窗</text>
+              <text x="706" y="72" text-anchor="middle" fill="#6b4a1c" font-size="11.3">匿名临时文件顺序扫</text>
+              <text x="470" y="106" fill="#7a5520" font-size="11.6" font-weight="600">• 目录归并：64 KiB/路 · 碰撞核对：512 B</text>
+              <text x="470" y="124" fill="#7a5520" font-size="11.6" font-weight="600">• 标签归并：4 KiB 缓冲小窗</text>
+              <text x="470" y="146" fill="#50545c" font-size="11.4">保有文件句柄且读取成功时不触碰映射视图</text>
+              <text x="470" y="164" fill="#6b4a1c" font-size="11">边界：查询热路径仍可短暂映射，不构成容器 RSS 硬上限</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>一眼看懂：</strong>按写入量封代，把每个分片的历史字典限制在最多 <code>6</code> 本磁盘临时小册子里，单代用 16 位短号把倒排序数区减半；后台合并在保有句柄且读取成功时每路用 <code>4 KiB–64 KiB</code> 滑动小窗顺序翻读（读失败仍可回退读原映射），降低无约束映射抬高常驻内存的风险。</p>
+        </div>
+        <div class="viz-pane" data-pane="mmap" data-label="视图 2 / 2 · 对比：无约束全量 mmap 归并">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 132" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="全量 mmap 归并风险示意">
+              <rect x="16" y="20" width="256" height="72" rx="8" fill="#fbf3f3" stroke="#c98d96" stroke-width="1.2"/>
+              <text x="144" y="45" text-anchor="middle" fill="#8c3a47" font-size="11.6" font-weight="700">顺序访问 mmap 冷文件视图</text>
+              <text x="144" y="64" text-anchor="middle" fill="#50545c" font-size="11.3">可能抬高进程文件映射内存</text>
+              <text x="144" y="81" text-anchor="middle" fill="#6b6f77" font-size="11">OS 预读进页缓存，不等于整片挂页表</text>
+              <rect x="292" y="20" width="256" height="72" rx="8" fill="#fbf8f1" stroke="#b89155" stroke-width="1.2"/>
+              <text x="420" y="45" text-anchor="middle" fill="#7a5520" font-size="11.6" font-weight="700">驻留淘汰由内核支配</text>
+              <text x="420" y="64" text-anchor="middle" fill="#50545c" font-size="11.4">页缓存与文件驻留回收权在 OS 而非应用</text>
+              <text x="420" y="81" text-anchor="middle" fill="#6b6f77" font-size="11.1">macOS 上释放建议仅作弱提示</text>
+              <rect x="568" y="20" width="256" height="72" rx="8" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+              <text x="696" y="45" text-anchor="middle" fill="#2a5288" font-size="11.6" font-weight="700">Hourwing 改走小窗位置读</text>
+              <text x="696" y="64" text-anchor="middle" fill="#3d4148" font-size="11.4">64 KiB / 4 KiB / 512 B 固定缓冲</text>
+              <text x="696" y="81" text-anchor="middle" fill="#50545c" font-size="11.2">避免因归并访问而触碰映射视图</text>
+              <text x="16" y="114" fill="#6b6f77" font-size="11.8">提示：应用层小窗读只能管住归并缓冲与避免映射触碰，无法替代 Linux cgroup v2 实测验证真实容器边界。</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>为什么后台归并不用裸 <code>mmap</code>：</strong>顺序翻读映射视图可能把大量冷页带进进程文件驻留内存（OS 预读进页缓存，本身不等于把整片文件挂入页表），且回收权在内核不在应用；改走固定小窗位置读把应用层归并缓冲锁在 KiB 级。</p>
+        </div>
+      </div>
+
+      <div class="sub-kicker">横向对照 · 三家成熟系统怎么做</div>
+      <div class="compare-matrix">
+        <div class="cm-head">
+          <div>对标系统</div>
+          <div>业界怎么做</div>
+          <div>痛点与局限</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">VictoriaMetrics</span>
+            <span class="cm-sub"><code>v1.158.0-cluster</code></span>
+          </div>
+          <div class="cm-how">用自研分层结构持久化倒排索引，读写依赖操作系统页缓存与多组应用缓存协同加速。</div>
+          <div class="cm-gap">高 Churn 下离堆缓存与操作系统页缓存争抢同一台容器的内存；冷索引未命中时会回退查盘，拉高慢路径开销。</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">Prometheus 单机 TSDB</span>
+          </div>
+          <div class="cm-how">每个 2 小时持久化数据块都自带独立索引文件，通常直接通过内存映射交给操作系统按需换页。</div>
+          <div class="cm-gap">跨块大范围顺序扫描映射索引时，容易抬高进程的文件映射内存，且回收节奏由操作系统而非数据库控制。</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">Grafana Mimir</span>
+          </div>
+          <div class="cm-how">后台把对象存储块合并后，查询网关按范围读取块索引，在本地拼出轻量索引头按需加载，不用整份常驻。</div>
+          <div class="cm-gap">省下了整份索引常驻内存，但换来对象存储延迟、查询网关缓存调度以及后台合并链路的额外复杂度。</div>
+        </div>
+      </div>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span>展开：工程实现与源码核验细节 · 匿名分层参数、小窗位置读与写放大记录</span>
+          <span class="td-sum-hint">常量 · 窗口 · 写放大</span>
+        </summary>
+        <div class="td-body">
+          <div class="td-group">
+            <div class="td-group-title">Hourwing 匿名 LSM（nlink==0）与小窗位置读</div>
+            <ul>
+              <li><strong>分层参数</strong>：单个写入代基础阈值为 <code>8,192–65,536</code> 行（启用错峰时零基第 1 代可低至 <code>4,096</code> 行）；编译期断言 <code>GENERATION_ROWS &lt;= u16::MAX + 1</code>，使单代倒排<strong>序数区相对 <code>u32</code> 减半</strong>（并非整个文件砍半），合并超 <code>65,536</code> 行自动拓宽为 <code>u32</code>。封存旧代按几何层级归并，每 tablet 最多 6 个封存 run（<code>MAX_LABEL_RUNS = 6</code>），并配有独立过滤器预算、页内多标签交集与旧过滤器额度回收，零 WAL / Manifest 盘上持久格式改动。</li>
+              <li><strong>位置读窗（<code>copy_at</code> / <code>pread</code>）</strong>：目录归并每路 <code>64 KiB</code>、哈希碰撞核对 <code>512 B</code>、标签索引归并 <code>4 KiB</code>（查询热路径仍允许短暂 pin 只读 <code>mmap</code> 视图；Darwin 上 <code>MADV_DONTNEED</code> 仅弱提示）。位置读 I/O 失败时只能复制已有原映射，磁盘写满时持久写仍可能失败。</li>
+              <li><strong>实测写放大与重启耗时</strong>：历史 10M 审计中，累计目录封存字节相对最终 catalog 的写放大约 <code>9.9×</code>（<code>10,284.9 / 1,041.8 MiB</code>），旧版整集群重启重建耗时 <code>27.24 s</code>。</li>
+            </ul>
+          </div>
+          <div class="td-group">
+            <div class="td-group-title">三家竞品源码细节</div>
+            <ul>
+              <li><strong>VM</strong>：自研 LSM 结构 <code>lib/mergeset</code> 持久化 <code>IndexDB</code>，配合 OS Page Cache 及基于 <code>workingsetcache</code> 的 <code>storage/tsid</code>、<code>indexdb/tagFiltersLoops</code> 与基于 <code>lrucache</code> 的 <code>indexdb/tagFiltersToMetricIDs</code>。</li>
+              <li><strong>Prometheus</strong>：每 2h Block 附独立 <code>index</code> 文件，经 <code>mmap</code> 供 OS 页缓存换页，大范围扫描易抬高进程 <code>RssFile</code>。</li>
+              <li><strong>Mimir</strong>：Compactor 合并对象块后由 Store-Gateway 按范围读对象存储块索引并在本地构建按需加载的 <code>index-header</code>。</li>
+            </ul>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <section id="t3">
+      <div class="kicker">T3 · 按编号范围跳过旧册子</div>
+      <h2>旧代裁剪：安全跳过死册子，绝不漏查复活的老 Pod</h2>
+      <p class="section-lead">旧字典虽然搬到了盘上，但如果每次查“最近 5 分钟”的看板，引擎都得把 6 本旧册子挨个翻一遍，查询还是会越跑越慢。第三步解决“怎么安全跳过无关的旧册子”——难点全在“安全”两个字上。</p>
+
+      <div class="hw-pair">
+        <div class="hw-card why">
+          <div class="hw-label">Hourwing 怎么破局</div>
+          <div class="intuition"><b>一句话直觉：</b>就像查书先看每本小册子的“页码范围”——如果最近 5 分钟的数据里只出现了 46 万～52 万号 Pod，那只装着 1 万～32 万号的旧册子连翻都不用翻。</div>
+          <p><strong>为什么不能直接按“创建时间”跳旧册子？</strong>因为某个三天前诞生的长寿 Pod（比如 42 号），今天依然可能每隔 15 秒上报新指标。它的身份登记在第一天的旧册子里；如果查询按“册子是三天前建的”直接跳过，就会把这个活蹦乱跳的老 Pod 悄悄漏掉。</p>
+          <p><strong>改按“同槽编号范围求交集”跳过，绝不漏查。</strong>Hourwing 在同一槽位内按顺序单调递增分配序列编号，并给每本封存小册子记下各槽涵盖的<code>[最小编号, 最大编号]</code>。查最近 5 分钟时，先按槽合并所选分片的整段范围与可见内存暂存区的范围，再去和每本旧册子比对：完全不沾边的死册子安全跳过；如果 42 号老 Pod 真的在这 5 分钟写了数据，它所在槽位的查询范围必然包含 42 号（若该槽已有更低编号则无需再拉低下界），第一本旧册子必然被命中、绝不会漏查，而且完全不需要像按天索引那样每天把老 Pod 重新登记一遍。</p>
+        </div>
+        <div class="hw-card cost">
+          <div class="hw-label">我们付出的代价与真实边界</div>
+          <p>① 这项机制<strong>不是“永远 100% 跳过”</strong>，也不是一次 O(1) 比较就完事。遇到大跨度查询、老 Pod 回流（若原范围尚未涵盖该老编号，可能把编号范围瞬间拉宽），或多个旧代编号混杂时，跳过率可能下降，多本甚至全部旧册子都可能被探测。</p>
+          <p>② 准确地说，它<strong>只安全排除不相交的旧册子</strong>。好在有 T2 把每个分片的封存小册子锁在 <code>≤6</code> 本，最坏需要探测的册子数量有明确上界（但单本册子里要扫多少条，仍取决于匹配标签的序列编号列表有多长）。</p>
+        </div>
+      </div>
+
+      <div class="viz-card" data-viz="t3">
+        <div class="viz-head">
+          <div class="viz-title">T3 交互图解：按编号范围安全跳过死册子 vs 老 Pod 回流时的自动拉宽</div>
+          <div class="viz-tabs" role="group" aria-label="切换 T3 场景">
+            <button type="button" data-pane="normal" aria-pressed="true">场景 A：正常轮换（安全跳过死册子）</button>
+            <button type="button" data-pane="backflow" aria-pressed="false">场景 B：长寿老 Pod 回流（范围自动拉宽）</button>
+          </div>
+        </div>
+        <div class="viz-pane active" data-pane="normal" data-label="场景 A · 正常轮换（安全跳过死册子）">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="正常轮换下的 SlotLocalBounds 区间裁剪">
+              <text x="16" y="22" fill="#1f2328" font-size="11.6" font-weight="700">以单个槽位为例（槽内编号从 1 递增，0 非法；两场景同比例坐标）：</text>
+              <line x1="20" y1="42" x2="820" y2="42" stroke="#d4d5d8" stroke-width="1.5"/>
+              <text x="20" y="36" fill="#6b6f77" font-size="11">1</text>
+              <text x="287" y="36" fill="#6b6f77" font-size="11">200,000</text>
+              <text x="553" y="36" fill="#6b6f77" font-size="11">400,000</text>
+              <text x="774" y="36" fill="#6b6f77" font-size="11">600,000</text>
+
+              <rect x="20" y="54" width="107" height="34" rx="6" fill="#f2f2ef" stroke="#d4d5d8" stroke-dasharray="4 3"/>
+              <text x="73" y="69" text-anchor="middle" fill="#6b6f77" font-size="11" font-weight="600">旧册 #1 跳过</text>
+              <text x="73" y="82" text-anchor="middle" fill="#9a9ea6" font-size="10.2">[1, 80000]</text>
+
+              <rect x="131" y="54" width="129" height="34" rx="6" fill="#f2f2ef" stroke="#d4d5d8" stroke-dasharray="4 3"/>
+              <text x="195" y="69" text-anchor="middle" fill="#6b6f77" font-size="11" font-weight="600">旧册 #2 跳过</text>
+              <text x="195" y="82" text-anchor="middle" fill="#9a9ea6" font-size="10.2">[80001, 180000]</text>
+
+              <rect x="264" y="54" width="183" height="34" rx="6" fill="#f2f2ef" stroke="#d4d5d8" stroke-dasharray="4 3"/>
+              <text x="355" y="69" text-anchor="middle" fill="#6b6f77" font-size="11" font-weight="600">旧册 #3 跳过</text>
+              <text x="355" y="82" text-anchor="middle" fill="#9a9ea6" font-size="10.2">[180001, 320000]</text>
+
+              <rect x="580" y="54" width="160" height="34" rx="6" fill="#f1f5fa" stroke="#2f5d9a" stroke-width="1.5"/>
+              <text x="660" y="69" text-anchor="middle" fill="#2a5288" font-size="11" font-weight="700">册子 #4 探测</text>
+              <text x="660" y="82" text-anchor="middle" fill="#50545c" font-size="10.2">[420001, 540000]</text>
+
+              <rect x="633" y="106" width="80" height="22" rx="5" fill="#f2f7f6" stroke="#79aba4" stroke-width="1.5"/>
+              <line x1="633" y1="88" x2="633" y2="106" stroke="#79aba4" stroke-width="1.2" stroke-dasharray="3 2"/>
+              <line x1="713" y1="88" x2="713" y2="106" stroke="#79aba4" stroke-width="1.2" stroke-dasharray="3 2"/>
+              <text x="673" y="143" text-anchor="middle" fill="#355f59" font-size="11.6" font-weight="700">最近 5m 出现编号 [460000, 520000]</text>
+
+              <rect x="20" y="156" width="800" height="32" rx="7" fill="#f8f8f6" stroke="#e6e6e3"/>
+              <text x="34" y="176" fill="#3d4148" font-size="11.6">双指针区间比对：旧册 #1–#3 与当前 5 分钟编号范围完全不沾边 → 安全跳过，且无需按天重写字典。</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>一眼看懂：</strong>正常高频发版下，前几波死掉的旧 Pod 编号全落在旧册 #1–#3 里，和最近 5 分钟活跃的 <code>[460000, 520000]</code> 毫无交集，查询直接跳过它们。</p>
+        </div>
+        <div class="viz-pane" data-pane="backflow" data-label="场景 B · 长寿老 Pod 回流（范围自动拉宽）">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="老 ID 回流导致 SlotLocalBounds 包围盒拉宽">
+              <text x="16" y="22" fill="#8c3a47" font-size="11.6" font-weight="700">同一个槽位（同比例坐标）：当第 1 天的老序列 #42 在最近 5 分钟又上报了 1 个新点时</text>
+              <line x1="20" y1="42" x2="820" y2="42" stroke="#d4d5d8" stroke-width="1.5"/>
+              <text x="20" y="36" fill="#6b6f77" font-size="11">1</text>
+              <text x="287" y="36" fill="#6b6f77" font-size="11">200,000</text>
+              <text x="553" y="36" fill="#6b6f77" font-size="11">400,000</text>
+              <text x="774" y="36" fill="#6b6f77" font-size="11">600,000</text>
+
+              <rect x="20" y="54" width="107" height="34" rx="6" fill="#fbf3f3" stroke="#c98d96" stroke-width="1.4"/>
+              <text x="73" y="69" text-anchor="middle" fill="#8c3a47" font-size="11" font-weight="700">旧册 #1 探测</text>
+              <text x="73" y="82" text-anchor="middle" fill="#6b6f77" font-size="10.2">[1, 80000]</text>
+
+              <rect x="131" y="54" width="129" height="34" rx="6" fill="#fbf8f1" stroke="#b89155" stroke-width="1.3"/>
+              <text x="195" y="69" text-anchor="middle" fill="#7a5520" font-size="11" font-weight="600">旧册 #2 探测</text>
+              <text x="195" y="82" text-anchor="middle" fill="#6b4a1c" font-size="10.2">[80001, 180000]</text>
+
+              <rect x="264" y="54" width="183" height="34" rx="6" fill="#fbf8f1" stroke="#b89155" stroke-width="1.3"/>
+              <text x="355" y="69" text-anchor="middle" fill="#7a5520" font-size="11" font-weight="600">旧册 #3 探测</text>
+              <text x="355" y="82" text-anchor="middle" fill="#6b4a1c" font-size="10.2">[180001, 320000]</text>
+
+              <rect x="580" y="54" width="160" height="34" rx="6" fill="#f1f5fa" stroke="#2f5d9a" stroke-width="1.4"/>
+              <text x="660" y="69" text-anchor="middle" fill="#2a5288" font-size="11" font-weight="700">册子 #4 探测</text>
+              <text x="660" y="82" text-anchor="middle" fill="#50545c" font-size="10.2">[420001, 540000]</text>
+
+              <rect x="20" y="106" width="693" height="28" rx="6" fill="#fbf3f3" stroke="#c98d96" stroke-width="1.4"/>
+              <circle cx="24" cy="120" r="4.5" fill="#a24a57"/>
+              <text x="370" y="124" text-anchor="middle" fill="#8c3a47" font-size="11.4" font-weight="700">窗口编号范围自动拉宽至 [42, 520000]（包含老序列 #42，绝不漏查）</text>
+
+              <rect x="20" y="156" width="800" height="32" rx="7" fill="#fbf8f1" stroke="#eadcb8"/>
+              <text x="34" y="176" fill="#6b4a1c" font-size="11.6">正确性优先：宁可把跳过率退化、多翻几本旧册，也绝不漏掉 #42；最坏由 T2 的 ≤6 本封存册上限兜底。</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>宁慢不漏的退化边界：</strong>只要老序列 #42 在最近 5 分钟有可见数据，它所在槽位的查询范围就必然包含它（若该槽已有更低编号则无需再拉低下界），保证旧册 #1 一定会被查到；代价是中间旧册 #2、#3 也会被顺带扫到，此时由 T2 的 <code>≤6</code> 本上限兜底探测册数。</p>
+        </div>
+      </div>
+
+      <div class="sub-kicker">横向对照 · 三家成熟系统怎么做</div>
+      <div class="compare-matrix">
+        <div class="cm-head">
+          <div>对标系统</div>
+          <div>业界怎么做</div>
+          <div>痛点与局限</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">VictoriaMetrics</span>
+            <span class="cm-sub"><code>v1.158.0-cluster</code></span>
+          </div>
+          <div class="cm-how">默认按 UTC 天拆分倒排索引，快到次日或跨月时提前预填次日索引，实现跨天高效裁剪。</div>
+          <div class="cm-gap">跨天裁剪很强，但同一天内频繁发版死掉的序列仍全挤在当日索引中；宽条件查询可能拉出大量候选触发限额，同时长寿序列跨天要持续重复登记。</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">Prometheus 单机 TSDB</span>
+          </div>
+          <div class="cm-how">每个数据块自带时间范围，查询天然跳过时间窗口之外的历史块。</div>
+          <div class="cm-gap">初始 2 小时块在后台不断合并变宽后，单个时间块里覆盖的历史已退役序列也会越来越多。</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">Grafana Mimir</span>
+          </div>
+          <div class="cm-how">查询端按对象存储块的时间边界过滤（经后台按 2h / 12h / 24h 合并后边界相应变宽）。</div>
+          <div class="cm-gap">大块合并后时间边界拉宽，查询网关需要按范围远端读取对应块索引并构建本地索引头，带来额外网络与加载成本。</div>
+        </div>
+        <div class="cm-note">
+          <span class="cm-note-title">通用时间桶陷阱：</span>如果简单按“旧册子创建时间”来跳过，就会静默漏掉今天又上报新样本的老序列（除非像按天索引那样每天把老序列重复登记一遍）。
+        </div>
+      </div>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span>展开：工程实现与源码核验细节 · 槽位区间双指针判交与竞品参数</span>
+          <span class="td-sum-hint">不变量 · 判交算法 · 竞品细节</span>
+        </summary>
+        <div class="td-body">
+          <div class="td-group">
+            <div class="td-group-title">Hourwing SlotLocalBounds 区间裁剪</div>
+            <ul>
+              <li><strong>思路与边界记录</strong>：借鉴 Min-Max Zone-Map 思路，结合槽位内 <code>local_id</code> 单调分配特性（<code>local=0</code> 非法），每个封存旧代镜像记录各槽位的 <code>[min_local, max_local]</code>。</li>
+              <li><strong>查询求交不变量</strong>：查询先合并当前时间窗所选 <code>L0/L1</code> 分片的整段槽界以及可见 <code>staging</code> 槽界，再在有序槽数组上与每个封存镜像执行双指针归并判交（<code>a.min &lt;= b.max &amp;&amp; b.min &lt;= a.max</code>）。只要老 ID 在查询窗口内存在可见样本，它所在的所选分片或 <code>staging</code> 就会使槽界包含该 ID（若该槽已有更低值则 <code>min_local</code> 保持不变），交集必然非空，回流老 ID 不会漏查。</li>
+              <li><strong>退化与回退</strong>：遇到宽时间范围、老 ID 回流（若该槽原范围尚未覆盖该老 ID，可能拉宽槽界）或混代写入时，多个乃至全部封存镜像可能重叠，之后仍需遍历最短倒排并核对其他词项（无可用等值词时会进一步回退）；由 T2 的 <code>≤6</code> 封存镜像上限保底探测镜像数，但单镜像扫描项数仍随命中倒排长度变化。</li>
+            </ul>
+          </div>
+          <div class="td-group">
+            <div class="td-group-title">三家竞品源码细节</div>
+            <ul>
+              <li><strong>VM</strong>：月分区内默认按 UTC 天组织倒排，同分区次日由 <code>updatePerDateData</code> 末小时渐进预填、跨月由 <code>prefillNextIndexDB</code> 提前 1h 预热，可用 <code>-disablePerDayIndex</code> 切全局索引；超 <code>vmstorage</code> 限额时查询可能失败，<code>vmselect</code> 也可进一步限流。</li>
+              <li><strong>Prometheus / Mimir</strong>：Prometheus 初始 2h 块随合并拉宽；Mimir Compactor 默认 <code>2h/12h/24h</code> 合并，Store-Gateway 远端读块索引并构建本地 <code>index-header</code>。</li>
+            </ul>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <section id="t4">
+      <div class="kicker">T4 · 合并前先算重合度</div>
+      <h2>冷热隔离合并：别把死 Pod 和活 Pod 压进同一个箱子</h2>
+      <p class="section-lead">T3 能不能跳得动，很大程度取决于后台合并数据块时有没有把新旧序列搅在一起。一旦后台只按时间和文件大小硬合并，把上午死掉的 Pod 和现在活着的 Pod 压进同一个文件，T3 的编号范围就可能被撑宽，查询也可能被迫解压更多无用的死数据。</p>
+
+      <div class="hw-pair">
+        <div class="hw-card why">
+          <div class="hw-label">Hourwing 怎么破局</div>
+          <div class="intuition"><b>一句话直觉：</b>打包整理仓库前，先看看相邻两箱货里“是不是同一批 Pod”——除极小分片豁免外，若重合度低于较小一侧约四分之一的经验阈值线，或第一箱和最后一箱已经面目全非，就不硬合进同一个箱子。</div>
+          <p><strong>由多桶窗口估算基础规模，重启期宁可保守。</strong>后台会持续统计多个短窗口（跨度不足 15 分钟）分片的数据，桶内取最大再按多桶均值估算出基础规模，用来限制每次合并的跨度；节点刚重启还没观测到基础规模时，合并上限先保守地锁在最低档，避免刚启动就把冷热数据搅成一锅粥。</p>
+          <p><strong>合并前双关把守“序列重合度”。</strong>先保留极小分片豁免——参与合并两片较大一侧不足 256 条序列时直接放行，避免碎片过多；其余合并以<strong>较小一侧约四分之一</strong>作为经验阈值线（例如较小一侧为 7 条时，交集为 1 条即可放行），不仅看相邻两片，还要把<strong>第一片和当前最后一片</strong>拉出来再比一次——防止渐进滚动发版时“每两步看似重合一半、走完三步首尾早已毫不相干”的链式漂移。即便平时没有文件数压力，不达标的冷热窗口也会被直接拦下；只有真出现分片压力时，才只挑不碰活跃尾的旧波次去合并。</p>
+        </div>
+        <div class="hw-card cost">
+          <div class="hw-label">我们付出的代价</div>
+          <p>① 拒绝冷热硬合后，磁盘上的稳态数据分片数会明显变多（同日实测从约 130–140 个涨到 250 个左右），带来一定的碎片和跨分片读取开销。</p>
+          <p>② 每次做合并规划都要多算位图交集，增加了一点 CPU 消耗。</p>
+          <p>③ 需要诚实说明：同日冷查 Q3 增幅从早期的 <code>+67.9%</code> 降到 <code>+9.0%</code> 再到 <code>+1.21%</code>，是多轮优化叠加的结果，不能单独记在重合度守卫一个人的账上。</p>
+        </div>
+      </div>
+
+      <div class="viz-card" data-viz="t4">
+        <div class="viz-head">
+          <div class="viz-title">T4 交互图解：重合度经验守卫（较小侧约 1/4）如何拦住渐进换代的链式漂移</div>
+          <div class="viz-tabs" role="group" aria-label="切换 T4 合并场景">
+            <button type="button" data-pane="drift" aria-pressed="true">场景 A：渐进换代链 A→B→C（首项守卫拦截）</button>
+            <button type="button" data-pane="steady" aria-pressed="false">场景 B：常态高重合波次（通过重合度检查）</button>
+          </div>
+        </div>
+        <div class="viz-pane active" data-pane="drift" data-label="场景 A · 渐进换代链 A→B→C（首项守卫拦截）">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 198" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="渐进 Churn 下首项守卫拦截传递性漂移示意">
+              <text x="16" y="24" fill="#1f2328" font-size="12" font-weight="700">如果只比相邻两片：渐进换代会出现“每步看似重合，首尾早已无关”的链式漂移</text>
+              <rect x="20" y="42" width="184" height="66" rx="8" fill="#f2f2ef" stroke="#6b6f77" stroke-width="1.2"/>
+              <text x="112" y="64" text-anchor="middle" fill="#1f2328" font-size="12" font-weight="700">首项分片 A</text>
+              <text x="112" y="82" text-anchor="middle" fill="#50545c" font-size="11.3">序列集合 {1..1000}</text>
+              <text x="112" y="98" text-anchor="middle" fill="#6b6f77" font-size="11.2">已退役波次</text>
+              <rect x="278" y="42" width="184" height="66" rx="8" fill="#fbf8f1" stroke="#b89155" stroke-width="1.2"/>
+              <text x="370" y="64" text-anchor="middle" fill="#7a5520" font-size="12" font-weight="700">相邻分片 B</text>
+              <text x="370" y="82" text-anchor="middle" fill="#6b4a1c" font-size="11.3">序列集合 {501..1500}</text>
+              <text x="370" y="98" text-anchor="middle" fill="#3f7a72" font-size="11.2">A ∩ B = 500 ≥ 250 ✓</text>
+              <rect x="536" y="42" width="184" height="66" rx="8" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+              <text x="628" y="64" text-anchor="middle" fill="#2a5288" font-size="12" font-weight="700">当前尾分片 C</text>
+              <text x="628" y="82" text-anchor="middle" fill="#3d4148" font-size="11.3">序列集合 {901..1900}</text>
+              <text x="628" y="98" text-anchor="middle" fill="#3f7a72" font-size="11.2">B ∩ C = 600 ≥ 250 ✓</text>
+
+              <line x1="204" y1="75" x2="274" y2="75" stroke="#3f7a72" stroke-width="1.5"/>
+              <text x="239" y="69" text-anchor="middle" fill="#3f7a72" font-size="11.3" font-weight="700">相邻 ✓</text>
+              <line x1="462" y1="75" x2="532" y2="75" stroke="#3f7a72" stroke-width="1.5"/>
+              <text x="497" y="69" text-anchor="middle" fill="#3f7a72" font-size="11.3" font-weight="700">相邻 ✓</text>
+
+              <path d="M112 108 Q370 156 628 108" stroke="#a24a57" stroke-width="1.8" stroke-dasharray="5 3" fill="none"/>
+              <rect x="218" y="124" width="304" height="28" rx="6" fill="#fbf3f3" stroke="#c98d96"/>
+              <text x="370" y="142" text-anchor="middle" fill="#8c3a47" font-size="11.8" font-weight="700">首项守卫拦截：A ∩ C = 100 &lt; ⌊1000/4⌋ (250) ✗</text>
+
+              <rect x="734" y="42" width="92" height="106" rx="8" fill="#f8f8f6" stroke="#e6e6e3"/>
+              <text x="780" y="66" text-anchor="middle" fill="#1f2328" font-size="11.3" font-weight="700">豁免与阈值</text>
+              <text x="780" y="88" text-anchor="middle" fill="#50545c" font-size="10.7">两片较大侧</text>
+              <text x="780" y="102" text-anchor="middle" fill="#2a5288" font-size="11.3" font-weight="700">&lt; 256 豁免</text>
+              <text x="780" y="122" text-anchor="middle" fill="#6b6f77" font-size="10.6">25% 为经验</text>
+              <text x="780" y="135" text-anchor="middle" fill="#6b6f77" font-size="10.6">启发式阈值</text>
+
+              <text x="20" y="182" fill="#50545c" font-size="11.5">物理意义：拦截冷热混并，防止撑宽 T3 编号范围，减少 48 KiB（压缩前目标）数据页里的无效解压。</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>一眼看懂：</strong>哪怕 A 和 B 重合一半、B 和 C 重合六成，只要第一片 A 和当前尾 C 的交集跌破较小一侧约四分之一的经验阈值线（极小分片豁免除外），首项守卫就会果断叫停，降低把死波次拖进活跃尾的风险。</p>
+        </div>
+        <div class="viz-pane" data-pane="steady" data-label="场景 B · 常态高重合波次（通过重合度检查）">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 144" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="常态高重叠波次通过重叠度检查示意">
+              <rect x="20" y="24" width="176" height="58" rx="8" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+              <text x="108" y="48" text-anchor="middle" fill="#1f2328" font-size="12.2" font-weight="700">分片 A（跨度 &lt;15m）</text>
+              <text x="108" y="68" text-anchor="middle" fill="#50545c" font-size="11.3">序列 {1..1000}</text>
+              <rect x="224" y="24" width="176" height="58" rx="8" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+              <text x="312" y="48" text-anchor="middle" fill="#1f2328" font-size="12.2" font-weight="700">分片 B（跨度 &lt;15m）</text>
+              <text x="312" y="68" text-anchor="middle" fill="#50545c" font-size="11.3">与 A 重合 850 (85%)</text>
+              <rect x="428" y="24" width="176" height="58" rx="8" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+              <text x="516" y="48" text-anchor="middle" fill="#1f2328" font-size="12.2" font-weight="700">分片 C（跨度 &lt;15m）</text>
+              <text x="516" y="68" text-anchor="middle" fill="#50545c" font-size="11.3">与 B/A 均重合 ≥750</text>
+              <rect x="632" y="24" width="188" height="58" rx="8" fill="#2f5d9a"/>
+              <text x="726" y="48" text-anchor="middle" fill="#ffffff" font-size="12.2" font-weight="700">通过重合度检查</text>
+              <text x="726" y="67" text-anchor="middle" fill="#dde6f2" font-size="11">最终能否合并还看基准窗与其他预算</text>
+              <text x="20" y="114" fill="#50545c" font-size="11.8">为什么不把门槛设到 90%？日常小幅发布也会换掉一两成 Pod，25% 的经验门槛既能放行常态合并，又能在剧烈换代时果断切开。</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>为什么不把阈值设成 90%？</strong>日常小幅滚动发布下相邻窗口仍有高重合，<code>25%</code> 经验启发式阈值保留了常态波次通过重合度检查的空间（最终能否合并还看基准窗与其他预算约束），同时在剧烈换代时及时切开冷热分片。</p>
+        </div>
+      </div>
+
+      <div class="sub-kicker">横向对照 · 三家成熟系统怎么做</div>
+      <div class="compare-matrix">
+        <div class="cm-head">
+          <div>对标系统</div>
+          <div>业界怎么做</div>
+          <div>痛点与局限</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">VictoriaMetrics</span>
+            <span class="cm-sub"><code>v1.158.0-cluster</code></span>
+          </div>
+          <div class="cm-how">数据按月分区存储，内部按数据文件大小策略持续后台合并，不感知相邻数据文件之间的序列重合度。</div>
+          <div class="cm-gap">同日高频发版下，当日倒排候选扩大叠加数据文件合并，可能带来短窗冷查变慢的风险（跨日场景凭按天索引剪枝表现反而优于基线且零报错）。</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">Prometheus 单机 TSDB</span>
+          </div>
+          <div class="cm-how">按固定时间阶梯把初始 2 小时块逐级合并成更大的持久化块，不区分相邻时段是否发生剧烈换代。</div>
+          <div class="cm-gap">宽时间块内新旧序列并存，可能带来单块体积增大与局部扫描开销上升的风险。</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">Grafana Mimir</span>
+          </div>
+          <div class="cm-how">后台 Compactor 默认按 <code>2h / 12h / 24h</code> 分级合并对象存储块，同样按时间与体量而非序列重合度驱动。</div>
+          <div class="cm-gap">合并成大块后，跨波次序列并存可能带来查询网关索引范围读取与数据块扫描开销增加的风险。</div>
+        </div>
+        <div class="cm-note">
+          <span class="cm-note-title">Hourwing 12/18 基线教训：</span>引入重合度守卫前，不看重合度的合并把退役波次和活跃尾压进同一分片，导致同日冷查 P99 增幅飙到 <strong>Q1 +14.9% / Q2 +53.7% / Q3 +67.9%</strong>。
+        </div>
+      </div>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span>展开：工程实现与源码核验细节 · 短窗口基准规模、重合度公式与分片数代价</span>
+          <span class="td-sum-hint">公式 · 豁免条件 · 分片统计</span>
+        </summary>
+        <div class="td-body">
+          <div class="td-group">
+            <div class="td-group-title">基础窗规模 W 与聚合度守卫</div>
+            <ul>
+              <li><strong>基础窗 <code>W</code></strong>：在线路径把 2h 分层跟踪（<code>ScopeTierTracker</code>）与独立的 15m 窗口估计（<code>TabletScopeWindows</code>）配合使用：后者统计跨度 <code>&lt;15m</code> 的分片，桶内取最大、最多取 8 个桶向上取均值（上限 4,096 组），得到 <code>W</code>。重启后尚未观测到 <code>W</code> 时，在线合并上限保守地锁在 <code>1×</code>。</li>
+              <li><strong>重合度守卫公式</strong>：参与合并两片较大侧序列数 <code>&lt;256</code>（非租户总活跃量）时直接豁免；否则要求交集至少达到 <code>max(1, ⌊较小侧 / 4⌋)</code>（例如较小侧为 7 时，交集为 1 即可放行）。在线规划同时检查相邻两片（<code>parts[end-2]</code> vs <code>part</code>）与首项（<code>first</code> vs <code>part</code>）；即使无内存或文件数压力也会拦下不聚合窗口；只有存在分片压力时，才尝试不触及活跃尾的旧波次合并，并受其他预算约束。</li>
+              <li><strong>实测演化与分片代价</strong>：12/18 基线前查询最近 5 分钟可能被迫解压更多夹带大量死序列的压缩前目标 <code>48 KiB</code> Zstd 数据页（同日 <code>B1a</code> 冷查 P99 增幅 <code>Q1 +14.9% / Q2 +53.7% / Q3 +67.9%</code>，后续多阶段联合演化至 <code>+9.0% → +1.21%</code>）。稳态 <code>l1_parts</code> 分片数代价：同日 <code>B1a</code> 单次对照由 <code>143 → 251</code>，三对中位数由 <code>131 → 254</code>。</li>
+            </ul>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <section id="t5">
+      <div class="kicker">T5 · 旧签收单挪出内存</div>
+      <h2>写重试账本治理：防重不缩水，但旧签收单别赖在内存里</h2>
+      <p class="section-lead">前四步把序列和索引都理顺了，最后一笔悄悄吃内存的开销藏在写入防重里：为了识别网络超时重试、避免重复落盘，Hourwing 针对每个分片副本的子批写入默认保留 10 分钟“签收单”（超高写入触及容量上限时仍可能提前淘汰）。高写入下，这本签收单全放内存里可能平白多占几十 MB。</p>
+
+      <div class="hw-pair">
+        <div class="hw-card why">
+          <div class="hw-label">Hourwing 怎么破局</div>
+          <div class="intuition"><b>一句话直觉：</b>默认 10 分钟的副本子批签收单不再全堆在内存里——只有满足条数与状态条件并成功溢写后，才把前台热抽屉裁到最新 128 张（例如只有 511 张时不会触发溢写）；旧签收单打包进磁盘临时文件，前面挂一块极小的速查表（Bloom），让绝大多数正常新写入一眼跳过该段磁盘查询、继续正常写入。</div>
+          <p><strong>不靠砍 10 分钟防重时长来“作弊降内存”。</strong>这套防重契约针对副本子批识别，默认保留 10 分钟，同时受条数和逻辑容量上限保护（超高写入下仍可能提前淘汰）。只有当某个分片热抽屉里的签收单攒到 <strong>512 张及以上</strong>、时间有序且无待合并改动并成功溢写后，才把内存热表裁到最新 <strong>128 张</strong>（若只有 511 张则不会触发溢写）；每轮维护最多把 32 个分片的旧签收单拼进同一个共享临时文件，省文件句柄。在 10× 摸底场景里，约 <strong>96%–98%</strong> 的冷签收单成功挪出了内存。</p>
+          <p><strong>查得到、退得快，但不破坏防重契约。</strong>如果客户端几分钟后真带着老子批号重试，热抽屉没找到时，引擎会由新到旧逐段翻查：速查表说“不在”就直接跳过本段查盘；说“可能在”才二分索引、按需核验零到多条命中的 92 字节候选记录，先核对完整键与删除标记再比对内容摘要。旧签收单按复合键（含过期时间，同过期时间允许并列）升序排队，整段过期且满足前提时可直接整块弹出，不用在临时文件里零敲碎打。</p>
+        </div>
+        <div class="hw-card cost">
+          <div class="hw-label">我们付出的代价</div>
+          <p>① <strong>代价既不是“零影响”，也不是“每次多读 64 KiB”。</strong>速查表误报或真重试时，需要多次小窗口二分索引、并对命中的候选逐条读 92 字节记录核验，带来额外的磁盘读与锁竞争。</p>
+          <p>② 防重账本受条数与逻辑容量上限保护（超高写入下仍可能提前淘汰），且仅在整段过期且无零散删除标记等条件满足时才可整段快速弹出。</p>
+          <p>③ S3 稳态 RSS 改善是 T1–T5 共同作用的结果，不能全算在签收单外置上。</p>
+        </div>
+      </div>
+
+      <div class="viz-card" data-viz="t5">
+        <div class="viz-head">
+          <div class="viz-title">T5 交互图解：签收单热表 + 速查表与磁盘冷段的四条路径</div>
+          <div class="viz-tabs" role="group" aria-label="切换 T5 路径">
+            <button type="button" data-pane="hot" aria-pressed="true">① 命中内存热表</button>
+            <button type="button" data-pane="miss" aria-pressed="false">② 速查表阴性跳过本段</button>
+            <button type="button" data-pane="hit" aria-pressed="false">③ 速查表阳性核验</button>
+            <button type="button" data-pane="evict" aria-pressed="false">④ 过期与整段弹出</button>
+          </div>
+        </div>
+        <div class="viz-pane active" data-pane="hot" data-label="路径 ① · 命中内存热表">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 162" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="RetryLedger 命中热表路径">
+              <defs><marker id="t5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#2f5d9a"/></marker></defs>
+              <rect x="14" y="24" width="166" height="66" rx="8" fill="#2b2f36"/>
+              <text x="97" y="51" text-anchor="middle" fill="#f8f8f6" font-size="12.2" font-weight="700">副本子批写请求</text>
+              <text x="97" y="71" text-anchor="middle" fill="#d4d5d8" font-size="11.2">租户 + 子批编号</text>
+              <path d="M180 57 L214 57" stroke="#2f5d9a" stroke-width="1.8" fill="none" marker-end="url(#t5-g)"/>
+              <rect x="218" y="24" width="236" height="66" rx="8" fill="#f1f5fa" stroke="#2f5d9a" stroke-width="1.6"/>
+              <text x="336" y="46" text-anchor="middle" fill="#2a5288" font-size="11.6" font-weight="700">内存热表（命中 ✓）</text>
+              <text x="336" y="64" text-anchor="middle" fill="#3d4148" font-size="11">满足溢写条件时计划保留最新 128 张</text>
+              <text x="336" y="79" text-anchor="middle" fill="#2f5d9a" font-size="9.3">未过期且内容一致返原回执 / 冲突报错 / 过期按新写</text>
+              <rect x="480" y="24" width="346" height="66" rx="8" fill="#f8f8f6" stroke="#d4d5d8" stroke-dasharray="4 3"/>
+              <text x="653" y="53" text-anchor="middle" fill="#6b6f77" font-size="11.8">磁盘冷段（速查表 + 12 B 索引 + 92 B 签收单）本次免读</text>
+              <text x="653" y="73" text-anchor="middle" fill="#9a9ea6" font-size="11.2">仅热表未命中时才由新至旧逐段查询</text>
+              <text x="14" y="122" fill="#50545c" font-size="11.6">为什么不能直接丢掉旧签收单或回头扫 WAL？① 随意丢弃会破坏 10 分钟防重契约；② 反扫可能已截断的顺序 WAL 成本不可接受。</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>路径 1（命中热表）：</strong>满足条数与状态条件并成功溢写后，内存热表才裁到最新 128 张（例如只有 511 张时不触发溢写）；命中后核对过期与内容摘要，立即返回、零磁盘读取。</p>
+        </div>
+        <div class="viz-pane" data-pane="miss" data-label="路径 ② · 速查表阴性跳过本段">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 162" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="RetryLedger Bloom 阴性跳过该段路径">
+              <defs><marker id="t5-g2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#2f5d9a"/></marker></defs>
+              <rect x="14" y="24" width="154" height="66" rx="8" fill="#f2f2ef" stroke="#d4d5d8"/>
+              <text x="91" y="51" text-anchor="middle" fill="#1f2328" font-size="12.2" font-weight="700">热表未命中</text>
+              <text x="91" y="71" text-anchor="middle" fill="#6b6f77" font-size="9.8">由新至旧逐段查 · 命中即停</text>
+              <path d="M168 57 L200 57" stroke="#2f5d9a" stroke-width="1.6" fill="none" marker-end="url(#t5-g2)"/>
+              <rect x="204" y="24" width="236" height="66" rx="8" fill="#f1f5fa" stroke="#2f5d9a" stroke-width="1.6"/>
+              <text x="322" y="48" text-anchor="middle" fill="#2a5288" font-size="11.5" font-weight="700">本段速查表阴性（跳过本段 ✓）</text>
+              <text x="322" y="66" text-anchor="middle" fill="#3d4148" font-size="11.2">每段约 2 B/条（预算 64 B–64 KiB）</text>
+              <text x="322" y="81" text-anchor="middle" fill="#2f5d9a" font-size="11">仅跳过本段 12 B 索引与 92 B 记录读</text>
+              <rect x="466" y="24" width="360" height="66" rx="8" fill="#fbf8f1" stroke="#b89155" stroke-width="1.2"/>
+              <text x="646" y="51" text-anchor="middle" fill="#7a5520" font-size="12" font-weight="700">继续由新至旧检查其余未跳过冷段</text>
+              <text x="646" y="71" text-anchor="middle" fill="#6b4a1c" font-size="11.2">找到有效候选即停；单段阴性不省略其余更旧冷段</text>
+              <text x="14" y="122" fill="#50545c" font-size="11.8">口径说明：热表未中后由新至旧逐段查询，找到有效候选即停；单段速查表（Bloom）阴性仅跳过本段磁盘读取。</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>路径 2（速查表阴性）：</strong>绝大多数正常新写入在每段仅约 <code>2 B/条</code> 的速查表处就会直接跳过本段查盘（正常写入继续），免读该段的索引和签收单。</p>
+        </div>
+        <div class="viz-pane" data-pane="hit" data-label="路径 ③ · 速查表阳性核验">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 166" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="RetryLedger Bloom 阳性二分与完整键核验路径">
+              <defs><marker id="t5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#b89155"/></marker></defs>
+              <rect x="14" y="22" width="166" height="72" rx="8" fill="#fbf8f1" stroke="#b89155" stroke-width="1.3"/>
+              <text x="97" y="48" text-anchor="middle" fill="#7a5520" font-size="12" font-weight="700">① 速查表阳性</text>
+              <text x="97" y="67" text-anchor="middle" fill="#6b4a1c" font-size="11.2">可能是真重试或误报</text>
+              <path d="M180 58 L208 58" stroke="#b89155" stroke-width="1.6" fill="none" marker-end="url(#t5-a)"/>
+              <rect x="212" y="22" width="286" height="72" rx="8" fill="#fbf8f1" stroke="#b89155" stroke-width="1.3"/>
+              <text x="355" y="45" text-anchor="middle" fill="#7a5520" font-size="11.8" font-weight="700">② 小窗二分查找 12 B 哈希索引区</text>
+              <text x="355" y="63" text-anchor="middle" fill="#6b4a1c" font-size="11.1">按哈希与时间序号筛出有效候选</text>
+              <text x="355" y="80" text-anchor="middle" fill="#6b4a1c" font-size="10.8">仅同哈希且未淘汰的候选才读记录（0 或多条）</text>
+              <path d="M498 58 L526 58" stroke="#b89155" stroke-width="1.6" fill="none" marker-end="url(#t5-a)"/>
+              <rect x="530" y="22" width="296" height="72" rx="8" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.3"/>
+              <text x="678" y="44" text-anchor="middle" fill="#2a5288" font-size="11.6" font-weight="700">③ 读 92 B 签收单核对完整键与删除标记</text>
+              <text x="678" y="62" text-anchor="middle" fill="#3d4148" font-size="10.9">未过期再比对内容摘要 · 已过期按新写处理</text>
+              <text x="678" y="79" text-anchor="middle" fill="#2f5d9a" font-size="11">摘要一致返回原回执 · 摘要冲突返回错误</text>
+              <text x="14" y="126" fill="#50545c" font-size="11">因此单次速查表阳性不是“多一次 64 KiB 读”，而是多次二分读 12 B 索引 + 对满足条件的 0 或多条候选读 92 B 记录（顺序缓冲 4,048 B）。</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>路径 3（速查表阳性）：</strong>用小窗二分查找 <code>12 B</code> 索引，再对命中候选读 <code>92 B</code> 完整签收单，先核对完整键与删除标记，未过期再比对内容摘要，区分真重试、内容冲突和已过期。</p>
+        </div>
+        <div class="viz-pane" data-pane="evict" data-label="路径 ④ · 过期与整段弹出">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 162" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="RetryLedger 顺序淘汰与整段弹出示意">
+              <text x="16" y="24" fill="#1f2328" font-size="11.6" font-weight="700">92 B 签收单按 (过期时间, 插入序号, 键) 复合键升序排列（同过期时间允许并列）</text>
+              <rect x="16" y="38" width="194" height="46" rx="6" fill="#f2f2ef" stroke="#d4d5d8" stroke-dasharray="4 3"/>
+              <text x="113" y="58" text-anchor="middle" fill="#6b6f77" font-size="11.8">已跳过区（队首推进）</text>
+              <text x="113" y="74" text-anchor="middle" fill="#9a9ea6" font-size="11">过期或超容后顺序推进</text>
+              <rect x="214" y="38" width="352" height="46" rx="6" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.3"/>
+              <text x="390" y="57" text-anchor="middle" fill="#2a5288" font-size="11.6" font-weight="700">未跳过有效区（可能仍含删除标记）</text>
+              <text x="390" y="74" text-anchor="middle" fill="#50545c" font-size="11.1">10 分钟到期或突破 65,536 条 / 8 MiB 上限均可淘汰</text>
+              <rect x="574" y="38" width="250" height="46" rx="6" fill="#f2f7f6" stroke="#79aba4" stroke-width="1.2"/>
+              <text x="699" y="57" text-anchor="middle" fill="#355f59" font-size="11.8" font-weight="700">快速整段弹出前提</text>
+              <text x="699" y="74" text-anchor="middle" fill="#50545c" font-size="11">整段已过期 + 全局无分页删除标记等</text>
+              <text x="16" y="116" fill="#50545c" font-size="11.8">淘汰机制：默认 600,000 ms 到期或逻辑容量超限均可顺序淘汰；满足整段过期且无分页删除标记等条件时直接整段弹出。</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>路径 4（顺序淘汰与弹段）：</strong>按过期时间排好队后，淘汰只需挪动队首指针，无需重写磁盘临时文件；满足条件时整段直接扔掉。</p>
+        </div>
+      </div>
+
+      <div class="sub-kicker">横向对照 · 三家成熟系统怎么做</div>
+      <div class="compare-matrix two-col">
+        <div class="cm-head">
+          <div>对标系统</div>
+          <div>业界怎么做</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">VictoriaMetrics</span>
+            <span class="cm-sub"><code>v1.158.0-cluster</code></span>
+          </div>
+          <div class="cm-how">不维护副本子批级写回执账本；按配置执行去重（本轮实测仅证实 <code>vmselect</code> 侧配置了 <code>1ms</code> 去重）。</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">Prometheus 单机 TSDB</span>
+          </div>
+          <div class="cm-how">无独立的批次级写回执账本；同一序列同一时间戳写入不同值时可直接拒绝。</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">Grafana Mimir</span>
+          </div>
+          <div class="cm-how">区分写入确认、高可用副本去重与后台对象块合并去重，同样不提供与 Hourwing 同义的副本子批精确回执契约。</div>
+        </div>
+        <div class="cm-note">
+          <span class="cm-note-title">Hourwing 特有账单：</span>三家参照系统均不维护同义的副本子批精确回执账本；Hourwing 为支持 10 分钟副本级子批重试识别，早期把回执全部留在内存里（设计估算 10× 预填可多占约 <code>~50 MiB</code>），叠加大批次写入后抬高了稳态内存基线。
+        </div>
+      </div>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span>展开：工程实现与源码核验细节 · 签收单溢写契约、字节布局与淘汰条件</span>
+          <span class="td-sum-hint">600s 契约 · 12 B / 92 B · 竞品细节</span>
+        </summary>
+        <div class="td-body">
+          <div class="td-group">
+            <div class="td-group-title">Hourwing RetryLedger 契约与溢写实现</div>
+            <ul>
+              <li><strong>契约边界</strong>：按 tablet 副本的 <code>scope_id + sub_batch_id</code> 识别（并非整批 HTTP 无条件幂等），默认 TTL <code>600,000 ms</code>（10 分钟），受 <code>65,536</code> 条 / <code>8 MiB</code> 逻辑容量（按 <code>80 B/条</code> 计）限制，超高写入下仍可能提前淘汰。原 <code>RetryLedgerBase</code> 全常驻设计估算 10× 预填约 <code>~50 MiB</code>。</li>
+              <li><strong>溢写与打包（<code>RetryLedgerPageBatch</code>）</strong>：仅当某 tablet 热记录达到 <code>≥512</code> 条、时间有序且无待合并改动时，计划将热表裁到保留最新 128 条；每轮维护最多把 32 个 tablet 的冷回执打包写入同一共享匿名页，安装前需持独占锁、确认无待写且引用唯一；10× 摸底场景约 <code>96%–98%</code> 冷回执成功落页。</li>
+              <li><strong>查找与精确字节开销</strong>：热表命中核对过期与 <code>payload_sha256</code>（已过期按 <code>Fresh</code> 处理，未过期摘要一致返回原回执、冲突报错）。热表未中后由新至旧逐段查、找到有效候选即停；单段 Bloom 约 <code>2 B/条</code>（预算 <code>64 B–64 KiB</code>，<code>64 KiB</code> 只是单段过滤器上限）。Bloom 阳性时经 <code>copy_at</code> 二分每项 <code>12 B</code> 的 <code>(key_hash: u64, chrono_idx: u32)</code> 索引，仅对同哈希且 <code>chrono_idx &gt;= head</code> 的 0 或多条候选读每条 <code>92 B</code> 记录，先核对完整键与删除标记后再比对 <code>payload_sha256</code>（顺序扫描缓冲 <code>4,048 B</code>）。</li>
+              <li><strong>顺序淘汰与弹段</strong>：<code>92 B</code> 记录区按 <code>(expires_at, insert_seq, key)</code> 复合键升序（同过期时间允许并列），未跳过区为 <code>[head .. count)</code>（可能仍含删除标记）；仅当队首整段过期、且账本全局无分页删除标记等条件满足时，才可快速弹段。</li>
+              <li><strong>竞品注记</strong>：本轮实测在 VM <code>vmselect</code> 侧配置 <code>1ms</code> 去重。</li>
+            </ul>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <section id="revert">
+      <div class="kicker">03 · 复盘</div>
+      <h2>五笔学费</h2>
+      <p class="section-lead">再好的架构也不是一次写对的。下面五次真实的返工与排障都记在 Hourwing 的研发档案里，涵盖机制撤回、小文件雪崩、压缩拐点、代码漏接线，以及长测失控的两阶段修复。前四笔快速讲清踩坑经过；第五笔是轮换长测里暴露出的关键问题，展开做完整复盘。</p>
+
+      <div class="lesson">
+        <div class="lesson-head"><span class="lesson-no">学费 1</span><h3>内部计数器降了 99.9%，真实内存却涨了 14.96%</h3><span class="lesson-tag">Step 1 · 已亲手撤回</span></div>
+        <div class="beat"><span class="beat-label">当时的判断</span><p>时间索引在每次查完后会立刻释放内存映射，导致后台统计出的“逻辑退映射总量”高得吓人（温查达 <code>81,876 MiB</code>，另一统计口径达 <code>123.5 GB</code>）。看着像明显的浪费，于是我们改成延迟交给后台统一回收。</p></div>
+        <div class="beat"><span class="beat-label">数据的回答</span><p>那个刺眼的计数器确实暴跌了 <strong>99.9%</strong>（<code>81,876 → 64 MiB</code>），但 10× 查询 P99 只快了 <strong>1.0%–7.5%</strong>，连 10% 的保留线都没够到；反倒有约 <code>61 MiB</code> 分页边界赖在内存里不放，让<strong>同规模版本间 10× 稳态 RSS 倒涨 +14.96%</strong>，1×→10× 增幅跟着升到 <strong>+28.29%</strong>。按回归红线，当场撤回。</p></div>
+        <div class="beat rule"><span class="beat-label">留下的规矩</span><p>不被局部计数器迷惑，一切用端到端收益和 ≤5% 回归红线裁决。</p></div>
+      </div>
+
+      <div class="lesson">
+        <div class="lesson-head"><span class="lesson-no">学费 2</span><h3>低速写入冲出 104,581 个文件，把自己查到 503</h3><span class="lesson-tag">早期 Ubuntu/ext4 旧试验</span></div>
+        <div class="beat"><span class="beat-label">当时的判断</span><p>平时压测总盯着峰值吞吐，真正出事的却是慢慢滴水的低速长尾。早期一次 4 小时真实抓取开发试验（不等于正式验收）在低速率下持续刷出极小的碎片文件。</p></div>
+        <div class="beat"><span class="beat-label">数据的回答</span><p>4 小时攒出 <strong>104,581 个文件（含 104,137 个碎数据片）</strong>，按磁盘分配块算飙到 <strong><code>74.6 B/样本</code></strong>（同期 VM 合并前仅 <code>2.2 B/样本</code>），最后查询接口直接报 <code>503 Too many open files</code>。补上跨租户轮转压实修复（复测探针侧也调高了 FD 上限）后，文件数压回 <code>670</code>（含 <code>302</code> 个数据片）。按同一“样本数”分母、分两种计入范围核对：<strong>总磁盘分配量 HW <code>3.83</code> 对 VM <code>1.57 B/样本</code>；纯数据体 HW <code>1.57</code> 对 VM <code>1.24 B/样本</code></strong>。</p></div>
+        <div class="beat rule"><span class="beat-label">留下的规矩</span><p>低速长尾比峰值吞吐更容易引爆小文件雪崩；比磁盘体积时，必须把分配块总量和纯数据体分开核对。</p></div>
+      </div>
+
+      <div class="lesson">
+        <div class="lesson-head"><span class="lesson-no">学费 3</span><h3>调整叶子阈值和压缩等级后，目录数据包降至原来的约 15%</h3><span class="lesson-tag">阈值偏小叠加低压缩</span></div>
+        <div class="beat"><span class="beat-label">当时的设置</span><p>早期我们把目录索引叶子的切分上限设得太小（<code>24 KiB</code>），同时还没给目录数据包开启 Zstd 3 级以上压缩。</p></div>
+        <div class="beat"><span class="beat-label">数据的回答</span><p>32 个分片共 6,443 条多标签序列（单片原始约 <code>31 KiB</code>）一跨过门槛，单节点就被切碎成 <strong>2,128 个平均只有 315 B 的碎叶子</strong>，压缩比跌到 <code>1.28×</code>，光 53 字节对象头就白白吃掉约 <code>110.1 KiB/节点</code>，目录数据包膨胀到 VM 索引的 <code>2.31×</code>（<code>309.2 B/序列</code>）。零格式改动把阈值调回 <code>64 KiB</code>、并开启 Zstd ≥3 压缩后，两项联手把数据包缩小 <strong>6.7×</strong>，降至 <strong><code>46.4 B/序列</code>（<code>0.346×</code> VM）</strong>。</p></div>
+        <div class="beat rule"><span class="beat-label">留下的规矩</span><p>切分阈值与压缩等级必须拿真实多标签数据测拐点，且绝不把数据包体积等同于整个目录总体积。</p></div>
+      </div>
+
+      <div class="lesson">
+        <div class="lesson-head"><span class="lesson-no">学费 4</span><h3>单测全绿，优化却压根没接上</h3><span class="lesson-tag">漏接入口 + 默认值回退</span></div>
+        <div class="beat"><span class="beat-label">当时的判断</span><p>租户分层合并分类器写完、单元测试一片全绿，我们理所当然以为它已经在主流程里生效。</p></div>
+        <div class="beat"><span class="beat-label">数据的回答</span><p>排查才发现主循环漏接了观测入口；雪上加霜的是，没拿到基准窗规模时，代码又会自动回退到平均值估算（不限于重启期）。这两个独立缺陷叠在一起，让大量租户走了宽窗口合并，成为早期同日冷查 Q3 劣化（<code>+67.9%</code>）的重要诱因之一；后续多阶段修复才逐步收敛至 <code>+9.0%</code> 与 <code>+1.21%</code>。</p></div>
+        <div class="beat rule"><span class="beat-label">留下的规矩</span><p>单测全绿不代表线上生效，每个策略必须绑定端到端压测和运行态指标断言。</p></div>
+      </div>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span>展开：学费 1–4 工程实现与档案核验细节</span>
+          <span class="td-sum-hint">提交号 · 源码路径 · 精确明细</span>
+        </summary>
+        <div class="td-body">
+          <ul>
+            <li><strong>学费 1</strong>：<code>SeriesTimeIndex</code> 在查询结束立即 <code>unpin()</code>，逻辑退映射统计口径见 <code>hourwing/engine/crates/hourwing-faultfs/src/pages.rs:105–109</code>。</li>
+            <li><strong>学费 2</strong>：问题版本 <code>a02073d</code>，记录见 <code>docs/evidence/2026-12-13-product-path-disk-bytes.md</code>（早期 Ubuntu/ext4 旧试验，不等于正式验收），报错 <code>/api/v1/series</code> <code>503 Too many open files (os error 24)</code>；修复提交 <code>445a0ba</code>（含 <code>46a45a4</code> 跨租户轮转压实）。</li>
+            <li><strong>学费 3</strong>：W2c 早期 <code>adaptive_leaf_bytes = 24 KiB</code> 且未为 <code>data_packs</code> 启用 Zstd ≥3，对象头开销 <code>53 × 2,128 = 112,784 B</code>（约 <code>110.1 KiB/节点</code>）；调回 <code>64 KiB</code> 并启用 Zstd ≥3 后 <code>data_packs</code> 降至 <code>46.4 B/序列 = 0.346×</code> VM <code>indexdb</code>（不能单归因于 <code>24 KiB</code>，也不能等同总目录体积）。</li>
+            <li><strong>学费 4</strong>：<code>ScopeTierClassifier</code> 未在主循环 <code>product.rs</code> 接线 + 未观测到 <code>W</code> 时回退 <code>avg_part_series</code>（两个独立缺陷）。</li>
+          </ul>
+        </div>
+      </details>
+
+      <div id="lesson5" class="lesson5-box">
+        <div class="lesson5-head">
+          <span class="lesson5-tag">学费 5 · 完整复盘</span>
+          <span class="lesson5-tag fix">零盘上格式改动 · 两阶段修复</span>
+          <span class="lesson5-tag dev">开发期 macOS 144 轮自测 · 待正式 3×2h 与 Linux 真机复测</span>
+        </div>
+        <h3 class="lesson5-title">固定 ID 稳稳通过，轮换 ID 的热尾跨度却冲到 154.7 MiB</h3>
+        <p class="lesson5-sub">6 小时轮换长测内存失控与两阶段修复复盘</p>
+
+        <h4>第一幕 · 现象：前 5 小时风平浪静，后半程突然拉升</h4>
+        <p>在主仓基线 <code>e90f052f</code> 的 6 小时真实墙钟长测（3×2h，3 节点两副本、64 分片、9 万热序列 + 每轮 1 万冷点）里，<strong>固定 ID 组</strong>跑得非常稳：后半程 184 轮冷/热内存波动跨度只有 <strong><code>21.7 / 25.8 MiB</code></strong>，远低于 <code>64 MiB</code> 红线，4 次重启逐点校验零错。</p>
+        <p>可同样配置换成不断换新 Pod 的<strong>轮换 ID 组</strong>（累计 377.3 万唯一序列）后，前 5 小时看起来一样平稳，偏偏在最后 1 小时（第 318 轮之后）突然失控：后半程 184 轮冷尾跨度冲到 <strong><code>86.7 MiB</code></strong>（绝对 RSS <code>252.6 → 339.3 MiB</code>），热尾跨度更是飙到 <strong><code>154.7 MiB</code></strong>（<code>245.3 → 400.0 MiB</code>），正式长测失败。之前 12 分钟的 144 轮短测之所以没拦住它，是因为短测才攒到每副本 2 本旧字典，还没走到 6 本合并的临界点，而且当时缺少按类型拆分的文件句柄监控。</p>
+
+        <h4>第二幕 · 拆解：长测尖峰与短测并行暴露出的两类瓶颈</h4>
+        <div class="onion">
+          <div class="onion-step">
+            <b class="st">① 128 个副本齐步走，同步撞上合并脉冲</b>
+            64 个分片 × 2 副本共 128 个副本，流量相近、起步步调一致，在 5 小时左右几乎同时撞上“最多 6 本旧字典”的合并上限。长测中先是在 <strong>第 351 轮（r351）</strong>受热写期并发维护叠加，出现热冷相差 <code>73 MiB</code> 的瞬时尖峰；紧接着在 <strong>第 356–364 轮（r356–364）</strong>128 个副本集中触发 6→1 归并，且旧调度器漏算了被拉进来参与合并的旧册子行数，放大了单步负担。
+          </div>
+          <div class="onion-step">
+            <b class="st">② 144 轮短测并列观测：底层边界占 843 个活句柄，伴随 70.6 万次重映射</b>
+            阶段一补上分项监控后，144 轮短测并列观测到两项显著现象：一是三节点 <code>1,281</code> 个活跃句柄里，底层时间边界（<code>bounds</code>）占了 <strong><code>843</code> 个（65.8%）</strong>（持续溢写反复落入低水位切出约 <code>334 KiB</code> 小句柄，且短命 L0 与长命 L1 混封导致旧句柄难释放）；二是旧分页读路径查询边界时会钉住映射，末位读者退出时才尝试释放驻留页，144 轮累计观测到 <strong><code>73.3</code> 万次钉住与 <code>70.6</code> 万次 macOS 成功重映射</strong>（两者并非一一对应）。
+            <span class="aside">口径说明：上述 843 个 FD 与 70.6 万次重映射均为后续分支 144 轮短测中的并列观测现象，不直接断言为长测失控的唯一因果；主仓 6 小时长测时无分项句柄监控，“后半程触顶单节点 1,024 软上限导致失捕”仍属<strong>待验证假设</strong>，需重跑 3×2h 正式长测实证。</span>
+          </div>
+        </div>
+
+        <figure class="diagram-box diagram-compact">
+          <svg viewBox="0 0 920 206" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="轮换内存问题拆解、待验证假设与两阶段阻断示意">
+            <defs>
+              <marker id="arr-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#a24a57"/>
+              </marker>
+              <marker id="arr-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#b89155"/>
+              </marker>
+              <marker id="arr-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#2f5d9a"/>
+              </marker>
+            </defs>
+            <rect x="10" y="14" width="200" height="62" rx="9" fill="#fbf3f3" stroke="#c98d96" stroke-width="1.2"/>
+            <text x="110" y="37" text-anchor="middle" fill="#8c3a47" font-size="11.8" font-weight="700">持续溢写反复低水位 + 混封</text>
+            <text x="110" y="57" text-anchor="middle" fill="#50545c" font-size="11.5">144 轮 bounds 占 843/1,281 活 FD</text>
+
+            <rect x="236" y="14" width="212" height="62" rx="9" fill="#fbf8f1" stroke="#b89155" stroke-width="1.2" stroke-dasharray="4 3"/>
+            <text x="342" y="37" text-anchor="middle" fill="#7a5520" font-size="11.8" font-weight="700">待验证假设：3×2h 逼近 FD 上限</text>
+            <text x="342" y="57" text-anchor="middle" fill="#6b4a1c" font-size="11.5">长测无分项观测 · 单测低限额可复现</text>
+
+            <rect x="474" y="14" width="210" height="62" rx="9" fill="#fbf3f3" stroke="#c98d96" stroke-width="1.2"/>
+            <text x="579" y="37" text-anchor="middle" fill="#8c3a47" font-size="11.8" font-weight="700">r318–360 touched 爬升 + 6-run</text>
+            <text x="579" y="57" text-anchor="middle" fill="#50545c" font-size="11.5">12.8→109.8 MiB · 128 副本共振</text>
+
+            <rect x="710" y="14" width="200" height="62" rx="9" fill="#a24a57"/>
+            <text x="810" y="37" text-anchor="middle" fill="#ffffff" font-size="11.8" font-weight="700">r185–368 尾跨度超 64 MiB</text>
+            <text x="810" y="57" text-anchor="middle" fill="#f6e3e5" font-size="11.5">冷尾 86.7 / 热尾 154.7 MiB</text>
+
+            <path d="M210 45 L232 45" stroke="#b89155" stroke-width="1.5" stroke-dasharray="4 2" fill="none" marker-end="url(#arr-a)"/>
+            <path d="M448 45 L470 45" stroke="#b89155" stroke-width="1.5" stroke-dasharray="4 2" fill="none" marker-end="url(#arr-a)"/>
+            <path d="M684 45 L706 45" stroke="#a24a57" stroke-width="1.6" fill="none" marker-end="url(#arr-r)"/>
+
+            <rect x="10" y="114" width="276" height="76" rx="9" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+            <text x="148" y="137" text-anchor="middle" fill="#2a5288" font-size="12.2" font-weight="700">阶段一（错峰 + 分批共享句柄）</text>
+            <text x="148" y="156" text-anchor="middle" fill="#3d4148" font-size="11.1">目录与标签分别按各自批次共享 1 句柄</text>
+            <text x="148" y="174" text-anchor="middle" fill="#50545c" font-size="10.5">第 0 代满宽·第 1 代错峰·旧册计常规预算</text>
+
+            <rect x="322" y="114" width="358" height="76" rx="9" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+            <text x="501" y="137" text-anchor="middle" fill="#2a5288" font-size="12.2" font-weight="700">阶段二（边界分块小窗读 + 共享大句柄）</text>
+            <text x="501" y="156" text-anchor="middle" fill="#3d4148" font-size="11">有句柄且未触碰走 16/4 KiB 小窗读（失败回退）</text>
+            <text x="501" y="174" text-anchor="middle" fill="#50545c" font-size="11.3">L0/L1 独立子映射分离 + 锁外分组重打包清碎片</text>
+
+            <rect x="710" y="114" width="200" height="76" rx="9" fill="#2f5d9a"/>
+            <text x="810" y="137" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="700">144 轮开发期自测信号</text>
+            <text x="810" y="156" text-anchor="middle" fill="#dde6f2" font-size="10.8">bounds FD 843→24 · remap 70.6万→0</text>
+            <text x="810" y="174" text-anchor="middle" fill="#dde6f2" font-size="11.3">热/冷尾跨度 37.5/40.8 · 待 3×2h</text>
+
+            <path d="M286 152 L318 152" stroke="#2f5d9a" stroke-width="1.6" fill="none" marker-end="url(#arr-g)"/>
+            <path d="M680 152 L706 152" stroke="#2f5d9a" stroke-width="1.6" fill="none" marker-end="url(#arr-g)"/>
+          </svg>
+          <figcaption>图 2：轮换 3×2h 尾跨度超限的实证现象、待验证的 FD 压力假设（虚线框），以及零盘上格式改动的两阶段修复路径。右下 144 轮数据为 macOS 开发期配对自测，非正式独立验收，待正式 3×2h 与 Linux 真机复测。</figcaption>
+        </figure>
+
+        <h4>第三幕 · 破局：不改盘上格式的两步修法</h4>
+        <p>动手前我们先否掉了两个“拍脑袋捷径”：<strong>不盲目调大文件句柄上限</strong>（容易和客户端连接、数据文件抢句柄，而且治不了 128 副本共振与 70.6 万次重映射），也<strong>不重写盘上持久格式</strong>（病根全在易失临时页的生命周期和冷读路径，零格式改动还能让修复分支与同期 5 条并行分支保持零合并冲突）。</p>
+        <ul>
+          <li><strong>第一步（错峰与分批共享句柄）</strong>：首批满宽封代，只有第二批按分片相位错峰，第三批起恢复满宽，目标是将 128 个副本的齐步合并打散（测试中已证实 8 副本复现分散至 ≥3 波）；合并常规预算把“被拉进来的旧册子”一并算进来，同时允许超大首任务独占避免饿死；目录与标签分别按各自批次共享 1 个文件句柄。144 轮自测里标签堆波动跨度比主线降了 <strong><code>58.9%</code></strong>，同时把底层边界句柄堆积照得一清二楚。</li>
+          <li><strong>第二步（拆开长短命边界 + 共享大句柄小窗读 + 清理碎片）</strong>：把短命 L0 和长命 L1 边界放进同一共享大句柄里的独立子区，L0 死掉就能立即释放，并加上锁外分组重打包清掉小碎片；读冷边界时，仅当保有文件句柄且映射未被触碰时走 <code>16 KiB</code> / <code>4 KiB</code> 小窗位置读（读失败或无句柄仍可回退原映射）。在本次 144 轮开发期自测中，底层边界活句柄从 <code>843</code> 降到 <strong><code>24</code>（−97.2%）</strong>，70.6 万次重映射清零（限本次 144 轮开发期自测），轮换热/冷尾跨度压到 <strong><code>37.5 / 40.8 MiB</code></strong>。</li>
+        </ul>
+
+        <div class="viz-card viz-compact" data-viz="l5">
+          <div class="viz-head">
+            <div class="viz-title">两阶段图解：阶段二（L0/L1 子区分离 + 16 KiB 小窗读）vs 阶段一（错峰与暴露瓶颈）</div>
+            <div class="viz-tabs" role="group" aria-label="切换学费 5 阶段对比">
+              <button type="button" data-pane="s2" aria-pressed="true">阶段二（底层边界分块读与共享句柄）</button>
+              <button type="button" data-pane="s1" aria-pressed="false">阶段一（错峰与暴露底层边界瓶颈）</button>
+            </div>
+          </div>
+          <div class="viz-pane active" data-pane="s2" data-label="阶段二 · 底层边界分块读与共享句柄">
+            <div class="viz-svg">
+              <svg viewBox="0 0 840 212" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="阶段二 SeriesTimeSharedPack 与分块冷 copy_at 结构">
+                <defs><marker id="l5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#2f5d9a"/></marker></defs>
+                <rect x="14" y="14" width="468" height="184" rx="10" fill="#f8f8f6" stroke="#7d9bc6" stroke-width="1.2"/>
+                <text x="28" y="36" fill="#1f2328" font-size="11.6" font-weight="700">共享打包批 → 成功捕获时共享 1 个文件句柄</text>
+                <text x="28" y="53" fill="#50545c" font-size="11.2">单轮至多 4 个页对齐独立子映射，各自独立记账、按末引用释放：</text>
+                <rect x="28" y="64" width="102" height="44" rx="6" fill="#f2f2ef" stroke="#d4d5d8" stroke-dasharray="4 3"/>
+                <text x="79" y="83" text-anchor="middle" fill="#6b6f77" font-size="11.6" font-weight="700">l0_heap</text>
+                <text x="79" y="99" text-anchor="middle" fill="#9a9ea6" font-size="10.3">末引用消失后释放</text>
+                <rect x="138" y="64" width="102" height="44" rx="6" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+                <text x="189" y="83" text-anchor="middle" fill="#2a5288" font-size="11.6" font-weight="700">l1_heap</text>
+                <text x="189" y="99" text-anchor="middle" fill="#50545c" font-size="10.7">独立子映射保留</text>
+                <rect x="248" y="64" width="106" height="44" rx="6" fill="#f2f2ef" stroke="#d4d5d8" stroke-dasharray="4 3"/>
+                <text x="301" y="83" text-anchor="middle" fill="#6b6f77" font-size="11.6" font-weight="700">l0_repack</text>
+                <text x="301" y="99" text-anchor="middle" fill="#9a9ea6" font-size="10.3">末引用消失后释放</text>
+                <rect x="362" y="64" width="106" height="44" rx="6" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+                <text x="415" y="83" text-anchor="middle" fill="#2a5288" font-size="11.6" font-weight="700">l1_repack</text>
+                <text x="415" y="99" text-anchor="middle" fill="#50545c" font-size="10.7">拆分可折回连续</text>
+
+                <rect x="28" y="122" width="440" height="62" rx="7" fill="#ffffff" stroke="#e6e6e3"/>
+                <text x="40" y="141" fill="#1f2328" font-size="11.6" font-weight="700">锁外分组重打包（8 MiB 软预算 · 64 KiB 小窗搬运）</text>
+                <text x="40" y="158" fill="#50545c" font-size="11.1">优先级：失 FD → 碎片(活&lt;半且浪费≥256 KiB) → 小文件(&lt;4 MiB)</text>
+                <text x="40" y="174" fill="#2a5288" font-size="11.1">写锁下核对偏移替换 → 末共享引用释放后关旧 FD（FD 843→24）</text>
+
+                <rect x="498" y="14" width="328" height="184" rx="10" fill="#f2f7f6" stroke="#79aba4" stroke-width="1.2"/>
+                <text x="662" y="36" text-anchor="middle" fill="#355f59" font-size="12" font-weight="700">bounds 分块冷位置读路径</text>
+                <text x="662" y="54" text-anchor="middle" fill="#50545c" font-size="11.3">保有句柄且尚未触碰映射时走小窗读</text>
+                <rect x="514" y="66" width="296" height="34" rx="6" fill="#ffffff" stroke="#cfe2de"/>
+                <text x="662" y="81" text-anchor="middle" fill="#1f2328" font-size="11.2">顺序扫：16 KiB 整行分块缓冲（免触碰映射）</text>
+                <text x="662" y="95" text-anchor="middle" fill="#6b6f77" font-size="10.3">读取失败或无句柄仍可回退 pin</text>
+                <rect x="514" y="106" width="296" height="32" rx="6" fill="#ffffff" stroke="#cfe2de"/>
+                <text x="662" y="126" text-anchor="middle" fill="#1f2328" font-size="11.3">点查缓存：16 KiB 窗口互斥复用</text>
+                <rect x="514" y="146" width="296" height="36" rx="6" fill="#3f7a72"/>
+                <text x="662" y="164" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">存在性探测：4 KiB 栈缓冲 · 免反复卸载</text>
+                <text x="662" y="177" text-anchor="middle" fill="#dcebe8" font-size="10.7">144 轮 pin_as_ref / retouch / remap_ok 均归零</text>
+              </svg>
+            </div>
+            <p class="viz-cap"><strong>阶段二要点：</strong>L0 与 L1 分占独立子映射（L0 在末引用消失后即刻释放），配 <code>8 MiB</code> 软预算锁外重打包，144 轮末 <code>bounds</code> 活 FD 由 <code>843 → 24</code>（−97.2%）、逻辑 <code>mapped_bytes</code> 末值降 <code>69.9%</code>；冷读切到小窗位置读后，<code>pin_as_ref / retouch / remap_ok</code> 全部清零。</p>
+          </div>
+          <div class="viz-pane" data-pane="s1" data-label="阶段一 · 错峰与暴露底层边界瓶颈">
+            <div class="viz-svg">
+              <svg viewBox="0 0 840 168" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="阶段一治理与暴露出的 bounds 瓶颈">
+                <rect x="14" y="16" width="398" height="136" rx="10" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+                <text x="28" y="37" fill="#2a5288" font-size="11.5" font-weight="700">阶段一：引入错峰、预算修正与分批句柄共享</text>
+                <text x="28" y="58" fill="#3d4148" font-size="11.4">• 按类型拆分活映射 / 活 FD / pin / remap 监控</text>
+                <text x="28" y="77" fill="#3d4148" font-size="11">• 目录与标签分别按各自批次共享 1 个文件句柄</text>
+                <text x="28" y="96" fill="#3d4148" font-size="10.7">• 第 0 代满宽，第 1 代按相位 0..7 错峰（可低至 4,096 行）</text>
+                <text x="28" y="115" fill="#3d4148" font-size="10.7">• 常规预算计入旧册子（允许超大首任务独占突破）</text>
+                <text x="28" y="136" fill="#2a5288" font-size="10.6" font-weight="700">8 副本复现分散至 ≥3 波 · 144 轮标签堆跨度降 58.9%</text>
+
+                <rect x="426" y="16" width="400" height="136" rx="10" fill="#fbf3f3" stroke="#c98d96" stroke-width="1.2"/>
+                <text x="440" y="37" fill="#8c3a47" font-size="11.5" font-weight="700">同时把底层边界瓶颈照得一清二楚</text>
+                <text x="440" y="61" fill="#50545c" font-size="11.2">• 持续溢写反复落入 0.75× 预算低水位，频切小 FD (~334 KiB)</text>
+                <text x="440" y="83" fill="#50545c" font-size="11.4">• L0/L1 混封同一文件，L0 退役后旧句柄被残存 L1 钉死</text>
+                <text x="440" y="105" fill="#50545c" font-size="11.4">• 144 轮末 bounds 占 843/1,281 活 FD（占总额度 27.4%）</text>
+                <text x="440" y="128" fill="#8c3a47" font-size="11.4" font-weight="700">• 144 轮触发 733,360 pin_as_ref / 705,870 Darwin remap_ok</text>
+              </svg>
+            </div>
+            <p class="viz-cap"><strong>阶段一的意外收获：</strong>8 副本复现已把合并打散至至少 3 波，144 轮标签堆跨度较主线降 <code>58.9%</code>（<strong>128 副本 3×2h 长测效果仍待复测</strong>），同时也直接指明了阶段二必须动手治底层时间边界。</p>
+          </div>
+        </div>
+
+        <div class="callout">
+          <strong>现象记录：切走小窗读后，轮换冷点写入波次 P99（<code>cold_p99_ms</code>）由 <code>157.51 → 148.90 ms</code></strong>
+          <p>先说清口径：这里的 <code>cold_p99_ms</code> 测的是<strong>每轮 1 万冷点写入到收齐 ACK 的波次耗时 P99</strong>（排期预算 500 ms；活读校验发生在写入计时之后），不是 PromQL 冷查延迟。阶段二 144 轮里 <code>bounds</code> 累计 <code>900,583</code> 次冷位置读（含活读校验累计 <code>2,582,643</code> 次），同时 <code>70.6</code> 万次 macOS 重映射归零；轮换组写入波次 P99 从 <code>157.51</code> 降到 <code>148.90 ms</code>，固定组从 <code>164.83</code> 降到 <code>155.78 ms</code>。但<strong>耗时下降的具体因果尚未做隔离验证</strong>（未实测页缓存命中率与缺页行为），这里只如实记录现象，不作因果断言。</p>
+        </div>
+
+        <h4>144 轮配对自测对照（主线基线 → 阶段一 → 阶段二）</h4>
+        <div class="table-guide"><strong>这张表怎么看：</strong>横向三列分别是“主线基线 → 阶段一修复 → 阶段二修复”在同机同参 144 轮快速自测里的对照。重点看前两行的<strong>热/冷尾跨度</strong>（红线 ≤64 MiB，越低越稳）和中间的<strong><code>bounds</code> 活 FD 与重映射次数</strong>（从 843 降到 24、70.6 万归零）。</div>
+        <p class="table-note"><span class="data-tag">macOS 摸底</span> 下表采自单机 macOS 144 轮配对开发期自测（3 节点 RF=2、64 tablets、<code>--node-target-mib 256</code>、9 万热 ID + 每轮 1 万冷点），非正式独立验收，也尚未重跑 3×2h 正式实时长测与 Linux 真机复测。</p>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>144 轮配对指标（开发期 macOS 自测）</th>
+                <th>主线基线<br><code>e90f052f</code></th>
+                <th>阶段一<br><code>d24ce6a5</code></th>
+                <th>阶段二<br><code>22258f5e</code></th>
+                <th>相对阶段一 / 主线变化</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>轮换热尾跨度（r73–144，门槛 ≤64 MiB）</td>
+                <td class="num">56.4 MiB</td>
+                <td class="num">42.7 MiB</td>
+                <td class="num win">37.5 MiB</td>
+                <td>−5.2 MiB（−12.2%）/ −18.9 MiB（−33.5%）</td>
+              </tr>
+              <tr>
+                <td>轮换冷尾跨度（r73–144，门槛 ≤64 MiB）</td>
+                <td class="num">51.8 MiB</td>
+                <td class="num">45.2 MiB</td>
+                <td class="num win">40.8 MiB</td>
+                <td>−4.4 MiB（−9.7%）/ −11.0 MiB（−21.2%）</td>
+              </tr>
+              <tr>
+                <td>固定热尾 / 冷尾跨度（r73–144）</td>
+                <td class="num">36.2 / 35.0 MiB</td>
+                <td class="num">33.9 / 40.6 MiB</td>
+                <td class="num win">28.8 / 30.4 MiB</td>
+                <td>均压至 30 MiB 附近</td>
+              </tr>
+              <tr>
+                <td>轮换 / 固定冷点写入波次 P99（<code>cold_p99_ms</code>，排期预算 500 ms）</td>
+                <td class="num">153.50 / 158.44 ms</td>
+                <td class="num">157.51 / 164.83 ms</td>
+                <td class="num win">148.90 / 155.78 ms</td>
+                <td>低 8.61 / 9.05 ms（现象记录，原因待隔离证实）</td>
+              </tr>
+              <tr>
+                <td>轮换 <code>tail L</code>（标签堆跨度）</td>
+                <td class="num">28.61 MiB</td>
+                <td class="num">11.75 MiB</td>
+                <td class="num win">11.61 MiB</td>
+                <td>相对主线低 59.4%（3×2h 128 副本效果待复测）</td>
+              </tr>
+              <tr>
+                <td><code>bounds</code> 活 FD（轮末合计 / 截至该帧各节点历史峰值之和，非同一时刻集群峰值）</td>
+                <td class="num">未分项采集</td>
+                <td class="num bad">843（峰和 845）</td>
+                <td class="num win">24（峰和 37）</td>
+                <td><strong>−97.2%（35× 压降）</strong>；单节点均值 ~8 FD</td>
+              </tr>
+              <tr>
+                <td><code>bounds mapped_bytes</code>（轮末合计 / 截至该帧各节点历史峰值之和，非同一时刻集群峰值，逻辑映射非 RSS）</td>
+                <td class="num">未分项采集</td>
+                <td class="num">275.15 / 275.56 MiB</td>
+                <td class="num win">82.76 / 101.74 MiB</td>
+                <td>末值降 <strong>−69.9%</strong>（少约 192.4 MiB 逻辑映射）</td>
+              </tr>
+              <tr>
+                <td><code>bounds touched_bytes</code>（轮末合计 / 截至该帧各节点历史峰值之和，非同一时刻集群峰值）</td>
+                <td class="num">未分项采集</td>
+                <td class="num">0.00 / 7.11 MiB</td>
+                <td class="num win">0.00 / 0.00 MiB</td>
+                <td>全程零触碰</td>
+              </tr>
+              <tr>
+                <td><code>bounds</code> <code>pin_as_ref</code> / <code>retouch</code> / <code>remap_ok</code></td>
+                <td class="num">未分项采集</td>
+                <td class="num bad">733,360 / 704,873 / 705,870</td>
+                <td class="num win">0 / 0 / 0</td>
+                <td><strong>100% 清零</strong></td>
+              </tr>
+              <tr>
+                <td><code>bounds</code> <code>copy_at_ok</code>（s13 r144 末 / s14 活读校验累计）</td>
+                <td class="num">未分项采集</td>
+                <td class="num">0</td>
+                <td class="num">900,583 / 2,582,643</td>
+                <td>0 短读、0 无 FD 回退、0 <code>uncaptured</code></td>
+              </tr>
+              <tr>
+                <td>三节点总活 FD / 总软额度（r144 末）</td>
+                <td class="num">未分项采集</td>
+                <td class="num">1,281 / 3,072（41.7%）</td>
+                <td class="num win">448 / 3,072（14.6%）</td>
+                <td>368 轮外推单节点 <code>bounds</code> 约 ~20–30 FD</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4>代价与尚未闭环的边界</h4>
+        <ul>
+          <li><strong>系统调用放大与低页缓存风险</strong>：阶段二在 144 轮里触发 <code>900,583</code> 次（含活读校验 <code>2,582,643</code> 次）冷位置读；在内存吃紧的 Linux 容器里如果页缓存命中率下降导致真正落盘读，延迟与 IOPS 表现必须靠 Linux 真机实测确认。</li>
+          <li><strong>macOS 表现不能直接套给 Linux</strong>：macOS 退账走重映射，而 Linux 原本走 <code>madvise</code>，所以 macOS 上的延迟与 RSS 净收益绝不能直接外推给 Linux。</li>
+          <li><strong>后台重打包的额外写放大</strong>：重打包设计预案估算会带来约 <code>~1.75×</code> 额外临时页写放大（尚未单独实测），并增加了高低水位状态机和锁外迁移的代码复杂度。</li>
+          <li><strong>仍待正式 3×2h 与独立验收闭环</strong>：144 轮轮换冷尾斜率仍为 <code>+0.2278 MiB/轮</code>（优于阶段一 <code>0.291 MiB/轮</code>），368 轮 6 小时是否彻底稳在 <code>≤64 MiB</code>，必须等最终候选合并后由独立验收 + Linux 真机复测给出最终裁决。</li>
+        </ul>
+
+        <details class="tech-detail">
+          <summary>
+            <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span>展开：工程实现与源码核验细节 · 轮换长测根因、OS 退账原理与两阶段源码参数</span>
+            <span class="td-sum-hint">提交链 · OS 退账 · 精确阈值</span>
+          </summary>
+          <div class="td-body">
+            <div class="td-group">
+              <div class="td-group-title">3×2h 实证细项与 FD 限额推导</div>
+              <ul>
+                <li><strong>3×2h 场景参数</strong>：<code>e90f052f</code> 实测 <code>368 × 60 s = 6h08m</code>，固定组 10.3 万唯一 ID、轮换组 377.3 万唯一 ID（754.6 万 RF=2 目录项）；144 轮短测（153.1 万唯一 ID）仅推进到 <code>lbl_img = 256</code>（每副本 2 个封存镜像）。</li>
+                <li><strong>6-run 同步共振细节</strong>：<code>r320</code> 128 副本同时触顶 <code>MAX_LABEL_RUNS = 6</code>（<code>lbl_img = 768</code>）；<code>r320–356</code> <code>label_index_heap</code> 由 <code>28.4 → 55.4 MiB</code>；<code>r351</code> 出现热冷相差 <code>73 MiB</code>（<code>400.0 vs 327.0 MiB</code>）瞬时尖峰；<code>r356–364</code> 集中 6→1 归并（<code>lbl_img: 768 → 128</code>）。旧调度器漏计参与归并旧 run 行数（<code>source + merged</code>），8 副本确定性复现单步排入 <code>458,752</code> 总输入行（远超 <code>65,536</code> 常规上限）。</li>
+                <li><strong>FD 池限额与待验证假设</strong>：私有 FD 池上限 <code>(RLIMIT_NOFILE / 4).min(1024)</code>（单节点 <code>1,024</code>、三节点软额度 <code>3,072</code>）。阶段一 §5.0 监控显示 144 轮末 <code>bounds</code> 占 <code>843 / 1,281</code> 活 FD（占总额度 <code>27.4%</code>，单节点均值 ~281、~<code>334 KiB/FD</code>）。<code>store_pool/bounds.rs</code> 旧版在扫描起点用 <code>mem::take</code> 清零 <code>self.spilled</code>（若某轮无新封页可恢复），但持续溢写成功封页时会反复置位，反复落入 <code>0.75 * budget</code> 低水位切小 FD；叠加 L0/L1 混封同一 <code>PageFile</code> 且无离线重打包。按 144 轮速率线性推演至 368 轮，单节点 <code>bounds</code> 约 ~718 FD、叠加全种类线性需求约 <code>1,091</code>（超 <code>1,024</code> 软上限）。但 <code>e90f052f</code> 长测无分项 FD 观测，<code>d24ce6a5</code> 短测 <code>uncaptured=0</code>（失捕系在限额 14 单测复现 <code>uncaptured=38</code>），故“3×2h 触顶 FD 池”属待验证假设。</li>
+              </ul>
+            </div>
+            <div class="td-group">
+              <div class="td-group-title">OS 物理页退账原理（Linux vs Darwin）与 73 万次抖动</div>
+              <ul>
+                <li><code>PageFile</code> 用未链接匿名文件（<code>nlink == 0</code>）+ 只读私有映射（<code>MmapOptions::map_copy_read_only</code>），末读者退出（<code>unpin</code>）才尝试退账。<strong>Linux</strong> 上 <code>Mapping::retire</code> 调 <code>madvise(MADV_DONTNEED)</code> 建议成功转 <code>Cold</code>；<strong>macOS（Darwin）</strong>上 <code>MADV_DONTNEED</code> 仅降优先级，因此 <code>faultfs/src/pages.rs</code> 保留私有 <code>ReopenFile</code> FD，<code>retire</code> 时重做 <code>map_copy_read_only</code> 替换旧映射（成功转 <code>Cold</code>，失败保留 <code>Touched</code>）。无 FD 或 <code>read_exact_at</code> 失败时 <code>copy_at</code> 回退 <code>pin</code>；Darwin 无 FD 时每个 <code>pin</code> 周期仅发一次提示并落入 <code>PageUse::HintAttempted</code> 保持保守记账。</li>
+                <li><code>e90f052f</code> 轮换 3×2h 实测 <code>r318–360</code> <code>identity_touched_bytes</code> 从 <code>12.8 → 109.8 MiB</code>（<code>r364–368</code> 仍 <code>100.5–103.8 MiB</code>），因无分项 FD 观测，是否由 FD 失捕主导仍属待验证假设。</li>
+                <li>旧 <code>parts/bounds.rs</code> 虽在 <code>contains_id</code> 有 <code>Fences</code> 与端点快路，但分页读路径经 <code>Pin::bytes() → PageFile::as_ref()</code> 钉住映射并在 <code>Pin::drop</code> 调 <code>file.unpin()</code>，144 轮累计触发 <code>733,360</code> 次 <code>pin_as_ref</code>、<code>704,873</code> 次 <code>retouch</code> 与 <code>705,870</code> 次 Darwin <code>remap_ok</code>（在 <code>Mapping::state</code> 互斥锁与重映射间高频切换）。</li>
+              </ul>
+            </div>
+            <div class="td-group">
+              <div class="td-group-title">两阶段精确源码参数（<code>72d2e2c0 → fe248100 → d24ce6a5 → 22258f5e</code>）</div>
+              <ul>
+                <li><strong>阶段一</strong>：<code>series/pages.rs</code> 冷标签核对切走 <code>512 B</code> 有界 <code>copy_at</code>；<code>SharedPageBatch</code> 成功捕获时同轮 Dir+Alloc / 单波 Label 各共享 1 FD；<code>tune_generation_for_tablet</code> 保留零基第 0 代满宽（<code>≥8,192</code>），零基第 1 代按黄金比例哈希相位 <code>0..7</code> 错峰至 <code>[base/2, base*15/16]</code>（最低可至 <code>4,096</code> 行），第 2 代起恢复满宽；<code>label_sched.rs</code> 对等待 <code>≥5,000 ms</code> 老化提升，常规按 <code>source+merged ≤65,536</code> 行与 <code>[2 MiB, 8 MiB]</code> 暂态堆调度，超大首任务可独占突破；144 轮自测标签堆跨度降 <code>58.9%</code>（末值 <code>lbl_img=372</code>）。</li>
+                <li><strong>阶段二</strong>：非排空扫成功封堆后下轮保留预算约 <code>75%</code>，排空扫（<code>in_drain_sweep</code>）不续置，随后恢复全额（约 <code>25%</code> 目标余量）；<code>SeriesTimeSharedPack</code> 对应 <code>SharedPageBatch(Bounds)</code> 单轮至多 4 个页对齐独立子映射（<code>l0_heap / l1_heap / l0_repack / l1_repack</code>，Split 可折回连续）；<code>COLD_SCAN_CHUNK_BYTES = 16 KiB</code>（<code>64 KiB</code> 纯载荷整除可分 4 块）、<code>ColdLookupWindow</code>（<code>Send+Sync</code> 16 KiB 窗口互斥缓存）、<code>COLD_POINT_WINDOW_BYTES = 4 KiB</code> 栈探测，条件为 <code>has_backing_fd() &amp;&amp; !is_mapping_touched()</code>；<code>Pager::plan_repack</code> 在整扫起点且满足「新增失 FD / FD 压力（<code>live_fds ≥ 75% * fd_limit</code> 且 <code>bounds FD ≥ 2</code>）/ 累计新封页达阈值（常态 <code>4</code>、压力 <code>2</code>）/ 累计 16 次未触发后在下一次整扫起点检查」时触发，按 <code>REPACK_BATCH_BYTES = 8 MiB</code> 软预算（空批首个失 FD 或碎片组可超额；碎片条件 <code>live*2 &lt; mapped</code> 且浪费 <code>≥256 KiB</code>；小 backing <code>&lt;4 MiB</code>），锁外 <code>64 KiB copy_at</code> 搬运、写锁下核对指针/偏移替换，旧视图不打断在途读。</li>
+                <li><strong>预案估算与合并状态</strong>：重打包额外写放大 <code>~1.75×</code> 为 <code>STAGE2-BOUNDS-PREP.md</code> 设计估算（未单独实测）；分支 <code>w1b-rotating-rss-20261223</code>（<code>22258f5e</code>）与同期 5 条并行修复分支在 <code>git merge-tree</code> 上全部 <strong>0 冲突</strong>。</li>
+              </ul>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section id="bench">
+      <div class="kicker">04 · 数据</div>
+      <h2>开发期单机对照数据</h2>
+      <p class="section-note"><span class="data-tag">macOS 摸底</span> 本节全部对比数据均采自开发期单台 Apple M4 Pro（48 GiB，macOS arm64，APFS <code>F_FULLFSYNC</code>，没有 Linux <code>cgroup v2</code> 硬内存隔离与 <code>/proc</code> <code>RssAnon/RssFile</code> 拆分），进程共用本机共享盘与回环网络，仅用于开发期算法趋势摸底；正式对外发布前，必须全部替换为独立 Linux 真机（ext4 + <code>fdatasync</code> + <code>cgroup v2</code>）正式复测数据才算数。</p>
+      <p>先交代 B1/B2 这组对照的配置与前提（仅适用于下表 B1/B2，不覆盖 144 轮长历史摸底与早期 Ubuntu/ext4 磁盘试验）：</p>
+      <ul>
+        <li><strong>进程拓扑与计量范围</strong>：Hourwing 为 3 进程 RF=2（单机共享盘两副本 WAL 同步 <code>fsync</code> 后回 204）；VictoriaMetrics <code>v1.158.0-cluster</code>（tag <code>508475f</code>）为 3 个 <code>vmstorage</code>（每个 <code>-memory.allowedBytes=4096MiB</code>）+ <code>vminsert</code> + <code>vmselect</code>（异步内存 ACK），下表 VM 存储 RSS 仅统计 3 个 <code>vmstorage</code>（不计 <code>vminsert / vmselect</code>）。</li>
+        <li><strong>负载与采样顺序</strong>：完整三对双边基准采用串行交替（<code>H, V, V, H, H, V</code>，全程 <code>0 MiB</code> swap）；12/20 S3 中仅 <code>p2</code> 同机配对了 VM。统一由 Rust <code>hourwing-loadgen</code> 生成 15 标签 <code>avalanche v0.7.0</code> 确定性语料；活跃序列固定 <strong>20 万</strong>，退役序列 <strong>20 万 → 200 万</strong>（<code>10×</code> 指退役历史量）。同日 <code>B1a</code> 的 10 波退役数据距锚点 <code>165–300</code> 分钟；跨日 <code>B1b</code> 为过去 10 天每日 UTC 正午各 1 波。</li>
+        <li><strong>“冷查”不对等前提与 Q3 语义差披露</strong>：温跑前 VM 执行 <code>force_flush</code> 并等待后台合并静默（未启用 <code>force_merge</code>）；冷跑指双方重启进程后各预热 5 秒（<strong>不是</strong>清空 OS 页缓存），同时<strong>基准脚本对 VM 冷跑启用了 <code>-search.disableCache</code> 而 Hourwing 无对应禁用项</strong>，配置并不完全对等，因此不作“冷查 P99 全胜 VM”的对外结论，仅如实列出本轮观测值。查询定义：<code>Q1</code> 点查、<code>Q2</code> 5 分钟最大值、<code>Q3</code> 3 分钟范围每 30 秒算 5 分钟 <code>rate</code>。其中 p2 跨引擎 Q3 快照约 <code>5.59%</code> 的最大相对差属于<strong>Prometheus 严格窗口语义与 VictoriaMetrics MetricsQL 前置样本语义的已知差异</strong>（Hourwing 仅用窗口内样本，Prometheus 3.16 回放 2,434/2,434、Compliance 539/539；VM <code>rate()</code> 会引用窗口前一个前置样本参与差分），并非数据丢失或计算缺陷；且<strong>同引擎 1×/10× 均无超容差差异</strong>（HW 摘要完全一致，VM Q3 存在约 <code>4–6×10⁻¹⁶</code> 的浮点舍入差，远在 <code>10⁻¹²</code> 容差内）。</li>
+      </ul>
+
+      <div class="lab">
+        <div class="lab-top">
+          <h3>12/20 配对 p2：Hourwing S3 vs VictoriaMetrics v1.158.0-cluster <span class="data-tag">macOS 摸底</span><span class="lab-sub">稳态 / 写入期峰值 RSS 增幅与冷查 P99</span></h3>
+          <div class="chooser" role="group" aria-label="切换同日或跨日">
+            <button type="button" data-mode="same" aria-pressed="true">同日 Churn (B1a · p2)</button>
+            <button type="button" data-mode="multi" aria-pressed="false">跨日 Churn (B1b · p2)</button>
+          </div>
+        </div>
+        <div id="vis-bars"></div>
+        <p id="vis-note" class="vis-note"></p>
+      </div>
+
+      <h3>同日 B1a 与跨日 B1b 的 10× 演化对照</h3>
+      <div class="table-guide"><strong>这张表怎么看：</strong><code>B1a</code> 就是<strong>同一天内频繁发版</strong>，<code>B1b</code> 就是<strong>连续 10 天跨日换代</strong>；<code>Q1 / Q2 / Q3</code> 分别对应“单点/瞬时点查 / 5 分钟最大值 / 3 分钟内每 30 秒算一次 5 分钟 <code>rate</code>”。表中标为增幅的百分比都是“盘上退役历史涨到 10 倍后，比 1 倍时多涨了多少”——越接近 0% 说明受退役历史拖累越小，负增幅表示该项指标下降（仅耗时行代表变快，RSS 或读页数行代表对应开销减少）。</div>
+      <p class="table-note">版本标识说明：<code>33d3d079</code>、<code>8d8dd6b8</code> 为 Git 提交前缀；<code>f477c8fa</code> 为 S3 二进制 SHA-256 前缀。中位数计算规则：<strong>先算每一对（1×→10×）相对增幅再取三对中位</strong>，两端点字节数各自独立取中位，因此无法用端点字节直接反算中位增幅。</p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>指标（活跃 20 万；退役 20 万→200 万）</th>
+              <th>HW 基线<br><code>33d3d079</code></th>
+              <th>HW Step2<br><code>8d8dd6b8</code></th>
+              <th>HW S3<br><code>f477c8fa</code>（12/20 三对）</th>
+              <th>VM <code>v1.158.0-cluster</code><br>（12/19 三对 / 12/20 p2 分列）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>同日 B1a 稳态 RSS 增幅</td>
+              <td>+12.36%</td>
+              <td>+12.10%</td>
+              <td class="win">三对中位 +7.06%<br><span class="cell-sub">明细 [+9.68, −9.03(p2), +7.06]% · 端点中位 2,005→2,147 B/act</span></td>
+              <td class="bad">12/19 三对中位 +156.28%<br>12/20 p2：+164.72%</td>
+            </tr>
+            <tr>
+              <td>跨日 B1b 稳态 RSS 增幅</td>
+              <td>+14.54%</td>
+              <td>+14.46%</td>
+              <td class="win">三对中位 −0.11%<br><span class="cell-sub">明细 [+17.73, −0.11(p2), −10.36]% · 端点中位 2,048→2,092 B/act</span></td>
+              <td class="bad">12/19 三对中位 +152.05%<br>12/20 p2：+137.53%</td>
+            </tr>
+            <tr>
+              <td>写入期采样峰值 RSS 增幅（12/20 p2）</td>
+              <td>未同口列</td>
+              <td>未同口列</td>
+              <td>B1a: <strong>+28.84%</strong><br>B1b: <strong>+32.59%</strong></td>
+              <td class="bad">B1a: +164.72%<br>B1b: +137.53%</td>
+            </tr>
+            <tr>
+              <td>候选序列数增幅 (<code>candidates_examined</code>)</td>
+              <td>未测量</td>
+              <td>未测量</td>
+              <td class="win">0.000%（S3 三对中位，同日/跨日、温/冷）</td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td>数据页读取增幅 (<code>part_pages_read</code>)</td>
+              <td>未测量</td>
+              <td>未测量</td>
+              <td class="win">+0.86% (B1a) / −0.59% (B1b)<br><span class="cell-sub">S3 三对中位，单对最高 +1.46%</span></td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td>冷/温旧代页探测与跳过 (<code>label_page_probes</code>)</td>
+              <td>未测量<br><span class="cell-sub">（无界为设计风险）</span></td>
+              <td>未测量<br><span class="cell-sub">（无界为设计风险）</span></td>
+              <td><strong>温查</strong>增幅 <strong>0.000%</strong>（探测 <code>102,400→102,400</code>，另跳过 <code>0→102,400</code>，非“探测为零”）<br><span class="cell-sub"><strong>冷跑整轮累计探测</strong>（覆盖重启后固定/移动窗两组及预热）：1× 为 0，10× B1a 为 <code>62,787 / 62,988 / 63,011</code>、B1b 为 <code>61,905 / 62,928 / 63,031</code>（探测次数约为数据页读取次数的 1.1%）</span></td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td>同日 B1a 冷查 P99 增幅 (<code>Q1/Q2/Q3</code>)</td>
+              <td class="bad">+14.9% / +53.7% / +67.9%</td>
+              <td>+0.1% / +7.8% / +9.0%</td>
+              <td class="win">+1.27% / +0.75% / +1.21%（S3 三对中位）</td>
+              <td>+12.5% / +14.9% / +11.0%（12/19 三对中位）</td>
+            </tr>
+            <tr>
+              <td>跨日 B1b 冷查 P99 增幅 (<code>Q1/Q2/Q3</code>)</td>
+              <td>+11.1% / +19.3% / +16.9%</td>
+              <td>+0.3% / −0.6% / −0.2%</td>
+              <td class="win">+0.26% / +0.58% / +1.44%（S3 三对中位）</td>
+              <td class="win">−55.1% / −11.8% / −16.4%（12/19 三对中位，按天索引发力）</td>
+            </tr>
+            <tr>
+              <td>12/20 配对 p2 <code>10×</code> 冷查绝对 P99 (<code>Q1/Q2/Q3</code>)</td>
+              <td>—</td>
+              <td>—</td>
+              <td>B1a: <strong>8.61 / 30.73 / 30.68 ms</strong><br>B1b: <strong>8.93 / 30.92 / 30.70 ms</strong><br><span class="cell-sub">冷跑 VM 加 <code>-search.disableCache</code>、HW 无对应项；Q3 为已知窗口边界语义差（~5.59%），同引擎 1×/10× 均无超容差差异（HW 零差、VM 浮点舍入 ~4–6×10⁻¹⁶）</span></td>
+              <td>B1a: 16.67 / 72.96 / 82.87 ms<br>B1b: 9.78 / 54.97 / 64.32 ms</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout">
+        <strong>公平归因与当前候选补注</strong>
+        <p>① VM 稳态 RSS 显著增长并非 Go 堆泄漏——在 12/18 <code>B1a</code> 三节点合计历史观测中，<code>go_memstats_heap_alloc_bytes</code> 仅从 <code>536.9→775.1 MiB</code>，而离堆 <code>storage/tsid</code> 缓存从 <code>499.8→2,706.8 MB</code>（<em>注：该组指标属 12/18 B1a 观测，不直接套给 12/20 S3 p2 或当作唯一因果</em>），本质是“缓存随负载增长、内部轮换淘汰但不保证立即向 OS 归还 RSS”与“常驻内存尽量跟活跃集走”两种取舍。</p>
+        <p>② Hourwing 同样存在明确代价：S3 p2 写入期采样峰值增幅仍达 <code>+28.84% / +32.59%</code>，单对跨日稳态增幅也出现过 <code>+17.73%</code>（故不可宣称“每轮均 &lt;10%”）。</p>
+        <p>③ 在更新的检出 <code>e90f052f</code> 开发期补证中，Hourwing B1a/b 三对稳态 RSS 增幅中位数为 <code>+1.75% / −6.36%</code>、写入期峰值增幅 <code>+33.1% / +42.9%</code>（精确值 <code>+42.9471%</code>）；VM 跨日稳态增幅 <code>+146.5%</code>、峰值增幅 <code>+138.6% / +155.0%</code>（<em>注：<code>e90f052f</code> 同日 VM 稳态出现 OS 回收异常、自报缓存大于 RSS，故不引用该次同日稳态数字，同日仍参考 12/19 中位 <code>+156.3%</code></em>）。且如下节所示，<code>e90f052f</code> 轮换 ID 3×2h 长测尚未通过。</p>
+      </div>
+
+      <h3>144×5s 加速长历史与 3×2h 实时长测</h3>
+      <div class="table-guide"><strong>这张表怎么看：</strong>把 18 天逻辑历史压缩在 12 分钟（144 轮）里连续跑，检验内存会不会一直往上爬。重点看<strong>尾跨度</strong>（红线 ≤64 MiB）、<strong>斜率</strong>（每轮多涨多少 MiB，越接近 0 越平），以及重启审计是否通过（该审计核验副本角色、epoch 与水位，逐点导出一致性另行核验）。</div>
+      <p><strong>A. 144 轮加速长历史（开发期摸底）</strong>：墙钟仅 <code>144 × 5 s = 720 s</code>，“18 天”为逻辑时间戳跨度；负载为 <code>9 万热 ID + 每轮 1 万冷点</code>，每节点软目标 <code>256 MiB</code>。<em>注：12/13 基线中位数取末 72 轮、S3 中位数取 121–144 轮，窗口口径不同，故下表只列各自实测值与斜率/尾跨度，不做跨窗降幅百分比；12/13 两组旧审计均未完成。</em></p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>组别</th>
+              <th>12/13 基线（末 72 轮中位 / 尾跨度，红线 ≤64 MiB）</th>
+              <th>S3（121–144 轮冷中位 / 末 72 轮热、冷尾跨度）</th>
+              <th>斜率（MiB/轮）</th>
+              <th>重启审计现状</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>轮换冷 ID（153.1 万序列）</td>
+              <td>482.95 MiB / <span class="bad">89.2 MiB（超线）</span> · 旧审计未完成</td>
+              <td class="win">289.0 MiB / 热 51.7、冷 51.8 MiB</td>
+              <td>0.802 → 0.245</td>
+              <td>4/4 通过（<code>64/64</code> 核验副本角色、epoch 与水位，逐点导出一致性另行核验）</td>
+            </tr>
+            <tr>
+              <td>固定冷 ID（10.1 万序列）</td>
+              <td>321.3 MiB / 48.6 MiB · 旧审计未完成</td>
+              <td class="win">208.3 MiB / 热 38.7、冷 39.0 MiB</td>
+              <td>0.463 → 0.114</td>
+              <td>4/4 通过（<code>64/64</code> 核验副本角色、epoch 与水位，逐点导出一致性另行核验）</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout warn">
+        <strong>B. 当前检出 <code>e90f052f</code> 3×2h 实时长测补证（开发期，尚非独立验收）</strong>：<br>
+        • <strong>固定 ID 3×2h</strong>：通过（后 184 轮冷/热跨度 <code>21.7 / 25.8 MiB</code>），重启审计 4/4 通过。<br>
+        • <strong>轮换 ID 3×2h</strong>：<strong>未通过（退出码 1）</strong>——后 184 轮冷/热跨度分别为 <strong><code>86.7 MiB</code> / <code>154.7 MiB</code></strong>，均超过 <code>64 MiB</code> 目标；重启审计 4/4 通过。<br>
+        • <strong>最新修复信号（未取代 3×2h 验收）</strong>：针对该问题，隔离分支 <code>w1b-rotating-rss-20261223</code> 已完成零格式改动两阶段修复（<code>d24ce6a5</code> → <code>22258f5e</code>，详拆见上文 <a href="#lesson5">学费 5</a>），在 <strong>macOS 144 轮配对开发期自测</strong>中将轮换热/冷尾跨度降至 <code>37.5 / 40.8 MiB</code>、<code>bounds</code> 活 FD 压降 97.2%（<code>843 → 24</code>）；但<strong>尚未重跑 3×2h 正式实时长测，也未经过独立会话验收与 Linux 真机复测</strong>，因此在完成正式 3×2h 复跑、独立验收与 Linux 真机复测前，本文数据均按开发期摸底口径披露。
+      </div>
+
+      <h3>历史专题回执：1,000 万活跃序列（W1a）· 目录磁盘字节（W2c）· 80k/s 投放（B3）</h3>
+      <ul>
+        <li><strong>W1a 千万活跃序列历史回执（每条 2 点，20M 样本）</strong>：3 进程 RF=2（2,000 万副本序列、3 亿标签项），稳态 RSS 三进程合计 <strong><code>2.10 GiB</code></strong>（<code>226.0 B/活跃序列</code>；分节点 <code>593.7 / 723.1 / 838.5 MiB</code>）；<strong>含导出校验在内的各进程生命周期峰值之和</strong>为 <strong><code>4.21 GiB</code></strong>（分节点 <code>1,598.7 / 1,493.0 / 1,217.3 MiB</code>，<em>属历史回执，不充当 S3 写入期同步峰值</em>）。旧版整集群重启就绪 <strong><code>27.24 s</code></strong>（重启后 <code>1.28 GiB</code>）；活态与重启后两次全量校验 <strong><code>20,000,000 / 20,000,000</code> 逐点零错</strong>。</li>
+        <li><strong>W2c 目录磁盘字节对照（零格式变更：<code>adaptive_leaf_bytes 24→64 KiB</code> + <code>data_packs</code> 启用 Zstd ≥3）</strong>：32 tablet 合计 6,443 固定序列、4h 逻辑时间压缩至 <code>194 s</code> 墙钟实测中，仅 <strong><code>data_packs</code></strong> 为 <strong><code>46.4 B/序列</code></strong>（RF=2，<code>0.346×</code> VM <code>indexdb</code>），整目录总计 <code>14.64 MB</code>；16m 真实 15s 墙钟（跨满 10m <code>RetryLedger</code> TTL）观测平台为 <strong><code>148.8 B/序列</code>（<code>1.104×</code> VM）</strong>；50,000 序列场景下 <code>data_packs</code> 为 <code>1.039×</code>、总目录为 <code>1.401×</code> VM（为观测值，不宣称硬上限）。</li>
+        <li><strong>B3 新序列投放速率摸底（100% 换新/15s）</strong>：最高已测投放档 <strong><code>80,000 新序列/秒</code></strong>（2 轮预热 + 8×15 s，含 2.5 万锚，配置推算累计约 <code>1,202.5 万</code> 唯一序列；锚点与换新各抽验 1,000 条，尚未加压至一方失败）。在 12/18 双边旧回执中（<strong>该旧版回执缺少逐批 ACK 与实际副本总数核验</strong>），三轮最大波次耗时中位数：Hourwing <code>9.57 s</code>（实际最慢 <code>9.697 s</code>；单机共享盘 RF=2 两副本 WAL 同步确认）、峰值 RSS 中位 <strong><code>2.84 GiB</code></strong>；VM <code>2.29 s</code>（各轮最慢波次区间 <code>1.922–2.952 s</code>，异步内存 ACK）、<code>vmstorage</code> 峰值 RSS 中位 <strong><code>20.4 GiB</code></strong>（VM 全进程约 <code>21.71 GiB</code>；<em>注：VM 的 3×4 GiB 属缓存预算而非 RSS 硬上限</em>）。在后续 <code>e90f052f</code> 仅对 Hourwing 补跑的 B3 中，三轮最慢波次耗时为 <code>11.127 / 11.237 / 11.260 s</code>（非单次 HTTP 延迟），回执已记录每轮 960 万测量期换新样本 ACK、2,405 万副本序列及每波分组计数（仍非逐 HTTP 明细）。</li>
+      </ul>
+    </section>
+
+    <section id="qa">
+      <div class="kicker">05 · 追问</div>
+      <h2>同行会怎么追问</h2>
+      <p class="section-lead">最后，把同行工程师最容易追问的七个尖锐问题和我们的直白回答放在这里，点开即可查看。</p>
+      <details class="qa">
+        <summary>Q1：你们和 VictoriaMetrics v1.158.0-cluster 的按天索引相比，核心差异是什么？</summary>
+        <p>VM 在月分区内默认按 UTC 天组织倒排（同分区次日由 <code>updatePerDateData</code> 末小时渐进预填、跨月切换由 <code>prefillNextIndexDB</code> 提前 1h 预热，也可用 <code>-disablePerDayIndex</code> 关闭日索引预填切全局索引），跨日查询剪枝很强，但同日高频发版产生的死序列仍挤在当日倒排中。Hourwing 不按天重复写倒排，而是用 <code>SlotLocalBounds</code> 编号范围裁剪 + 15m 窗口 L1 重合度守卫，仅安全排除与当前查询窗不相交的封存镜像（每 tablet 至多 6 个封存镜像，探测镜像数有界），且只要老 ID 在查询窗口内存在可见样本，其所在的所选分片或 <code>staging</code> 就会使槽界包含该 ID，保证不漏查回流老 ID——代价是遇到宽时间窗、老 ID 回流（若原槽界尚未包含该 ID，可能拉宽范围）或混代重叠时跳过率可能下降，单镜像扫描仍随倒排长度变化。</p>
+      </details>
+      <details class="qa">
+        <summary>Q2：你们为什么不在归并和冷扫描里全程裸用 mmap？这等于给容器加了 RSS 硬上限吗？</summary>
+        <p>不是 RSS 硬上限。我们在目录归并（每路 <code>64 KiB</code>、碰撞核对 <code>512 B</code>）与标签归并（<code>4 KiB</code>）采用受控位置读窗口，核心目标是避免冷归并扫描把大片冷页无节制拖入 <code>RssFile</code>；但查询路径仍可能短暂固定 <code>mmap</code> 视图，且多路缓冲、OS 页缓存和映射锁都会占内存，因此必须配合 Linux 真机 <code>cgroup v2</code> 复测才能验证真实容器边界。</p>
+      </details>
+      <details class="qa">
+        <summary>Q3：匿名临时页丢了或磁盘满怎么办？会自动回退内存吗？</summary>
+        <p>不会丢已确认数据，但<strong>也没有“万能内存自动回退”</strong>。匿名页属于易失加速结构，不改 WAL 与 Manifest 持久契约，重启后可由持久目录和 WAL 重建；运行期发生位置读失败时仅复制原映射，回执落页失败时保留原账本，而磁盘写满时持久写路径本身仍可能报错失败。</p>
+      </details>
+      <details class="qa">
+        <summary>Q4：你们比 VM 稳态 RSS 稳这么多，是不是靠放水持久性换来的？</summary>
+        <p>不是——本轮对比中 Hourwing 始终在单机共享盘上执行 RF=2 两副本 WAL 同步 <code>fsync</code> 后才回 204（需强调这并非独立双盘容灾），而 VM 为内存异步 ACK。同时 Hourwing 的波次写耗时高于 VM（受同步确认、路径实现等多重因素共同影响，并非单一由持久性决定），且存在写入期采样峰值与当前 <code>e90f052f</code> 轮换 ID 3×2h 长测未收敛的问题，这些代价与短板全部公开。</p>
+      </details>
+      <details class="qa">
+        <summary>Q5：这套单机 macOS 数据能直接拿去对外宣传吗？</summary>
+        <p><strong>不能。</strong>单机 macOS（APFS <code>F_FULLFSYNC</code>、共享盘、无 <code>cgroup v2</code> 与 <code>/proc</code> 拆分）数据只作开发期摸底；再加上主线 <code>e90f052f</code> 轮换 ID 3×2h 长测未过，对外发布前必须等两阶段修复合入最终候选后，在独立 Linux 真机（ext4 / <code>fdatasync</code> / <code>cgroup v2</code>）完成正式复测替换全部数据，跨机容灾与扩容还需过独立主机门禁。（注：Q3 约 5.59% 跨引擎差已定性为 Prometheus 严格窗口与 VM MetricsQL 前置样本的已知语义差异，同引擎 1×/10× 均无超容差差异——HW 完全一致、VM 浮点舍入约 <code>4–6×10⁻¹⁶</code>，外发时仍须明示配置与语义差异。）</p>
+      </details>
+      <details class="qa">
+        <summary>Q6：既然阶段二修复在 144 轮里把底层边界活句柄压降 97.2%、尾跨度降到 37.5 / 40.8 MiB，是不是说明轮换长测已经闭环可以外发了？</summary>
+        <p><strong>还不能。</strong><code>22258f5e</code> 的 144 轮数据只是 12 分钟墙钟的<strong>开发期配对自测快速信号</strong>，距离对外引用还差三道硬门槛：① 尚未重跑 6 小时（368 轮）真实墙钟的<strong>轮换/固定 3×2h 正式长测</strong>，须实测验证后半程 184 轮尾跨度稳定收敛在 <code>≤64 MiB</code>；② 尚未交由<strong>独立验收会话</strong>在最终合齐候选上重跑全套 W1(b) 与 W1(d) 回归；③ 尚未在 <strong>Linux 真机（ext4 / <code>fdatasync</code> / <code>cgroup v2</code>）</strong>上复验全套数据，尤其是验证高内存压力下冷 <code>copy_at</code> 与 <code>madvise(MADV_DONTNEED)</code> 的真实延迟与 RSS 表现。</p>
+      </details>
+      <details class="qa">
+        <summary>Q7：同为 Rust 时序数据库，为什么本文没把 GreptimeDB 拉进对照矩阵？</summary>
+        <p><strong>① 赛道与架构取舍不同：</strong>Hourwing v0.1.0 专攻 Prometheus 原生指标引擎与高基数 Churn 治理（原生流式 PromQL + RF=2 WAL），因此直接对标 VictoriaMetrics、Prometheus 与 Grafana Mimir；GreptimeDB 则是基于 DataFusion/Arrow + Mito2 的通用多模态可观测库（Metrics / Logs / Traces），两者定位与架构重点不同。</p>
+        <p><strong>② 缺少同口径证据：</strong>本轮既未对 GreptimeDB 做同口径实测，也未锁定其最新版本逐行核验源码，遵守公允红线不做拍脑袋横评。</p>
+        <p><strong>③ 系列分工：</strong>我们只在《02》讨论查询执行器路线选型（原生流式执行 vs DataFusion/Arrow）、《03》讨论远期冷存与多模态演进时，以架构注脚方式客观提及差异。</p>
+      </details>
+    </section>
+
+    <div class="pager">
+      <a href="/blog/zh/">← 返回工程博客目录</a>
+      <span class="pager-soon">下一篇（即将发布）：02 告警下推与强持久</span>
+    </div>
+  </main>
+</div>
+
+<footer class="site-footer">
+  <a class="brand" href="/"><img src="/brand/hourwing-mark-light.svg" width="27" height="27" alt="">Hourwing</a>
+  <div id="site-filings" hidden>
+    <a data-filing="icp" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" lang="zh-CN">粤ICP备2026208134号-1</a>
+    <a data-filing="psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=44030002021539" target="_blank" rel="noopener noreferrer" lang="zh-CN"><img class="filing-icon" src="/brand/mps-beian.png" width="15" height="16" alt="" aria-hidden="true">粤公网安备44030002021539号</a>
+  </div>
+  <div class="footer-links">
+    <a href="https://github.com/hourwing/hourwing/blob/main/LICENSE">Apache 2.0</a>
+    <a href="https://github.com/hourwing/hourwing/tree/main/docs">文档</a>
+    <a href="https://github.com/hourwing/hourwing/issues">反馈问题</a>
+    <a href="https://github.com/hourwing/hourwing">GitHub</a>
+  </div>
+</footer>
+</body>
+</html>

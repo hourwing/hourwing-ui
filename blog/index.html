@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Hourwing Engineering Blog</title>
+  <meta name="description" content="Engineering deep dives from the Hourwing team on high-cardinality churn, resident memory control, fresh alerting, and storage engine trade-offs.">
+  <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+  <meta name="theme-color" content="#fafbf8">
+  <meta property="og:title" content="Hourwing Engineering Blog">
+  <meta property="og:description" content="Engineering deep dives on high-cardinality churn, resident memory control, and time-series storage internals.">
+  <meta property="og:image" content="/brand/hourwing-og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/blog/blog.css">
+  <script defer src="/blog/blog.js"></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="34" height="34" alt="">Hourwing</a>
+    <nav class="site-nav" aria-label="Navigation">
+      <a href="/">Home</a>
+      <a href="/bench/">Benchmarks</a>
+      <a href="/console/">Console</a>
+      <a href="/blog/" class="nav-active" aria-current="page">Blog</a>
+      <a href="/grafana/">Grafana</a>
+    </nav>
+    <div class="tools">
+      <a class="lang-btn" href="/blog/zh/" hreflang="zh-CN" data-target-lang="zh" aria-label="切换到中文">中文</a>
+      <a class="repo" href="https://github.com/hourwing/hourwing" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 22v-4c-4 .9-4-2-6-2m12 6v-3.87a3.4 3.4 0 0 0-1-2.63c3.28-.36 6.72-1.61 6.72-7.23A5.65 5.65 0 0 0 19.22 4.4 5.23 5.23 0 0 0 19.08 1S17.9.64 15 2.48a13.38 13.38 0 0 0-6 0C6.1.64 4.92 1 4.92 1a5.23 5.23 0 0 0-.14 3.4 5.65 5.65 0 0 0-1.5 3.87c0 5.62 3.44 6.87 6.72 7.23A3.4 3.4 0 0 0 9 18.13"/></svg><span>GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<main class="blog-index-main" data-lang="en">
+  <div class="blog-hero">
+    <div class="eyebrow">Hourwing Engineering Blog</div>
+    <h1>Storage internals, real trade-offs, and the bugs we hit</h1>
+    <p class="lead">Notes from building an open-source Prometheus-native time-series database in Rust. Each post pairs a plain-English walkthrough with expandable source-level verification details, explicit competitor comparisons, and honest measurement boundaries.</p>
+  </div>
+
+  <article class="post-card featured">
+    <div class="post-meta">
+      <span class="status-pill is-metric">Series 01 / 03</span>
+      <span class="status-pill is-draft"><span class="status-dot"></span>Dev macOS Baseline · Linux Re-Test Pending</span>
+      <span>2026-12-23</span>
+    </div>
+    <h2><a href="/blog/churn-memory/">Why High-Cardinality Churn Breaks Time-Series Database Memory</a></h2>
+    <p class="post-summary">When active series stay flat at 200k while retired pod identities grow 10× to 2M, how do you keep resident memory tracking the active working set instead of the graveyard? A walkthrough of five volatile-layer mechanisms (zero on-disk format changes), five real engineering lessons—including a 6-hour rotating soak failure and its two-stage fix—and a direct comparison against VictoriaMetrics, Prometheus, and Grafana Mimir.</p>
+    <div class="post-caveat">
+      <strong>Measurement scope:</strong> Current numbers are single-host macOS development baselines (Apple M4 Pro, shared disk, RF=2 WAL sync, no Linux <code>cgroup v2</code>). Mainline <code>e90f052f</code> failed its 3×2h rotating-ID soak (tail span <code>86.7 / 154.7 MiB</code> vs. <code>64 MiB</code> target); the two-stage fix on branch <code>w1b-rotating-rss-20261223</code> has passed 144-round paired dev self-tests (<code>37.5 / 40.8 MiB</code>), with formal 3×2h re-runs and independent Linux bare-metal (ext4 / <code>fdatasync</code> / <code>cgroup v2</code>) verification still ahead.
+    </div>
+    <div class="post-actions">
+      <a class="post-cta" href="/blog/churn-memory/">Read the deep dive →</a>
+      <a class="post-alt-lang" href="/blog/zh/churn-memory/" hreflang="zh-CN">阅读中文版</a>
+    </div>
+  </article>
+
+  <section class="upcoming-section" aria-labelledby="upcoming-title">
+    <h2 class="upcoming-heading" id="upcoming-title">Upcoming in this series</h2>
+    <div class="upcoming-grid">
+      <div class="upcoming-card">
+        <span class="badge-soon">Series 02 / 03 · Coming soon</span>
+        <h3>Fresh Alerts &amp; Strong Durability Under Churn</h3>
+        <p>Why 20% per-cycle churn stalls read-after-write alerting, how storage-side pushdown cuts cross-node query payloads by 99% while keeping RF=2 WAL sync durability, and why we chose a native streaming PromQL executor.</p>
+      </div>
+      <div class="upcoming-card">
+        <span class="badge-soon">Series 03 / 03 · Coming soon</span>
+        <h3>Cardinality Governance &amp; the Entity-Centric Roadmap</h3>
+        <p>Attributing churn back to the changing label keys and products that caused it, enforcing budgets without blind drops, and how Hourwing thinks about long-term cold storage and entity-level observability.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <a class="brand" href="/"><img src="/brand/hourwing-mark-light.svg" width="27" height="27" alt="">Hourwing</a>
+  <div id="site-filings" hidden>
+    <a data-filing="icp" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" lang="zh-CN">粤ICP备2026208134号-1</a>
+    <a data-filing="psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=44030002021539" target="_blank" rel="noopener noreferrer" lang="zh-CN"><img class="filing-icon" src="/brand/mps-beian.png" width="15" height="16" alt="" aria-hidden="true">粤公网安备44030002021539号</a>
+  </div>
+  <div class="footer-links">
+    <a href="https://github.com/hourwing/hourwing/blob/main/LICENSE">Apache 2.0</a>
+    <a href="https://github.com/hourwing/hourwing/tree/main/docs">Docs</a>
+    <a href="https://github.com/hourwing/hourwing/issues">Issues</a>
+    <a href="https://github.com/hourwing/hourwing">GitHub</a>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,355 @@
+"use strict";
+
+const byId = id => document.getElementById(id);
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const SITE_FILINGS = {
+  hosts: ["hourwing.com", "www.hourwing.com"],
+  icp: {
+    number: "粤ICP备2026208134号-1",
+    url: "https://beian.miit.gov.cn/",
+  },
+  psb: {
+    number: "粤公网安备44030002021539号",
+    code: "44030002021539",
+    icon: "/brand/mps-beian.png",
+  },
+};
+
+function psbFilingUrl(code) {
+  const digits = typeof code === "string" ? code.trim() : "";
+  return /^\d+$/.test(digits)
+    ? "https://beian.mps.gov.cn/#/query/webSearch?code=" + digits
+    : "";
+}
+
+function renderSiteFilings(container, hostname, config = SITE_FILINGS) {
+  if (!container) return false;
+  const host = String(hostname || "").toLowerCase();
+  const hosts = Array.isArray(config?.hosts) ? config.hosts : [];
+  if (!hosts.includes(host)) {
+    container.hidden = true;
+    return false;
+  }
+  const items = [];
+  const icpNumber = typeof config.icp?.number === "string" ? config.icp.number.trim() : "";
+  const icpUrl = typeof config.icp?.url === "string" ? config.icp.url.trim() : "";
+  if (icpNumber && /^https:\/\/beian\.miit\.gov\.cn(?:\/.*)?$/i.test(icpUrl)) {
+    const link = document.createElement("a");
+    link.dataset.filing = "icp";
+    link.href = icpUrl;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.lang = "zh-CN";
+    link.textContent = icpNumber;
+    items.push(link);
+  }
+  const psbNumber = typeof config.psb?.number === "string" ? config.psb.number.trim() : "";
+  const psbUrl = psbFilingUrl(config.psb?.code);
+  if (psbNumber && psbUrl) {
+    const link = document.createElement("a");
+    link.dataset.filing = "psb";
+    link.href = psbUrl;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.lang = "zh-CN";
+    const icon = typeof config.psb?.icon === "string" ? config.psb.icon.trim() : "";
+    if (/^\/brand\/[a-zA-Z0-9._-]+\.(?:png|svg)$/.test(icon)) {
+      const img = document.createElement("img");
+      img.className = "filing-icon";
+      img.src = icon;
+      img.width = 15;
+      img.height = 16;
+      img.alt = "";
+      img.setAttribute("aria-hidden", "true");
+      link.append(img);
+    }
+    link.append(document.createTextNode(psbNumber));
+    items.push(link);
+  }
+  container.replaceChildren(...items);
+  container.hidden = items.length === 0;
+  return !container.hidden;
+}
+
+renderSiteFilings(byId("site-filings"), location.hostname);
+
+const langLink = document.querySelector(".tools .lang-btn");
+if (langLink) {
+  langLink.addEventListener("click", () => {
+    const target = langLink.dataset.targetLang;
+    if (target === "en" || target === "zh") {
+      try { localStorage.setItem("hourwing_lang_pref", target); } catch {}
+    }
+  });
+}
+
+const CHART_DATA = {
+  zh: {
+    same: {
+      note: "【开发期 macOS 摸底 · 12/20 配对 p2】同日 B1a 中，p2 单对稳态 RSS 增幅为 HW −9.03% vs VM +164.72%（S3 三对中位数为 +7.06%，明细 [+9.68, −9.03, +7.06]%）；同步列示写入期采样峰值增幅 HW +28.84% vs VM +164.72%。冷跑脚本对 VM 加了 -search.disableCache 而 HW 无对应项，仅列本轮耗时；Q3 ~5.59% 差为 Prometheus 严格窗口 vs VM MetricsQL 前置样本已知语义差（同引擎 1×/10× 均无超容差差异，HW 一致、VM 浮点舍入 ~4–6×10⁻¹⁶）。正式发布前须替换为 Linux 真机复测数据。",
+      groups: [
+        { label: "10× 历史稳态 RSS 增幅（p2 单对，有符号零轴，越低越好）", signed: true, min: -20, max: 180, rows: [
+          { name: "Hourwing S3 (p2)", val: -9.03, text: "−9.03%", vm: false },
+          { name: "VM (p2)", val: 164.72, text: "+164.72%", vm: true }
+        ]},
+        { label: "10× 写入期采样峰值 RSS 增幅（p2 单对，有符号零轴，越低越好）", signed: true, min: -20, max: 180, rows: [
+          { name: "Hourwing S3 (p2)", val: 28.84, text: "+28.84%", vm: false },
+          { name: "VM (p2)", val: 164.72, text: "+164.72%", vm: true }
+        ]},
+        { label: "Q1 点查冷 P99（ms，12/20 p2，非清 OS 页缓存）", signed: false, max: 90, rows: [
+          { name: "Hourwing S3 (p2)", val: 8.61, text: "8.61 ms", vm: false },
+          { name: "VM (p2)", val: 16.67, text: "16.67 ms", vm: true }
+        ]},
+        { label: "Q2 5m 最大值冷 P99（ms，12/20 p2）", signed: false, max: 90, rows: [
+          { name: "Hourwing S3 (p2)", val: 30.73, text: "30.73 ms", vm: false },
+          { name: "VM (p2)", val: 72.96, text: "72.96 ms", vm: true }
+        ]},
+        { label: "Q3 范围 5m rate 冷 P99（ms，12/20 p2；跨引擎语义差 ~5.59%）", signed: false, max: 90, rows: [
+          { name: "Hourwing S3 (p2)", val: 30.68, text: "30.68 ms", vm: false },
+          { name: "VM (p2)", val: 82.87, text: "82.87 ms", vm: true }
+        ]}
+      ]
+    },
+    multi: {
+      note: "【开发期 macOS 摸底 · 12/20 配对 p2】跨日 B1b 中，p2 单对稳态 RSS 增幅为 HW −0.11% vs VM +137.53%（S3 三对中位数 −0.11%，明细 [+17.73, −0.11, −10.36]%）；写入期采样峰值增幅 HW +32.59% vs VM +137.53%。VM 凭借按天索引跨日冷查大幅改善（12/19 三对中位 −55.1%/−11.8%/−16.4%）；冷跑配置不对等（VM 启用 -search.disableCache），Q3 ~5.59% 为已知窗口语义差（同引擎 1×/10× 均无超容差差异）。正式发布前须替换为 Linux 真机复测数据。",
+      groups: [
+        { label: "10× 历史稳态 RSS 增幅（p2 单对，有符号零轴，越低越好）", signed: true, min: -20, max: 180, rows: [
+          { name: "Hourwing S3 (p2)", val: -0.11, text: "−0.11%", vm: false },
+          { name: "VM (p2)", val: 137.53, text: "+137.53%", vm: true }
+        ]},
+        { label: "10× 写入期采样峰值 RSS 增幅（p2 单对，有符号零轴，越低越好）", signed: true, min: -20, max: 180, rows: [
+          { name: "Hourwing S3 (p2)", val: 32.59, text: "+32.59%", vm: false },
+          { name: "VM (p2)", val: 137.53, text: "+137.53%", vm: true }
+        ]},
+        { label: "Q1 点查冷 P99（ms，12/20 p2，非清 OS 页缓存）", signed: false, max: 90, rows: [
+          { name: "Hourwing S3 (p2)", val: 8.93, text: "8.93 ms", vm: false },
+          { name: "VM (p2)", val: 9.78, text: "9.78 ms", vm: true }
+        ]},
+        { label: "Q2 5m 最大值冷 P99（ms，12/20 p2）", signed: false, max: 90, rows: [
+          { name: "Hourwing S3 (p2)", val: 30.92, text: "30.92 ms", vm: false },
+          { name: "VM (p2)", val: 54.97, text: "54.97 ms", vm: true }
+        ]},
+        { label: "Q3 范围 5m rate 冷 P99（ms，12/20 p2；跨引擎语义差 ~5.59%）", signed: false, max: 90, rows: [
+          { name: "Hourwing S3 (p2)", val: 30.70, text: "30.70 ms", vm: false },
+          { name: "VM (p2)", val: 64.32, text: "64.32 ms", vm: true }
+        ]}
+      ]
+    }
+  },
+  en: {
+    same: {
+      note: "[macOS Dev Baseline · 12/20 Pair p2] Under same-day churn (B1a), pair p2 steady RSS growth was HW −9.03% vs. VM +164.72% (Hourwing S3 3-pair median: +7.06%, per-pair [+9.68, −9.03, +7.06]%); ingest-phase sampled peak RSS growth was HW +28.84% vs. VM +164.72%. Cold runs pass -search.disableCache to VM with no equivalent toggle on Hourwing, so latencies are reported as observations rather than an apples-to-apples claim. The ~5.59% Q3 cross-engine delta reflects known Prometheus strict-window vs. MetricsQL lookbehind-sample semantics (same-engine 1× vs. 10× stayed within tolerance: exact digest match on HW, ~4–6×10⁻¹⁶ float rounding on VM). All figures await Linux bare-metal re-measurement.",
+      groups: [
+        { label: "10× history steady RSS growth (p2 pair, signed zero axis, lower is better)", signed: true, min: -20, max: 180, rows: [
+          { name: "Hourwing S3 (p2)", val: -9.03, text: "−9.03%", vm: false },
+          { name: "VM (p2)", val: 164.72, text: "+164.72%", vm: true }
+        ]},
+        { label: "10× ingest-phase sampled peak RSS growth (p2 pair, signed zero axis, lower is better)", signed: true, min: -20, max: 180, rows: [
+          { name: "Hourwing S3 (p2)", val: 28.84, text: "+28.84%", vm: false },
+          { name: "VM (p2)", val: 164.72, text: "+164.72%", vm: true }
+        ]},
+        { label: "Q1 instant point cold P99 (ms, 12/20 p2, process restart without OS cache drop)", signed: false, max: 90, rows: [
+          { name: "Hourwing S3 (p2)", val: 8.61, text: "8.61 ms", vm: false },
+          { name: "VM (p2)", val: 16.67, text: "16.67 ms", vm: true }
+        ]},
+        { label: "Q2 5m max_over_time cold P99 (ms, 12/20 p2)", signed: false, max: 90, rows: [
+          { name: "Hourwing S3 (p2)", val: 30.73, text: "30.73 ms", vm: false },
+          { name: "VM (p2)", val: 72.96, text: "72.96 ms", vm: true }
+        ]},
+        { label: "Q3 3m range 5m rate() cold P99 (ms, 12/20 p2; ~5.59% cross-engine semantics delta)", signed: false, max: 90, rows: [
+          { name: "Hourwing S3 (p2)", val: 30.68, text: "30.68 ms", vm: false },
+          { name: "VM (p2)", val: 82.87, text: "82.87 ms", vm: true }
+        ]}
+      ]
+    },
+    multi: {
+      note: "[macOS Dev Baseline · 12/20 Pair p2] Under multi-day churn (B1b), pair p2 steady RSS growth was HW −0.11% vs. VM +137.53% (Hourwing S3 3-pair median: −0.11%, per-pair [+17.73, −0.11, −10.36]%); ingest-phase sampled peak RSS growth was HW +32.59% vs. VM +137.53%. VM's per-day index delivers strong cross-day cold query pruning (12/19 3-pair median −55.1% / −11.8% / −16.4%, zero errors). Cold-run flags are asymmetric (VM uses -search.disableCache) and Q3's ~5.59% delta is a known rate-window semantics difference (same-engine 1× vs. 10× within tolerance). All figures await Linux bare-metal re-measurement.",
+      groups: [
+        { label: "10× history steady RSS growth (p2 pair, signed zero axis, lower is better)", signed: true, min: -20, max: 180, rows: [
+          { name: "Hourwing S3 (p2)", val: -0.11, text: "−0.11%", vm: false },
+          { name: "VM (p2)", val: 137.53, text: "+137.53%", vm: true }
+        ]},
+        { label: "10× ingest-phase sampled peak RSS growth (p2 pair, signed zero axis, lower is better)", signed: true, min: -20, max: 180, rows: [
+          { name: "Hourwing S3 (p2)", val: 32.59, text: "+32.59%", vm: false },
+          { name: "VM (p2)", val: 137.53, text: "+137.53%", vm: true }
+        ]},
+        { label: "Q1 instant point cold P99 (ms, 12/20 p2, process restart without OS cache drop)", signed: false, max: 90, rows: [
+          { name: "Hourwing S3 (p2)", val: 8.93, text: "8.93 ms", vm: false },
+          { name: "VM (p2)", val: 9.78, text: "9.78 ms", vm: true }
+        ]},
+        { label: "Q2 5m max_over_time cold P99 (ms, 12/20 p2)", signed: false, max: 90, rows: [
+          { name: "Hourwing S3 (p2)", val: 30.92, text: "30.92 ms", vm: false },
+          { name: "VM (p2)", val: 54.97, text: "54.97 ms", vm: true }
+        ]},
+        { label: "Q3 3m range 5m rate() cold P99 (ms, 12/20 p2; ~5.59% cross-engine semantics delta)", signed: false, max: 90, rows: [
+          { name: "Hourwing S3 (p2)", val: 30.70, text: "30.70 ms", vm: false },
+          { name: "VM (p2)", val: 64.32, text: "64.32 ms", vm: true }
+        ]}
+      ]
+    }
+  }
+};
+
+function svgEl(tag, attrs, text) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    node.setAttribute(k, String(v));
+  }
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function buildBarRow(g, r) {
+  const row = document.createElement("div");
+  row.className = "bar-row";
+
+  const nameEl = document.createElement("span");
+  nameEl.textContent = r.name;
+
+  const svg = svgEl("svg", {
+    class: "bar-svg",
+    viewBox: "0 0 400 14",
+    preserveAspectRatio: "none",
+    "aria-hidden": "true",
+  });
+  svg.append(svgEl("rect", { x: 0, y: 1, width: 400, height: 12, rx: 6, fill: "#f2f2ef" }));
+
+  const fill = r.vm ? "#b3b5ba" : (r.val < 0 ? "#244b7f" : "#2f5d9a");
+  if (g.signed) {
+    const span = g.max - g.min;
+    const zeroX = ((0 - g.min) / span) * 400;
+    const barW = Math.min(400, (Math.abs(r.val) / span) * 400);
+    const leftX = r.val < 0 ? Math.max(0, zeroX - barW) : zeroX;
+    svg.append(svgEl("rect", {
+      x: leftX.toFixed(2),
+      y: 1,
+      width: Math.max(1.5, barW).toFixed(2),
+      height: 12,
+      rx: 4,
+      fill,
+    }));
+    svg.append(svgEl("line", {
+      x1: zeroX.toFixed(2),
+      y1: 0,
+      x2: zeroX.toFixed(2),
+      y2: 14,
+      stroke: "#7b7e85",
+      "stroke-width": 1.5,
+    }));
+  } else {
+    const barW = Math.min(400, Math.max(0, (r.val / g.max) * 400));
+    svg.append(svgEl("rect", {
+      x: 0,
+      y: 1,
+      width: Math.max(1.5, barW).toFixed(2),
+      height: 12,
+      rx: 4,
+      fill,
+    }));
+  }
+
+  const valEl = document.createElement("span");
+  valEl.className = "bar-val";
+  valEl.textContent = r.text;
+
+  row.append(nameEl, svg, valEl);
+  return row;
+}
+
+function buildAxisRow(g) {
+  const row = document.createElement("div");
+  row.className = "axis-row";
+  const leftPad = document.createElement("span");
+  const rightPad = document.createElement("span");
+
+  const span = g.max - g.min;
+  const zeroX = ((0 - g.min) / span) * 400;
+  const svg = svgEl("svg", {
+    class: "axis-svg",
+    viewBox: "0 0 400 18",
+    "aria-hidden": "true",
+  });
+  svg.append(
+    svgEl("text", { x: 0, y: 13, "text-anchor": "start", fill: "#9a9ca1", "font-size": 11 }, g.min + "%"),
+    svgEl("text", { x: zeroX.toFixed(2), y: 13, "text-anchor": "middle", fill: "#9a9ca1", "font-size": 11 }, "0%"),
+    svgEl("text", { x: 400, y: 13, "text-anchor": "end", fill: "#9a9ca1", "font-size": 11 }, "+" + g.max + "%"),
+  );
+
+  row.append(leftPad, svg, rightPad);
+  return row;
+}
+
+const barHost = byId("vis-bars");
+const barNote = byId("vis-note");
+const chooserBtns = document.querySelectorAll(".chooser button");
+
+if (barHost && barNote && chooserBtns.length > 0) {
+  const langAttr = document.documentElement.dataset.lang || document.querySelector("main")?.dataset.lang || "en";
+  const dataset = CHART_DATA[langAttr === "zh" ? "zh" : "en"];
+
+  const renderChart = mode => {
+    chooserBtns.forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.mode === mode)));
+    const active = dataset[mode] || dataset.same;
+    const frag = document.createDocumentFragment();
+    for (const group of active.groups) {
+      const box = document.createElement("div");
+      box.className = "bar-group";
+      const lbl = document.createElement("div");
+      lbl.className = "lbl";
+      lbl.textContent = group.label;
+      box.append(lbl);
+      for (const row of group.rows) {
+        box.append(buildBarRow(group, row));
+      }
+      if (group.signed) {
+        box.append(buildAxisRow(group));
+      }
+      frag.append(box);
+    }
+    barHost.replaceChildren(frag);
+    barNote.textContent = active.note;
+  };
+
+  chooserBtns.forEach(btn => btn.addEventListener("click", () => renderChart(btn.dataset.mode)));
+  renderChart("same");
+}
+
+document.querySelectorAll(".viz-card").forEach(card => {
+  const tabs = card.querySelectorAll(".viz-tabs button");
+  const panes = card.querySelectorAll(".viz-pane");
+  tabs.forEach(btn => btn.addEventListener("click", () => {
+    const key = btn.dataset.pane;
+    tabs.forEach(t => t.setAttribute("aria-pressed", String(t.dataset.pane === key)));
+    panes.forEach(p => p.classList.toggle("active", p.dataset.pane === key));
+  }));
+});
+
+const tocLinks = Array.from(document.querySelectorAll("nav.article-toc a"));
+if (tocLinks.length > 0) {
+  const syncNav = () => {
+    const cur = tocLinks.filter(a => {
+      const target = document.getElementById(a.hash.slice(1));
+      return target && target.getBoundingClientRect().top < 140;
+    }).pop() || tocLinks[0];
+    tocLinks.forEach(a => a.removeAttribute("aria-current"));
+    if (cur) cur.setAttribute("aria-current", "location");
+  };
+  window.addEventListener("scroll", syncNav, { passive: true });
+  syncNav();
+}
+
+let openedForPrint = [];
+window.addEventListener("beforeprint", () => {
+  openedForPrint = Array.from(document.querySelectorAll("details")).filter(d => !d.open);
+  openedForPrint.forEach(d => { d.open = true; });
+});
+window.addEventListener("afterprint", () => {
+  openedForPrint.forEach(d => { d.open = false; });
+  openedForPrint = [];
+});
+
+const printBtn = byId("print");
+if (printBtn) {
+  printBtn.addEventListener("click", () => window.print());
+}

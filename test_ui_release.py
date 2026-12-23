@@ -56,6 +56,10 @@ class ReleaseTest(unittest.TestCase):
         if b'href="/console/"' in (root / "portal.html").read_bytes():
             for name in ("console.css", "console.html", "console.js"):
                 self.assertEqual((self.stage / name).read_bytes(), (root / name).read_bytes())
+        if b'href="/blog/"' in (root / "portal.html").read_bytes():
+            for name in ("blog/index.html", "blog/zh/index.html", "blog/churn-memory/index.html",
+                         "blog/zh/churn-memory/index.html", "blog/blog.css", "blog/blog.js"):
+                self.assertEqual((self.stage / name).read_bytes(), (root / name).read_bytes())
         for path in self.stage.rglob("*"):
             if path.is_file():
                 name = path.relative_to(self.stage).as_posix()
@@ -132,6 +136,17 @@ class HttpScopeTest(unittest.TestCase):
         for asset in ("console.css", "console.js"):
             self.assertIn(f"location = /console/{asset} {{", preview)
             self.assertIn(f'alias "{ROOT}/{asset}";', preview)
+        for route, rel in (
+            ("/blog", "/blog/index.html"),
+            ("/blog/zh", "/blog/zh/index.html"),
+            ("/blog/churn-memory", "/blog/churn-memory/index.html"),
+            ("/blog/zh/churn-memory", "/blog/zh/churn-memory/index.html"),
+        ):
+            self.assertIn(f"location = {route} {{ return 308 {route}/; }}", preview)
+            self.assertIn(f'root "{ROOT}";\n        try_files {rel} =404;', preview)
+        for asset in ("blog.css", "blog.js"):
+            self.assertIn(f"location = /blog/{asset} {{", preview)
+            self.assertIn(f'alias "{ROOT}/blog/{asset}";', preview)
         self.assertIn('location = /r/hourwing-internal/api/v1/query {\n'
                       '        if ($request_method != GET) { return 405; }', preview)
         self.assertIn('status/(?:cluster|buildinfo|', preview)

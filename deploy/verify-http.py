@@ -84,6 +84,14 @@ def seconds(timestamp):
 
 
 CONSOLE_ROUTES = {"/console/": "console.html", "/console/console.css": "console.css", "/console/console.js": "console.js"}
+BLOG_ROUTES = {
+    "/blog/": "blog/index.html",
+    "/blog/zh/": "blog/zh/index.html",
+    "/blog/churn-memory/": "blog/churn-memory/index.html",
+    "/blog/zh/churn-memory/": "blog/zh/churn-memory/index.html",
+    "/blog/blog.css": "blog/blog.css",
+    "/blog/blog.js": "blog/blog.js",
+}
 
 
 def verify_static(http):
@@ -100,6 +108,14 @@ def verify_static(http):
         require(content == (SOURCE / name).read_bytes(), f"Published console asset differs: {name}")
         if name == "console.html":
             require(headers.get("Content-Security-Policy"), "Console CSP missing")
+    if (SOURCE / "blog/index.html").is_file():
+        for short in ("/blog", "/blog/zh", "/blog/churn-memory", "/blog/zh/churn-memory"):
+            redirect(http, short, short + "/", 308)
+        for route, name in BLOG_ROUTES.items():
+            content, headers = http.request(route)
+            require(content == (SOURCE / name).read_bytes(), f"Published blog asset differs: {name}")
+            if name.endswith(".html"):
+                require(headers.get("Content-Security-Policy"), f"Blog CSP missing: {route}")
     redirect(http, "/graph?g0.expr=up", "/query?g0.expr=up", 302)
     redirect(http, "/user/index.html", "/bench/", 302)
     redirect(http, "/bench", "/bench/", 308)
@@ -377,6 +393,8 @@ def verify_rollback_routes(release, http, legacy_proxy):
         files.update({"/bench/live.js": "live.js", "/bench/api/benchmarks": "benchmarks.json"})
     if (release / "console.html").is_file():
         files.update(CONSOLE_ROUTES)
+    if (release / "blog/index.html").is_file():
+        files.update(BLOG_ROUTES)
     dated = "report-2026-11-24.html"
     if (release / dated).is_file():
         files["/bench/" + dated] = dated

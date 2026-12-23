@@ -1,0 +1,1650 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Why High-Cardinality Churn Breaks Time-Series Database Memory · Hourwing Engineering Blog</title>
+  <meta name="description" content="When active series stay flat while retired pod history grows 10×, how do you keep resident memory tracking the active working set? Five volatile-layer kernel mechanisms and five engineering postmortems from building Hourwing.">
+  <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+  <meta name="theme-color" content="#fafbf8">
+  <meta property="og:title" content="Why High-Cardinality Churn Breaks Time-Series Database Memory · Hourwing">
+  <meta property="og:description" content="Five kernel mechanisms and five engineering postmortems on keeping TSDB resident memory anchored to the active working set under 10× retired churn.">
+  <meta property="og:image" content="/brand/hourwing-og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/blog/blog.css">
+  <script defer src="/blog/blog.js"></script>
+</head>
+<body id="top">
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="34" height="34" alt="">Hourwing</a>
+    <nav class="site-nav" aria-label="Navigation">
+      <a href="/">Home</a>
+      <a href="/bench/">Benchmarks</a>
+      <a href="/console/">Console</a>
+      <a href="/blog/" class="nav-active" aria-current="page">Blog</a>
+      <a href="/grafana/">Grafana</a>
+    </nav>
+    <div class="tools">
+      <a class="lang-btn" href="/blog/zh/churn-memory/" hreflang="zh-CN" data-target-lang="zh" aria-label="切换到中文">中文</a>
+      <button id="print" class="print-btn" type="button">Print / PDF</button>
+      <a class="repo" href="https://github.com/hourwing/hourwing" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 22v-4c-4 .9-4-2-6-2m12 6v-3.87a3.4 3.4 0 0 0-1-2.63c3.28-.36 6.72-1.61 6.72-7.23A5.65 5.65 0 0 0 19.22 4.4 5.23 5.23 0 0 0 19.08 1S17.9.64 15 2.48a13.38 13.38 0 0 0-6 0C6.1.64 4.92 1 4.92 1a5.23 5.23 0 0 0-.14 3.4 5.65 5.65 0 0 0-1.5 3.87c0 5.62 3.44 6.87 6.72 7.23A3.4 3.4 0 0 0 9 18.13"/></svg><span>GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <nav class="article-toc" aria-label="Table of contents">
+    <small>Overview</small>
+    <a href="#problem"><span>01</span>The Churn Problem</a>
+    <a href="#landscape"><span>02</span>Existing Systems</a>
+    <small>Five Mechanisms</small>
+    <a href="#t1"><span>T1</span>Block Roster</a>
+    <a href="#t2"><span>T2</span>Paged Index Runs</a>
+    <a href="#t3"><span>T3</span>ID-Range Pruning</a>
+    <a href="#t4"><span>T4</span>Overlap Compaction</a>
+    <a href="#t5"><span>T5</span>Spillable Receipts</a>
+    <small>Postmortems &amp; Data</small>
+    <a href="#revert"><span>03</span>Five Lessons</a>
+    <a href="#lesson5"><span>↳</span>6h Rotating Soak</a>
+    <a href="#bench"><span>04</span>Dev Benchmarks</a>
+    <a href="#qa"><span>05</span>Peer Q&amp;A</a>
+  </nav>
+
+  <main class="article-main" data-lang="en">
+    <div class="breadcrumb-row"><a href="/blog/">← Engineering Blog</a><span>/</span><span>01 · Churn &amp; Memory</span></div>
+    <div class="eyebrow">Hourwing Technical Series · 01 / 03</div>
+    <h1>Why High-Cardinality Churn Breaks Time-Series Database Memory</h1>
+    <p class="subtitle">When live series stay flat while retired pod identities grow 10×, how do you keep resident memory tracking the active working set? Five volatile-layer mechanisms and five engineering postmortems.</p>
+    <div class="status-bar" aria-label="Document status and measurement scope">
+      <span class="status-pill is-draft"><span class="status-dot"></span>Dev Baseline · Iterating Live</span>
+      <span class="status-pill">Single-host macOS · Linux Bare-Metal Re-Test Pending</span>
+      <span class="status-pill">Shared Disk · RF=2 WAL Sync ACK</span>
+      <span class="status-pill is-metric">12/20 S3 10× Steady RSS (3-pair median): Same-day +7.06% · Multi-day −0.11%</span>
+    </div>
+    <p class="lead">In any Kubernetes cluster with frequent deploys, the number of running pods barely changes from week to week. What silently inflates monitoring memory and query latency is the graveyard: millions of long-dead pod identities still sitting in label indexes, caches, and write ledgers. This post walks through Hourwing’s five-part solution in plain English first, tucking Rust structs, byte assertions, and competitor source links into expandable cards for readers who want to verify every claim. The second half lays out five real mistakes we made along the way, our development-host numbers, and the gaps we have not closed yet.</p>
+
+    <aside class="scope" aria-label="Measurement scope">
+      <div class="scope-head"><strong>Measurement Scope &amp; Caveats</strong><span>2026-12-23 · Development Baseline</span></div>
+      <dl>
+        <dt>Test Host</dt>
+        <dd>Except for an early Ubuntu/ext4 experiment cited in Lesson 2, every benchmark number in this post comes from a <strong>single 48 GiB Apple M4 Pro</strong> (macOS arm64, APFS <code>F_FULLFSYNC</code>, no Linux <code>cgroup v2</code> hard isolation or <code>/proc</code> <code>RssAnon</code>/<code>RssFile</code> split). Treat these as development-phase trend signals. <strong>Before formal release sign-off, all figures will be replaced with independent Linux bare-metal (ext4 / <code>fdatasync</code> / <code>cgroup v2</code>) measurements</strong> reporting both steady-state RSS and ingest-phase sampled peak RSS.</dd>
+        <dt>Topology &amp; Sync</dt>
+        <dd>Single host, shared disk, three storage processes over loopback TCP, with <strong>RF=2 two-replica synchronous WAL confirmation</strong> (this is not independent dual-disk fault tolerance; multi-host independent-disk gates <code>M1-G7 / M1-G8</code> come next). The VictoriaMetrics control cluster acknowledges HTTP 204 asynchronously from memory / OS buffers.</dd>
+        <dt>Mainline Soak</dt>
+        <dd>Mainline commit <code>e90f052f</code> passed its 3×2h fixed-ID real-time soak and 4/4 restart audits, but <strong>failed the 3×2h rotating-ID soak</strong> (exit code 1; last-184-round cold/hot tail spans hit <code>86.7 / 154.7 MiB</code> against the <code>64 MiB</code> budget).</dd>
+        <dt>Branch Fix</dt>
+        <dd>Isolated branch <code>w1b-rotating-rss-20261223</code> implements a zero-format-change two-stage fix (Stage 1 <code>fe248100</code>/<code>d24ce6a5</code>, Stage 2 <code>22258f5e</code>). In paired 144-round macOS dev self-tests, it brought rotating hot/cold tail spans down to <code>37.5 / 40.8 MiB</code>, cut live <code>bounds</code> FDs by <code>97.2%</code> (<code>843 → 24</code>), and lowered rotating cold-wave write P99 (<code>cold_p99_ms</code>) from <code>157.51 → 148.90 ms</code>. <strong>This is a development self-test only—not independent acceptance—and still awaits a full 3×2h re-run and Linux bare-metal verification.</strong></dd>
+        <dt>Reference Frame</dt>
+        <dd>Throughout this article we compare against three fixed systems: <strong>VictoriaMetrics <code>v1.158.0-cluster</code></strong> (tag <code>508475f</code>, the only benchmarked control) + <strong>Prometheus single-node TSDB</strong> + <strong>Grafana Mimir</strong> (architectural references, not benchmarked).</dd>
+      </dl>
+      <p class="scope-foot">We won’t repeat these caveats on every paragraph. Every metric marked <span class="data-tag">macOS dev</span>—and all of Section 4—carries the scope above. Collapsible “Engineering &amp; Source Verification Details” cards stay closed by default so you can read straight through or inspect exact constants on demand.</p>
+    </aside>
+
+    <section id="problem">
+      <div class="kicker">01 · The Churn Problem</div>
+      <h2>Why a 5-minute dashboard slows down because of pods that died last week</h2>
+      <p>Picture a typical Kubernetes cluster: steady state is <strong>200,000 active series</strong> scraped every 15 seconds. Services roll out multiple times a day, HPA scales replicas up and down, and nodes recycle. Every fresh pod brings a brand-new <code>pod="checkout-7d9f8c-x4k2p"</code> and pod IP. Months later, the live cluster <strong>still has only 200,000 active series</strong>—yet disk history has accumulated 2 million or 20 million retired identities.</p>
+      <p class="table-note">Our B1/B2 benchmark suite holds active series fixed at 200k while scaling retired series from 200k to 2M (10× retired history).</p>
+      <p>We designed Hourwing’s churn handling around two plain rules:</p>
+      <ol class="principles">
+        <li><strong>History stays on disk; resident RAM tracks the active working set</strong>When live series count and ingest rate stay flat, a 10× rise in retired history on disk should not cause steady-state RSS to grow linearly alongside it.</li>
+        <li><strong>Query cost tracks the time window and tenant scope</strong>Querying the last 5 minutes for a dashboard or alert should not examine 10× more candidates, read 10× more pages, or stall just because millions of dead pods sit outside the window.</li>
+      </ol>
+      <p>Simple on paper, hard in an engine. Five subsystems naturally tangle together inside a TSDB: <strong>the roster of live series, the label inverted index, how old index runs get skipped, how background compaction merges data blocks, and the write-retry receipt ledger</strong>. Let dead pods linger in memory in any one of those five places—or mix dead pods with live pods in the same compressed block—and memory or scan cost starts creeping upward.</p>
+
+      <div class="pod-story" aria-label="1-minute walkthrough">
+        <div class="pod-story-head">
+          <h3>The 1-minute overview: follow one pod from birth to query</h3>
+          <p>Before diving into internals, follow a single pod through <strong>birth → writes → retirement → a 5-minute dashboard query</strong>. All five steps live purely in volatile memory, unlinked temporary files, and online planners—zero changes to WAL, Manifest, or persisted on-disk formats:</p>
+        </div>
+        <ol class="pod-steps">
+          <li>
+            <a class="pod-badge" href="#t1">01 · T1</a>
+            <div class="pod-body"><span class="pod-stage">Birth &amp; Live</span><strong>Loose-leaf active roster:</strong> Memory tracks only currently active pods—chunked into 64-ID blocks, grouped inside each block by tenant, schema, and expiry minute. Live writes slide their expiry forward (<code>last write + 2h</code>, rounded up to a whole minute) into a new expiry group; only series silent for a full 2 hours remain in the old group to be swept, and a block is freed only once every group inside it empties.</div>
+          </li>
+          <li>
+            <a class="pod-badge" href="#t2">02 · T2</a>
+            <div class="pod-body"><span class="pod-stage">Retired to Disk</span><strong>Paged old dictionaries, small read windows:</strong> Label indexes seal by write volume into at most 6 ephemeral on-disk runs per tablet. During background merges—whenever a backing FD exists and reads succeed—each stream reads sequentially through a fixed KiB-scale window (4–64 KiB, falling back to the mapping on read error) instead of touching unbounded <code>mmap</code> ranges.</div>
+          </li>
+          <li>
+            <a class="pod-badge" href="#t3">03 · T3</a>
+            <div class="pod-body"><span class="pod-stage">5m Dashboard</span><strong>Skip dead runs by ID range:</strong> Within each slot, series IDs increment monotonically. Before probing old label runs for a 5-minute query, Hourwing unions the slot-local ID bounds of the selected data parts and visible staging buffers, safely skipping disjoint old runs. If a long-lived pod writes again, its slot range covers its old ID automatically—zero missed series.</div>
+          </li>
+          <li>
+            <a class="pod-badge" href="#t4">04 · T4</a>
+            <div class="pod-body"><span class="pod-stage">Compaction</span><strong>Don’t pack dead and live pods into the same box:</strong> Before merging data parts, compaction checks their series overlap. If two waves have churned too far apart, it refuses to merge them together so live queries don’t have to decompress dead history.</div>
+          </li>
+          <li>
+            <a class="pod-badge" href="#t5">05 · T5</a>
+            <div class="pod-body"><span class="pod-stage">Write Dedup</span><strong>Spill old retry receipts out of RAM:</strong> Replica sub-batch receipts (10-minute default TTL, bounded by entry/memory caps under extreme ingest) trim their hot RAM table down to the latest 128 entries once spill thresholds and cleanliness checks pass; older receipts pack into shared temp files guarded by a tiny Bloom filter.</div>
+          </li>
+        </ol>
+      </div>
+
+      <div class="glossary" aria-label="Plain-English glossary">
+        <div class="glossary-title">Quick glossary <span>5 terms used throughout this post</span></div>
+        <dl>
+          <dt>Churn</dt>
+          <dd>Live pod count stays flat, but old pods keep terminating while new pods spawn with new label values, swelling historical cardinality.</dd>
+          <dt>Active set vs. Retired history</dt>
+          <dd>Active series are still receiving samples now; retired series stopped writing but must stay queryable for the retention window.</dd>
+          <dt>RSS (Resident Set Size)</dt>
+          <dd>Physical RAM currently mapped into a process. In a container, uncontained RSS growth leads to OOM kills once the hard limit is hit.</dd>
+          <dt>Inverted index</dt>
+          <dd>A label-to-series dictionary: given <code>service="checkout"</code>, it returns the matching series IDs.</dd>
+          <dt>Tablet</dt>
+          <dd>Hourwing’s smallest independent storage shard, managing its own writes, label index, and background compaction.</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section id="landscape">
+      <div class="kicker">02 · Reference Frame</div>
+      <h2>How three mature TSDBs handle churn</h2>
+      <p class="section-lead">Before building our own approach, we studied how three established systems tackle high churn. Every comparison in this post stays locked to the same three references: <strong>VictoriaMetrics <code>v1.158.0-cluster</code></strong> (our only benchmarked control), <strong>Prometheus single-node TSDB</strong>, and <strong>Grafana Mimir</strong> (architectural references, not benchmarked)—strictly separated by system, never conflated.</p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th class="col-18">System</th>
+              <th class="col-28">Core approach</th>
+              <th class="col-28">Pain points under high churn</th>
+              <th class="col-26">Official mitigations &amp; trade-offs</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>VictoriaMetrics</strong><br><code>v1.158.0-cluster</code><br><em>(Benchmarked control)</em></td>
+              <td>Data is partitioned by month; inverted indexes default to <strong>per-UTC-day</strong> splits, prefilling the next day/month ahead of boundary rollover. The write path uses off-heap caches for name→ID lookup and per-hour deduplication sets.</td>
+              <td>
+                <ul class="cell-list">
+                  <li><span class="cn">①</span><strong>Same-day churn can’t split by day</strong>: dead pods from frequent deploys within one UTC day pile into the same daily index, letting broad selectors fan out and hit limits or throttling;</li>
+                  <li><span class="cn">②</span><strong>Cache eviction ≠ immediate RSS return</strong>: off-heap caches grow with new series and rotate internally, but do not promise to return physical memory to the OS when the active set shrinks—so RSS climbed sharply in multi-day runs too;</li>
+                  <li><span class="cn">③</span><strong>Cross-day re-registration</strong>: long-lived pods re-register every UTC day, and multi-day queries merge multiple daily indexes.</li>
+                </ul>
+              </td>
+              <td>Can disable per-day indexes to fall back to a global index (giving up daily pruning) or manually tune cache caps. Worth highlighting: under cross-day churn, VM’s per-day index pruned cold queries dramatically (10× cold queries actually ran faster in our multi-day run, with zero errors).</td>
+            </tr>
+            <tr>
+              <td><strong>Prometheus</strong><br>Single-node TSDB<br><em>(Architectural ref.)</em></td>
+              <td>Incoming writes land in an in-memory Head (completed chunks can be m-mapped to disk). Once the Head spans ~3 hours (~1.5× the 2h block duration), the oldest 2 hours compact into an immutable on-disk block, letting Go GC reclaim dead series; persisted blocks later merge into wider blocks.</td>
+              <td>
+                <ul class="cell-list">
+                  <li><span class="cn">①</span><strong>Delayed memory release</strong>: a burst of pod churn inside a 2–3 hour window keeps dead series alive until compaction and GC run, raising peak RAM and WAL replay times;</li>
+                  <li><span class="cn">②</span><strong>OS-controlled index residency</strong>: persisted block indexes are commonly <code>mmap</code>’d, leaving page retention and eviction to the kernel during wide scans.</li>
+                </ul>
+              </td>
+              <td>Supports m-mapped chunks, WAL checkpoints, and per-scrape sample limits plus relabel rules (not a global cross-scrape cardinality cap). Single-node design cannot scale horizontally, and shrinking block duration increases small-file compaction cost.</td>
+            </tr>
+            <tr>
+              <td><strong>Grafana Mimir</strong><br>Distributed multi-tenant<br><em>(Architectural ref.)</em></td>
+              <td>Ingesters buffer ~2-hour blocks in memory before uploading to object storage (classic direct replication, or Kafka-backed ingest storage). Compactors merge blocks on 2h / 12h / 24h tiers; Store-Gateways range-read block indexes and build local on-demand <code>index-header</code> files instead of keeping full indexes in RAM.</td>
+              <td>
+                <ul class="cell-list">
+                  <li><span class="cn">①</span><strong>Ingester burst pressure</strong>: sudden churn within the ~2h window still hits ingester memory (even with Kafka ingest storage, multiple ingesters can consume a partition and each maintain local Head state), relying mainly on tenant hard limits;</li>
+                  <li><span class="cn">②</span><strong>Object-store &amp; compaction overhead</strong>: uploading blocks, remote range reads, and building index-headers add latency and network work; time-tiered compaction does not consider series overlap.</li>
+                </ul>
+              </td>
+              <td>Mature tenant-level hard limits, low-RAM on-demand index-headers on the query side, and battle-tested horizontal scaling—well suited to very large multi-tenant platforms.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span>Expand: Engineering &amp; Source Verification Details · Internals &amp; flags of the three reference systems</span>
+          <span class="td-sum-hint">Source &amp; Flags</span>
+        </summary>
+        <div class="td-body">
+          <div class="td-group">
+            <div class="td-group-title">VictoriaMetrics v1.158.0-cluster (tag 508475f · benchmarked control)</div>
+            <ul>
+              <li><strong>Per-day inverted index &amp; prefill</strong>: Data is partitioned monthly; inside each partition, <code>IndexDB</code> (backed by <code>lib/mergeset</code>) organizes inverted postings by UTC day by default. Within the same monthly partition, <code>updatePerDateData</code> gradually populates the next day’s index during the final hour; across month boundaries, <code>prefillNextIndexDB</code> prewarms the next partition (<code>-storage.idbPrefillStart</code> defaults to <code>1h</code>).</li>
+              <li><strong>Off-heap caches &amp; hourly dedup</strong>: Uses off-heap <code>workingsetcache</code> (e.g., <code>storage/tsid</code> mapping <code>MetricNameRaw→TSID</code>, defaulting to ~37% of allowed memory budget; pair p2 single-node snapshot observed ~<code>911 / 2,416 MB</code>) alongside <code>currHourMetricIDs / prevHourMetricIDs</code> hourly dedup sets.</li>
+              <li><strong>Limits &amp; flags</strong>: Broad same-day selectors exceeding <code>vmstorage</code> caps can fail queries, and <code>vmselect</code> can apply further limits. <code>-disablePerDayIndex</code> switches back to a global index (disabling per-day prefill and pruning, though cross-month partition prefill still runs); cache budgets can be tuned via <code>-storage.cacheSizeStorageTSID</code> and sibling flags.</li>
+            </ul>
+          </div>
+          <div class="td-group">
+            <div class="td-group-title">Prometheus Single-Node TSDB (architectural reference · not benchmarked)</div>
+            <ul>
+              <li>Writes enter the Go heap <strong>Head</strong> (sharded <code>stripeSeries</code> + active chunks, with completed chunks optionally written to disk as <code>m-mapped chunks</code>). With the default <code>2h</code> block duration, Head compaction fires around <code>1.5×</code> block span (~3h), flushing the oldest <code>2h</code> to an immutable block and letting Go GC reclaim truncated dead series.</li>
+              <li>Persisted block <code>index</code> files are typically read via <code>mmap</code>; wide historical scans can push container <code>RssFile</code> under kernel eviction policy. Official levers include WAL checkpoints, <code>sample_limit</code>, and <code>metric_relabel_configs</code> (none of which enforce a global cross-scrape series cap).</li>
+            </ul>
+          </div>
+          <div class="td-group">
+            <div class="td-group-title">Grafana Mimir (distributed multi-tenant · architectural reference · not benchmarked)</div>
+            <ul>
+              <li>Two ingest topologies: <strong>classic</strong> (Distributors write directly to replicated Ingesters) and <strong>ingest storage</strong> (writes commit to Kafka first and Ingesters consume; a partition may still be consumed by multiple Ingesters each holding local Head state, so it is not simply “single-copy Head RAM”).</li>
+              <li>Ingesters flush <code>2h</code> TSDB blocks to object storage; <strong>Compactor</strong> merges blocks across <code>2h / 12h / 24h</code> windows; <strong>Store-Gateway</strong> range-reads block indexes to build local on-demand <code>index-header</code> files; tenant cardinality is protected by hard caps such as <code>max_global_series_per_user</code>.</li>
+            </ul>
+          </div>
+        </div>
+      </details>
+
+      <details class="qa">
+        <summary>Three clarifications on our reference frame</summary>
+        <p><strong>1) Why aren’t InfluxDB TSI, GreptimeDB, ClickHouse, or Lindorm in this matrix?</strong><br>We neither ran matched benchmarks against them nor audited their current implementations line by line. Sticking to three direct peers (VM <code>v1.158.0-cluster</code>, Prometheus TSDB, Grafana Mimir) ensures every statement traces to official code or docs with zero strawman comparisons. (See Q7 at the bottom for a brief architectural note on GreptimeDB.) References to LSM tiers or Zone-Maps in T2/T3 cite general algorithmic ideas only.</p>
+        <p><strong>2) Doesn’t VictoriaMetrics already excel at multi-day churn queries?</strong><br>Yes—in our <code>B1b</code> multi-day run, VM’s 10× cold queries actually ran faster than 1× with zero errors. The differences show up in two places: ① <strong>same-day high-frequency deploys (B1a)</strong> cannot be split by a UTC-day index; ② <strong>memory philosophy</strong>—VM’s off-heap <code>workingsetcache</code> grows with load and rotates internally without promising immediate RSS return to the OS (even while staying below its budget, e.g., ~<code>911 / 2,416 MB</code> on a p2 node), whereas Hourwing aims to keep resident RSS anchored close to the live working set.</p>
+        <p><strong>3) Why separate Prometheus and Mimir into distinct rows?</strong><br>Prometheus is a single-node TSDB; Mimir is a distributed multi-tenant system (Ingesters + object storage + <code>2h/12h/24h</code> Compactor + Store-Gateway on-demand <code>index-header</code>, in classic or Kafka modes). They share TSDB block roots, but differ sharply in scaling, compaction cadence, index loading, and deduplication. Lumping them together would be neither accurate nor fair.</p>
+      </details>
+
+      <p>With those trade-offs clear, Hourwing’s direction became straightforward: keep exact Prometheus label inverted-index semantics, decouple the five subsystems one by one, and confine every change to <strong>volatile RAM, anonymous temporary pages, and online planners</strong>—leaving WAL, Manifest, and persisted disk formats untouched. Figure 1 maps where each mechanism sits across the write and query paths.</p>
+
+      <figure class="diagram-box">
+        <svg viewBox="0 0 920 278" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Hourwing churn memory decoupling and query pruning architecture">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#2f5d9a"/>
+            </marker>
+            <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#3f7a72"/>
+            </marker>
+          </defs>
+          <rect x="14" y="16" width="176" height="74" rx="10" fill="#2b2f36"/>
+          <text x="102" y="45" text-anchor="middle" fill="#f8f8f6" font-size="13" font-weight="700">Remote Write / OTLP</text>
+          <text x="102" y="67" text-anchor="middle" fill="#d4d5d8" font-size="10.6">Shared disk · RF=2 WAL sync</text>
+
+          <rect x="232" y="10" width="212" height="58" rx="9" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.3"/>
+          <text x="338" y="34" text-anchor="middle" fill="#1f2328" font-size="12.2" font-weight="700">T1 Block Roster + Estimator</text>
+          <text x="338" y="54" text-anchor="middle" fill="#50545c" font-size="10.8">2h sparse bitmaps · ~9 KiB HLL</text>
+
+          <rect x="232" y="82" width="212" height="58" rx="9" fill="#fbf8f1" stroke="#b89155" stroke-width="1.2"/>
+          <text x="338" y="106" text-anchor="middle" fill="#7a5520" font-size="12.2" font-weight="700">T5 Spillable Retry Receipts</text>
+          <text x="338" y="126" text-anchor="middle" fill="#6b4a1c" font-size="10.6">10m TTL · 96–98% paged at 10×</text>
+
+          <rect x="490" y="10" width="214" height="62" rx="9" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.3"/>
+          <text x="597" y="34" text-anchor="middle" fill="#1f2328" font-size="12.2" font-weight="700">T2 Paged Runs + Small pread</text>
+          <text x="597" y="54" text-anchor="middle" fill="#50545c" font-size="10.4">≤65,536 rows/gen · ≤6 runs/tablet</text>
+
+          <rect x="490" y="86" width="214" height="62" rx="9" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.3"/>
+          <text x="597" y="110" text-anchor="middle" fill="#1f2328" font-size="12.2" font-weight="700">T4 Overlap-Guarded Merge</text>
+          <text x="597" y="130" text-anchor="middle" fill="#50545c" font-size="10.6">15m base · blocks low-overlap mixes</text>
+
+          <rect x="14" y="182" width="176" height="68" rx="10" fill="#3f7a72"/>
+          <text x="102" y="210" text-anchor="middle" fill="#f8f8f6" font-size="12.8" font-weight="700">Fixed-Window PromQL</text>
+          <text x="102" y="232" text-anchor="middle" fill="#dcebe8" font-size="11">e.g. last 5m alerts &amp; charts</text>
+
+          <rect x="232" y="180" width="266" height="72" rx="9" fill="#f2f7f6" stroke="#79aba4" stroke-width="1.3"/>
+          <text x="365" y="205" text-anchor="middle" fill="#355f59" font-size="12.2" font-weight="700">T3 Slot-Local ID-Range Pruning</text>
+          <text x="365" y="224" text-anchor="middle" fill="#3d4148" font-size="10.8">Union part + staging ID ranges per slot</text>
+          <text x="365" y="241" text-anchor="middle" fill="#3d4148" font-size="10.8">Skips disjoint runs · zero missed backflow</text>
+
+          <rect x="748" y="92" width="158" height="90" rx="10" fill="#2f5d9a"/>
+          <text x="827" y="122" text-anchor="middle" fill="#ffffff" font-size="12.6" font-weight="700">Bounded Read &amp; Eval</text>
+          <text x="827" y="144" text-anchor="middle" fill="#dde6f2" font-size="10.8">S3 median cands +0.000%</text>
+          <text x="827" y="162" text-anchor="middle" fill="#dde6f2" font-size="10.8">Pages +0.86% / −0.59%</text>
+
+          <path d="M190 44 L228 39" stroke="#2f5d9a" stroke-width="1.6" fill="none" marker-end="url(#arr)"/>
+          <path d="M190 68 L228 108" stroke="#2f5d9a" stroke-width="1.6" fill="none" marker-end="url(#arr)"/>
+          <path d="M444 39 L486 39" stroke="#2f5d9a" stroke-width="1.6" fill="none" marker-end="url(#arr)"/>
+          <path d="M444 56 L486 112" stroke="#2f5d9a" stroke-width="1.6" fill="none" marker-end="url(#arr)"/>
+          <path d="M190 216 L228 216" stroke="#3f7a72" stroke-width="1.6" fill="none" marker-end="url(#arr2)"/>
+          <path d="M472 180 L472 64 Q472 58 478 58 L486 58" stroke="#3f7a72" stroke-width="1.6" stroke-dasharray="5 3" fill="none" marker-end="url(#arr2)"/>
+          <path d="M498 216 L597 152" stroke="#3f7a72" stroke-width="1.6" fill="none" marker-end="url(#arr2)"/>
+          <path d="M704 42 L744 118" stroke="#2f5d9a" stroke-width="1.6" fill="none" marker-end="url(#arr)"/>
+          <path d="M704 120 L744 135" stroke="#2f5d9a" stroke-width="1.6" fill="none" marker-end="url(#arr)"/>
+        </svg>
+        <figcaption>Figure 1: Five volatile-layer decoupling mechanisms across ingest and query paths. “Candidates +0.000%” and “Pages +0.86% / −0.59%” are macOS S3 3-pair medians; “96–98% paged” is the 10× dev observation band; remaining labels are design parameters.</figcaption>
+      </figure>
+    </section>
+
+    <section id="t1">
+      <div class="kicker">T1 · Loose-Leaf Active Roster</div>
+      <h2>Decoupling the active set from history: keep RAM only for live pods</h2>
+      <p class="section-lead">The first leak is usually the simplest: the in-memory table tracking “which series are still alive” gets riddled with holes as IDs climb, or keeps dead pods pinned in RAM long after they stop reporting.</p>
+
+      <div class="hw-pair">
+        <div class="hw-card why">
+          <div class="hw-label">How Hourwing solves it</div>
+          <div class="intuition"><b>One-line intuition:</b> Treat the live roster like a 64-entry loose-leaf binder—pods created together share a page, grouped inside by expiry minute. Active pods slide forward to a new expiry group about once a minute; only series silent for a full 2 hours remain in the old group to be swept, and a page is torn out once every group on it empties.</div>
+          <p><strong>Primaries track exact active sets via block bitmaps with sliding expiry renewal.</strong> The outer layer groups adjacent 64 series IDs into a block and allocates memory only for blocks that still contain live series. Inside each block, entries are grouped by <code>(tenant, schema ID, expiry minute)</code>, so every series in a group expires on the exact same minute. Continuously active series renew on a sliding window—<strong>last write time + 2 hours, rounded up to the next whole minute</strong>. With 15-second scrapes, three out of every four writes land in the same expiry minute and stay put; a series migrates across groups only about once per minute on average, and a whole batch of already-active series sharing the same minute can take a lock-free fast path. Moving to the new minute group prevents false eviction; only series silent for a full 2 hours remain behind to be swept with their old group, and the block object is freed once all of its groups empty.</p>
+          <p><strong>Secondaries avoid doubling the roster via a tiny 9 KiB estimator.</strong> In an RF=2 cluster, scheduling determines replica roles, so any node can host both primaries and secondaries. Duplicating the exact roster on secondaries would substantially inflate RAM. Instead, only primaries maintain the exact block roster, while each node runs a ~<strong>9 KiB</strong> sliding sketch (nine 15-minute buckets) observing committed writes across both local primaries and secondaries. That estimate sizes the label cache budget only—it never affects query results or hard quota decisions.</p>
+        </div>
+        <div class="hw-card cost">
+          <div class="hw-label">What we pay for it</div>
+          <p>① <strong>Outer table overhead</strong>: The sparse block roster still pays for outer hash-map lookups, expiry-bucket indexes, and container slack—memory is not strictly zero-overhead linear in active count.</p>
+          <p>② <strong>Group-migration and minute-boundary lock cost (current baseline <code>e90f052f</code>)</strong>: Each block stores its groups in a linear array (up to 64 groups). If expiry times inside a single block fragment widely, one migration can scan up to 3 passes of <code>O(G)</code>. When 64 series in the same block individually settle renewals into the same new expiry minute, the minute bucket deduplicates so only one block member is added, yet it still executes repeated bucket insertions and <code>generation</code> increments. Under high cardinality, synchronized renewals or expirations right on whole-minute boundaries can also stretch the hold time of the shared cardinality write lock (WAL fsync happens outside the lock).</p>
+          <p>③ <strong>Approximate estimator bounds</strong>: The sketch adds per-row hashing CPU, up to 15 minutes of bucket lag, and estimation variance—so it serves strictly as a cache-budget thermometer, never an exact counter.</p>
+        </div>
+      </div>
+
+      <div class="viz-card" data-viz="t1">
+        <div class="viz-head">
+          <div class="viz-title">T1 Visualized: 24 B Block Roster vs. Per-Series HashMap vs. Dense BitVec</div>
+          <div class="viz-tabs" role="group" aria-label="Switch T1 comparison view">
+            <button type="button" data-pane="blocks" aria-pressed="true">Hourwing Block Bitmap + 9 KiB Sketch</button>
+            <button type="button" data-pane="hashmap" aria-pressed="false">Compare: Per-Series HashMap</button>
+            <button type="button" data-pane="bitvec" aria-pressed="false">Compare: Dense Array by Max ID</button>
+          </div>
+        </div>
+        <div class="viz-pane active" data-pane="blocks" data-label="View 1 / 3 · Hourwing Block Bitmap + 9 KiB Sketch">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 222" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ActiveBlocks 24 B Group and 9 KiB HLL structure">
+              <defs>
+                <marker id="t1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#2f5d9a"/></marker>
+                <marker id="t1-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#b89155"/></marker>
+              </defs>
+              <rect x="14" y="14" width="356" height="44" rx="8" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+              <text x="192" y="33" text-anchor="middle" fill="#1f2328" font-size="11.6" font-weight="700">Outer block key: high bits locate the page</text>
+              <text x="192" y="49" text-anchor="middle" fill="#50545c" font-size="10.8">Allocated only while live; freed once all groups empty</text>
+              <rect x="376" y="14" width="184" height="44" rx="8" fill="#fbf8f1" stroke="#b89155" stroke-width="1.2"/>
+              <text x="468" y="33" text-anchor="middle" fill="#7a5520" font-size="11.6" font-weight="700">Bit index: low 6 bits</text>
+              <text x="468" y="49" text-anchor="middle" fill="#6b4a1c" font-size="10.8">1 bit inside a 64-bit mask</text>
+
+              <path d="M192 58 L192 80" stroke="#2f5d9a" stroke-width="1.5" fill="none" marker-end="url(#t1-a)"/>
+              <path d="M468 58 L468 118" stroke="#b89155" stroke-width="1.5" stroke-dasharray="4 2" fill="none" marker-end="url(#t1-b)"/>
+
+              <rect x="14" y="84" width="546" height="124" rx="10" fill="#f8f8f6" stroke="#d4d5d8" stroke-width="1.2"/>
+              <text x="28" y="103" fill="#1f2328" font-size="11.2" font-weight="700">24 B per Group · covers up to 64 adjacent series (compile-time assertions below)</text>
+
+              <rect x="26" y="112" width="368" height="62" rx="7" fill="#ffffff" stroke="#9a9ea6" stroke-dasharray="3 2"/>
+              <text x="36" y="127" fill="#50545c" font-size="10.8" font-weight="700">Shared Stamp (16 B total)</text>
+              <rect x="34" y="133" width="104" height="34" rx="5" fill="#f2f2ef" stroke="#d4d5d8"/>
+              <text x="86" y="148" text-anchor="middle" fill="#1f2328" font-size="10.8" font-weight="700">Tenant ID</text>
+              <text x="86" y="161" text-anchor="middle" fill="#6b6f77" font-size="10.2">4 B</text>
+
+              <rect x="144" y="133" width="124" height="34" rx="5" fill="#fbf8f1" stroke="#b89155" stroke-width="1.2"/>
+              <text x="206" y="148" text-anchor="middle" fill="#7a5520" font-size="10.8" font-weight="700">Schema ID</text>
+              <text x="206" y="161" text-anchor="middle" fill="#8f6526" font-size="10">4 B · fills padding hole</text>
+
+              <rect x="274" y="133" width="112" height="34" rx="5" fill="#f2f2ef" stroke="#d4d5d8"/>
+              <text x="330" y="148" text-anchor="middle" fill="#1f2328" font-size="10.8" font-weight="700">Expiry Min</text>
+              <text x="330" y="161" text-anchor="middle" fill="#6b6f77" font-size="10">8 B · +2h ceil(min)</text>
+
+              <rect x="402" y="112" width="146" height="62" rx="7" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.4"/>
+              <text x="475" y="138" text-anchor="middle" fill="#2a5288" font-size="11.6" font-weight="700">64-bit Mask</text>
+              <text x="475" y="156" text-anchor="middle" fill="#50545c" font-size="10.6">8 B · up to 64 series</text>
+
+              <text x="28" y="194" fill="#50545c" font-size="10">Full group amortizes to 24 / 64 = 0.375 B/series (plus outer map/buckets; worst case ≤64 groups/block)</text>
+
+              <rect x="582" y="14" width="244" height="194" rx="10" fill="#f2f7f6" stroke="#79aba4" stroke-width="1.2"/>
+              <text x="704" y="38" text-anchor="middle" fill="#355f59" font-size="11.8" font-weight="700">RF=2 9×15m Light Estimator</text>
+              <text x="704" y="57" text-anchor="middle" fill="#50545c" font-size="10.8">Avoids doubling exact rosters</text>
+              <rect x="600" y="72" width="208" height="36" rx="6" fill="#ffffff" stroke="#cfe2de"/>
+              <text x="704" y="94" text-anchor="middle" fill="#1f2328" font-size="11">9 slices × 1,024 B ≈ 9 KiB</text>
+              <rect x="600" y="118" width="208" height="34" rx="6" fill="#ffffff" stroke="#cfe2de"/>
+              <text x="704" y="139" text-anchor="middle" fill="#3d4148" font-size="10.6">Lock-free view of primary+backup</text>
+              <rect x="600" y="162" width="208" height="32" rx="6" fill="#3f7a72"/>
+              <text x="704" y="182" text-anchor="middle" fill="#ffffff" font-size="10.6" font-weight="600">Sizes label cache budget only</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>At a glance:</strong> Adjacent IDs spawned in the same deploy share tenant, schema, and expiry minute, amortizing a full <code>24 B</code> group to under half a byte per series; secondaries rely on a ~<code>9 KiB</code> sliding sketch instead of duplicating exact rosters.</p>
+        </div>
+        <div class="viz-pane" data-pane="hashmap" data-label="View 2 / 3 · Compare: Per-Series HashMap">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 132" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Per-series HashMap overhead comparison">
+              <rect x="16" y="18" width="250" height="72" rx="8" fill="#fbf3f3" stroke="#c98d96" stroke-width="1.2"/>
+              <text x="141" y="44" text-anchor="middle" fill="#8c3a47" font-size="11.6" font-weight="700">Separate entry per series</text>
+              <text x="141" y="64" text-anchor="middle" fill="#50545c" font-size="11">8 B ID + 16 B stamp = 24 B/series</text>
+              <text x="141" y="81" text-anchor="middle" fill="#6b6f77" font-size="10.6">200k series = ~4.58 MiB raw payload</text>
+              <rect x="296" y="18" width="250" height="72" rx="8" fill="#fbf8f1" stroke="#b89155" stroke-width="1.2"/>
+              <text x="421" y="44" text-anchor="middle" fill="#7a5520" font-size="11.6" font-weight="700">+ Hash buckets &amp; slack</text>
+              <text x="421" y="64" text-anchor="middle" fill="#50545c" font-size="11">Load factor + sticky high-water mark</text>
+              <text x="421" y="81" text-anchor="middle" fill="#6b6f77" font-size="10.6">Capacity lingers after churn bursts</text>
+              <rect x="576" y="18" width="248" height="72" rx="8" fill="#f8f8f6" stroke="#d4d5d8" stroke-width="1.2"/>
+              <text x="700" y="44" text-anchor="middle" fill="#1f2328" font-size="11.6" font-weight="700">Why we skipped it</text>
+              <text x="700" y="64" text-anchor="middle" fill="#50545c" font-size="11">Ignores adjacent-ID locality</text>
+              <text x="700" y="81" text-anchor="middle" fill="#6b6f77" font-size="10.6">Repeats identical stamps per row</text>
+              <text x="16" y="114" fill="#6b6f77" font-size="11">Note: 4.58 MiB is raw 200,000 × 24 B payload only, before hash-table load factor and expiry indexes.</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>Why not a per-series hash map?</strong> Storing ID + metadata per entry burns ~<code>4.58 MiB</code> of raw payload alone for 200k series, plus hash-table slack and high-water capacity left behind after churn spikes.</p>
+        </div>
+        <div class="viz-pane" data-pane="bitvec" data-label="View 3 / 3 · Compare: Dense Array by Max ID">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 136" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Dense BitVec hole problem">
+              <text x="16" y="24" fill="#1f2328" font-size="11.2" font-weight="700">Suppose one slot’s IDs climb to 20,000,000 (1-based) and only the latest 200k stay live:</text>
+              <rect x="16" y="38" width="722" height="38" rx="6" fill="#fbf3f3" stroke="#c98d96" stroke-dasharray="4 3"/>
+              <text x="377" y="61" text-anchor="middle" fill="#8c3a47" font-size="11.2" font-weight="600">99% retired holes (1 .. 19,800,000) — contiguous array leaves 99% dead prefix</text>
+              <rect x="740" y="38" width="84" height="38" rx="6" fill="#2f5d9a"/>
+              <text x="782" y="54" text-anchor="middle" fill="#ffffff" font-size="10.8" font-weight="700">Live 1%</text>
+              <text x="782" y="68" text-anchor="middle" fill="#dde6f2" font-size="9">not to scale</text>
+              <text x="16" y="102" fill="#50545c" font-size="11">Note: sizing a contiguous bitvec by max ID ties logical capacity to lifetime creations (untouched pages may not stay resident, but management cost still scales with history).</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>Why not a dense bitvec?</strong> Monotonic IDs march upward with every pod deploy; indexing a contiguous array by max ID leaves a 99% retired prefix once only the newest 1% remain alive.</p>
+        </div>
+      </div>
+
+      <div class="sub-kicker">Reference Comparison · How the three mature systems handle it</div>
+      <div class="compare-matrix">
+        <div class="cm-head">
+          <div>System</div>
+          <div>How existing systems handle it</div>
+          <div>Pain points &amp; limits</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">VictoriaMetrics</span>
+            <span class="cm-sub"><code>v1.158.0-cluster</code></span>
+          </div>
+          <div class="cm-how">Maintains off-heap byte caches mapping metric names to internal TSIDs with internal rotation, plus hourly write-path dedup sets.</div>
+          <div class="cm-gap">Internal rotation does not guarantee immediate physical RAM return to the OS when the active set shrinks; steady RSS climbs as churn adds fresh series.</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">Prometheus TSDB</span>
+          </div>
+          <div class="cm-how">Keeps both active and recently retired series in the Go heap Head until ~1.5× block compaction truncates them and Go GC reclaims memory.</div>
+          <div class="cm-gap">Heavy pod turnover within a 2–3 hour window keeps dead series resident until compaction + GC, inflating memory peaks and restart WAL replay.</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">Grafana Mimir</span>
+          </div>
+          <div class="cm-how">Ingesters hold Prometheus-style 2h local Heads (direct multi-replica writes in classic mode, or Kafka consumer ingestion) before shipping blocks to object storage.</div>
+          <div class="cm-gap">Single-tenant churn bursts hit ingester memory directly (multiplied by replication factor in classic mode, and potentially across multiple consumers per partition with Kafka), buffered primarily by tenant limits and scale-out.</div>
+        </div>
+      </div>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span>Expand: Engineering &amp; Source Verification Details · Block layout, sliding renewal, migration cost &amp; peer code</span>
+          <span class="td-sum-hint">Structs · Assertions · Peer Links</span>
+        </summary>
+        <div class="td-body">
+          <div class="td-group">
+            <div class="td-group-title">Hourwing Primary ActiveBlocks, Sliding Renewal &amp; Migration Cost</div>
+            <ul>
+              <li><strong>Bit split &amp; keys</strong>: <code>SeriesId</code> packs a 16-bit slot ID + 48-bit slot-local ID (<code>local=0</code> invalid; no cross-slot global monotonicity). <code>ActiveBlocks</code> indexes an outer <code>FastHashMap</code> by <code>id.0 &gt;&gt; 6</code> and locates the bit within the block via <code>id.0 &amp; 63</code> and <code>1u64 &lt;&lt; bit</code>.</li>
+              <li><strong>Memory layout &amp; assertions</strong>: Within a block, entries group by <code>(scope, schema_id, expiry_minute)</code> (sliding renewal computes <code>last_write + 2h</code> rounded up to a whole minute, so every series in a group shares the exact expiry minute). <code>Stamp</code> holds <code>scope: ScopeId</code> (4 B), <code>schema_id: u32</code> (4 B, filling the prior padding hole), and <code>expiry: i64</code> (8 B); paired with <code>mask: u64</code> (8 B) it forms <code>Group</code>. Under <code>repr(Rust)</code> field offsets are not fixed, but compile-time assertions enforce <code>Stamp = 16 B</code> and <code>Group = 24 B</code>—amortizing a full group to <code>24 / 64 = 0.375 B/series</code> (adversarial worst case: ≤64 groups/block).</li>
+              <li><strong>Sliding renewal &amp; migration cost (baseline <code>e90f052f</code>)</strong>: Under 15 s scrapes, 3 of every 4 writes land in the same expiry minute without moving; series migrate across groups ~once/minute on average, and a whole batch of same-minute already-active series can take a lock-free fast path. Only series silent for a full 2h remain in the old group to be swept; the block object frees only once every group empties. Current implementation stores per-block groups in a linear array (up to 64 groups): when expiries inside a block scatter widely, one migration can scan up to 3 passes of <code>O(G)</code>; when 64 series in a block settle renewals one by one into the same new minute, bucket deduplication adds only 1 block member yet still performs repeated bucket insertions and <code>generation</code> increments; under high cardinality, synchronized renewals or expirations on minute boundaries extend shared cardinality write-lock hold times (WAL flush occurs outside the lock).</li>
+              <li><strong>HashMap baseline</strong>: A naive <code>HashMap&lt;SeriesId, Stamp&gt;</code> requires <code>8 B + 16 B = 24 B</code> per entry (~<code>4.58 MiB</code> raw payload for 200k series before bucket load factor and expiry indexes).</li>
+            </ul>
+          </div>
+          <div class="td-group">
+            <div class="td-group-title">Hourwing Multi-Replica 9×15m Light HLL</div>
+            <ul>
+              <li>In RF=2 clusters replica placement is scheduler-driven rather than strictly 50/50. Each node observes committed prefixes across both local primaries and secondaries outside locks into a <code>9×15m</code> ring (<code>1,024</code> byte registers per slice, ~<code>9 KiB</code> total).</li>
+              <li>Backfills <code>≤ now − 2h</code> are ignored and future timestamps clamp to <code>now</code>. Taking exact primary count as a floor, the node sizes its configured <code>label_cache_bytes</code> via <code>max(16 MiB, 128 B × estimate)</code>. Used strictly for online paging budgets—never for hard quotas, query results, or replication watermarks.</li>
+            </ul>
+          </div>
+          <div class="td-group">
+            <div class="td-group-title">Competitor Source Details (VM v1.158.0-cluster / Prometheus / Mimir)</div>
+            <ul>
+              <li><strong>VM <code>storage/tsid</code> (<code>workingsetcache</code>)</strong>: Off-heap sharded byte cache reducing Go GC pressure; maps <code>MetricNameRaw → TSID</code>, defaulting to ~37% of <code>allowed</code> budget (tunable via <code>-storage.cacheSizeStorageTSID</code>). Rotates cold entries via <code>prev / curr</code> chunks, retaining allocated off-heap pages for reuse rather than promising immediate OS RSS release (p2 single-node snapshot: ~<code>911 / 2,416 MB</code>).</li>
+              <li><strong>VM <code>storage/hour_metric_ids</code></strong>: Two <code>atomic.Pointer[hourMetricIDs]</code> sets (<code>currHourMetricIDs / prevHourMetricIDs</code>, compressed <code>uint64set</code>) skip redundant writes of already-seen hourly <code>MetricID</code>s into per-day <code>IndexDB</code>.</li>
+              <li><strong>References</strong>: <a href="https://github.com/VictoriaMetrics/VictoriaMetrics/blob/v1.158.0-cluster/lib/storage/storage.go#L367" target="_blank" rel="noopener noreferrer">VM v1.158.0-cluster storage.go</a> · <a href="https://github.com/VictoriaMetrics/VictoriaMetrics/blob/v1.158.0-cluster/lib/workingsetcache/cache.go#L165" target="_blank" rel="noopener noreferrer">workingsetcache/cache.go</a> · <a href="https://docs.victoriametrics.com/victoriametrics/faq/#what-is-high-churn-rate" target="_blank" rel="noopener noreferrer">VM High Churn Rate FAQ</a></li>
+              <li><strong>Prometheus / Mimir</strong>: Prometheus uses <code>stripeSeries</code> Go heap Head + <code>m-mapped chunks</code> (~<code>1.5×</code> block compaction); Mimir uses classic replicated Ingesters or Kafka-backed ingest storage building local 2h Heads.</li>
+            </ul>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <section id="t2">
+      <div class="kicker">T2 · Paged Index Runs &amp; Small Read Windows</div>
+      <h2>Paging cold label indexes: move old dictionaries to disk and read in KiB windows</h2>
+      <p class="section-lead">T1 keeps the live roster small, yet retired pods still belong to the label inverted index for the full retention period. Step 2 solves how to keep that growing historical dictionary out of RAM—and how to compact it in the background without pulling cold pages back into resident memory.</p>
+
+      <div class="hw-pair">
+        <div class="hw-card why">
+          <div class="hw-label">How Hourwing solves it</div>
+          <div class="intuition"><b>One-line intuition:</b> Seal the label dictionary by write volume into at most 6 disposable booklets on disk per tablet. When merging cold booklets—as long as a backing file handle exists and reads succeed—flip through each stream in a fixed 4–64 KiB window (falling back to the mapping on error) instead of scanning raw <code>mmap</code> views.</div>
+          <p><strong>Seal by write volume, cap at 6 ephemeral runs per tablet, rebuild cleanly on restart.</strong> New label rows accumulate in an active memory generation and seal by row count (not wall-clock time) into read-only unlinked temporary files on disk. Inside single sealed runs, ordinal posting lists pack into 16-bit IDs (cutting the ordinal section in half compared to 32-bit) and automatically widen to 32-bit once merged past 65,536 rows. Geometric tiered compaction caps each tablet at <strong>≤6 sealed runs</strong>, and the entire structure stays purely volatile—zero WAL or Manifest format changes.</p>
+          <p><strong>Background merges read through fixed small windows, with a safe fallback.</strong> Scanning cold index files sequentially over raw <code>mmap</code> lets kernel readahead populate the page cache (which does not automatically map every page into the process page table, yet eviction remains under kernel control) and can still bloat process file-backed RSS. Whenever a backing file descriptor is present and positional reads succeed, Hourwing’s background cold merges stream through fixed 512 B–64 KiB buffers (falling back to the existing mapping if a read fails), bounding application-side merge buffers to tens of KiB.</p>
+        </div>
+        <div class="hw-card cost">
+          <div class="hw-label">Trade-offs &amp; honest limits</div>
+          <p>① Small-window reads bound application merge buffers; they are <strong>not a hard container RSS cap</strong>. Hot query paths can still briefly pin read-only mappings, and OS page cache plus multi-way buffers still consume memory.</p>
+          <p>② There is <strong>no magic “auto-fallback to RAM”</strong> when disks fill or I/O breaks: positional read errors fall back only to existing mappings, and a full disk still fails durable writes.</p>
+          <p>③ Tiered background merges incur write amplification and temporary disk space (an earlier 10M-series audit recorded ~<code>9.9×</code> cumulative catalog write amplification and <code>27.24 s</code> legacy full-cluster restart rebuild time).</p>
+        </div>
+      </div>
+
+      <div class="viz-card" data-viz="t2">
+        <div class="viz-head">
+          <div class="viz-title">T2 Visualized: ≤6 Ephemeral Runs + Windowed pread vs. Unbounded Full mmap Merge</div>
+          <div class="viz-tabs" role="group" aria-label="Switch T2 comparison view">
+            <button type="button" data-pane="hw" aria-pressed="true">Hourwing: ≤6 Runs + Windowed pread</button>
+            <button type="button" data-pane="mmap" aria-pressed="false">Compare: Unbounded Full mmap Merge</button>
+          </div>
+        </div>
+        <div class="viz-pane active" data-pane="hw" data-label="View 1 / 2 · Hourwing: ≤6 Runs + Windowed pread">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 198" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Unlinked LSM runs and sliding pread window">
+              <defs><marker id="t2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#2f5d9a"/></marker></defs>
+              <rect x="14" y="14" width="424" height="170" rx="10" fill="#f8f8f6" stroke="#7d9bc6" stroke-width="1.2"/>
+              <text x="28" y="36" fill="#1f2328" font-size="11.4" font-weight="700">Volatile Paged Dictionary (unlinked files · zero disk format change)</text>
+              <rect x="28" y="48" width="176" height="58" rx="7" fill="#ffffff" stroke="#d4d5d8"/>
+              <text x="116" y="68" text-anchor="middle" fill="#1f2328" font-size="11.6" font-weight="700">Active RAM Generation</text>
+              <text x="116" y="84" text-anchor="middle" fill="#50545c" font-size="10.6">Base 8,192–65,536 rows</text>
+              <text x="116" y="98" text-anchor="middle" fill="#6b6f77" font-size="9.8">Gen 1 stagger down to 4,096</text>
+              <path d="M204 77 L232 77" stroke="#2f5d9a" stroke-width="1.5" fill="none" marker-end="url(#t2-a)"/>
+              <rect x="236" y="48" width="188" height="58" rx="7" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.3"/>
+              <text x="330" y="68" text-anchor="middle" fill="#2a5288" font-size="11.6" font-weight="700">≤ 6 Sealed Disk Runs</text>
+              <text x="330" y="84" text-anchor="middle" fill="#3d4148" font-size="10.4">16-bit ordinals ≤65,536 rows (½ size)</text>
+              <text x="330" y="98" text-anchor="middle" fill="#50545c" font-size="10.2">Auto-widens to 32-bit on merge</text>
+              <rect x="28" y="118" width="396" height="54" rx="7" fill="#ffffff" stroke="#e6e6e3"/>
+              <text x="40" y="136" fill="#1f2328" font-size="11" font-weight="600">Why cap at 6 runs instead of unbounded levels or an in-place B-Tree?</text>
+              <text x="40" y="152" fill="#50545c" font-size="10.4">• ≤6 sealed runs/tablet keeps metadata/filter/bound budgets bounded</text>
+              <text x="40" y="166" fill="#50545c" font-size="10.4">• Avoids random write amp &amp; B-Tree lock contention; rebuildable on crash</text>
+
+              <rect x="456" y="14" width="370" height="170" rx="10" fill="#fbf8f1" stroke="#b89155" stroke-width="1.2"/>
+              <text x="470" y="36" fill="#7a5520" font-size="11.6" font-weight="700">Background Cold Merge: Fixed Window pread</text>
+              <rect x="470" y="52" width="342" height="32" rx="6" fill="#ffffff" stroke="#eadcb8"/>
+              <rect x="524" y="54" width="84" height="28" rx="4" fill="#b89155"/>
+              <text x="566" y="72" text-anchor="middle" fill="#ffffff" font-size="10.6" font-weight="700">Sliding Win</text>
+              <text x="712" y="72" text-anchor="middle" fill="#6b4a1c" font-size="10.8">Sequential scan on temp file</text>
+              <text x="470" y="106" fill="#7a5520" font-size="11" font-weight="600">• Dir merge: 64 KiB/way · Collision verify: 512 B</text>
+              <text x="470" y="124" fill="#7a5520" font-size="11" font-weight="600">• Label merge: 4 KiB sliding read window</text>
+              <text x="470" y="146" fill="#50545c" font-size="10.8">Skips touching mmap view when FD + pread succeed</text>
+              <text x="470" y="164" fill="#6b4a1c" font-size="10.4">Limit: hot queries can briefly pin; not a container RSS cap</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>At a glance:</strong> Write-volume sealing caps each tablet at <code>≤6</code> on-disk runs with 16-bit ordinals halving the ordinal section for single runs; background merges stream through <code>4–64 KiB</code> positional buffers whenever FD reads succeed (falling back to the mapping on error).</p>
+        </div>
+        <div class="viz-pane" data-pane="mmap" data-label="View 2 / 2 · Compare: Unbounded Full mmap Merge">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 132" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Full mmap merge risk">
+              <rect x="16" y="20" width="256" height="72" rx="8" fill="#fbf3f3" stroke="#c98d96" stroke-width="1.2"/>
+              <text x="144" y="45" text-anchor="middle" fill="#8c3a47" font-size="11.2" font-weight="700">Sequential scan on cold mmap</text>
+              <text x="144" y="64" text-anchor="middle" fill="#50545c" font-size="10.6">Can pull cold pages into RssFile</text>
+              <text x="144" y="81" text-anchor="middle" fill="#6b6f77" font-size="10.2">OS readahead ≠ mapping whole file</text>
+              <rect x="292" y="20" width="256" height="72" rx="8" fill="#fbf8f1" stroke="#b89155" stroke-width="1.2"/>
+              <text x="420" y="45" text-anchor="middle" fill="#7a5520" font-size="11.2" font-weight="700">Kernel owns eviction policy</text>
+              <text x="420" y="64" text-anchor="middle" fill="#50545c" font-size="10.6">DB cannot force timely page drop</text>
+              <text x="420" y="81" text-anchor="middle" fill="#6b6f77" font-size="10.2">MADV_DONTNEED is weak on macOS</text>
+              <rect x="568" y="20" width="256" height="72" rx="8" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+              <text x="696" y="45" text-anchor="middle" fill="#2a5288" font-size="11.2" font-weight="700">Hourwing: bounded pread</text>
+              <text x="696" y="64" text-anchor="middle" fill="#3d4148" font-size="10.6">64 KiB / 4 KiB / 512 B buffers</text>
+              <text x="696" y="81" text-anchor="middle" fill="#50545c" font-size="10.2">Avoids faulting mmap views in merges</text>
+              <text x="16" y="114" fill="#6b6f77" font-size="11">Note: KiB-scale pread bounds merge buffers and avoids mmap faults, but still requires Linux cgroup v2 tests to verify container limits.</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>Why avoid raw <code>mmap</code> in merges?</strong> Touching mapped views during sequential merges can inflate file-backed RSS under kernel eviction policy; positional reads lock application merge buffers into KiB windows.</p>
+        </div>
+      </div>
+
+      <div class="sub-kicker">Reference Comparison · How the three mature systems handle it</div>
+      <div class="compare-matrix">
+        <div class="cm-head">
+          <div>System</div>
+          <div>How existing systems handle it</div>
+          <div>Pain points &amp; limits</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">VictoriaMetrics</span>
+            <span class="cm-sub"><code>v1.158.0-cluster</code></span>
+          </div>
+          <div class="cm-how">Persists inverted indexes in a custom LSM structure, relying on OS page cache alongside multiple application caches.</div>
+          <div class="cm-gap">Under high churn, off-heap caches and OS page cache compete inside the same container budget; cold index misses fall back to disk and lift tail cost.</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">Prometheus TSDB</span>
+          </div>
+          <div class="cm-how">Each 2-hour persisted block ships its own index file, usually memory-mapped so the OS pages it on demand.</div>
+          <div class="cm-gap">Wide cross-block scans over mapped indexes can elevate file-backed RSS, with page eviction governed by the kernel rather than the engine.</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">Grafana Mimir</span>
+          </div>
+          <div class="cm-how">Compactor merges object-store blocks while Store-Gateways range-read block indexes to build compact local index-headers loaded on demand.</div>
+          <div class="cm-gap">Avoids pinning full indexes in RAM, at the cost of object-store read latency, gateway cache management, and compaction pipeline complexity.</div>
+        </div>
+      </div>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span>Expand: Engineering &amp; Source Verification Details · Ephemeral LSM constants, pread windows &amp; write amp</span>
+          <span class="td-sum-hint">Constants · Windows · Write Amp</span>
+        </summary>
+        <div class="td-body">
+          <div class="td-group">
+            <div class="td-group-title">Hourwing Unlinked LSM (nlink==0) &amp; Positional Read Windows</div>
+            <ul>
+              <li><strong>Tiering parameters</strong>: Active generation seals at a base threshold of <code>8,192–65,536</code> rows (staggered zero-based generation 1 can go down to <code>4,096</code> rows). Compile-time assertion <code>GENERATION_ROWS &lt;= u16::MAX + 1</code> lets single-run <strong>ordinal posting sections use <code>u16</code> instead of <code>u32</code></strong> (halving the ordinal section, not the whole file), automatically widening to <code>u32</code> once merged past <code>65,536</code> rows. Geometric merging caps each tablet at <code>MAX_LABEL_RUNS = 6</code>, with dedicated filter budgets, in-page multi-label intersection, and filter-quota reclamation—zero WAL/Manifest changes.</li>
+              <li><strong>Positional read windows (<code>copy_at</code> / <code>pread</code>)</strong>: Directory merge <code>64 KiB</code>/way, hash-collision check <code>512 B</code>, label-index merge <code>4 KiB</code> (hot queries may still briefly pin read-only <code>mmap</code> views; on Darwin, <code>MADV_DONTNEED</code> is advisory only). On positional I/O error the path falls back only to copying the existing mapping; a full disk still fails durable writes.</li>
+              <li><strong>Observed write amp &amp; rebuild time</strong>: Earlier 10M-series audit recorded ~<code>9.9×</code> cumulative catalog write amplification (<code>10,284.9 / 1,041.8 MiB</code>) and <code>27.24 s</code> legacy full-cluster restart rebuild.</li>
+            </ul>
+          </div>
+          <div class="td-group">
+            <div class="td-group-title">Peer Internals</div>
+            <ul>
+              <li><strong>VM</strong>: Custom LSM <code>lib/mergeset</code> backing <code>IndexDB</code>, paired with OS page cache, <code>workingsetcache</code>-backed <code>storage/tsid</code> and <code>indexdb/tagFiltersLoops</code>, plus <code>lrucache</code>-backed <code>indexdb/tagFiltersToMetricIDs</code>.</li>
+              <li><strong>Prometheus</strong>: Independent <code>index</code> file per 2h block mapped via <code>mmap</code>, exposing <code>RssFile</code> during wide scans.</li>
+              <li><strong>Mimir</strong>: Compactor merges object-store blocks; Store-Gateway range-reads block indexes to build on-demand local <code>index-header</code> files.</li>
+            </ul>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <section id="t3">
+      <div class="kicker">T3 · Slot-Local ID-Range Pruning</div>
+      <h2>Skipping dead runs safely without ever dropping a resurrected pod</h2>
+      <p class="section-lead">Moving old dictionaries to disk saves RAM, but if every 5-minute dashboard still probes all 6 old runs, query latency climbs anyway. Step 3 solves how to skip irrelevant runs—and the entire challenge lies in the word “safely.”</p>
+
+      <div class="hw-pair">
+        <div class="hw-card why">
+          <div class="hw-label">How Hourwing solves it</div>
+          <div class="intuition"><b>One-line intuition:</b> Check each booklet’s page-number range before opening it. If the last 5 minutes of data only touched series #460,000–#520,000, an old booklet covering #1–#320,000 doesn’t even need to be opened.</div>
+          <p><strong>Why can’t we just skip old runs by creation time?</strong> Because a long-lived pod born three days ago (say, series #42) can still report fresh metrics every 15 seconds today. Its label entry lives in Day 1’s sealed run. Skipping that run because its creation timestamp is three days old would silently drop a healthy live pod.</p>
+          <p><strong>Prune by slot-local ID-range intersection instead—zero missed series.</strong> Within each slot, Hourwing assigns series IDs monotonically and stores each sealed run’s per-slot <code>[min_local, max_local]</code> bounds. Before querying a 5-minute window, Hourwing unions the slot bounds of all selected data parts and visible staging buffers, then intersects them against each sealed run. Completely disjoint old runs are skipped safely. If old series #42 wrote any visible sample in those 5 minutes, its slot’s query bounds automatically include #42 (leaving the lower bound untouched if an even smaller ID is already present), guaranteeing Run #1 is probed—with no need to re-register long-lived pods every UTC day.</p>
+        </div>
+        <div class="hw-card cost">
+          <div class="hw-label">Trade-offs &amp; honest limits</div>
+          <p>① This is <strong>not “always 100% skip”</strong> and not a single O(1) check. Wide time ranges, backflow from an old pod (widening a slot’s range whenever it was not already covered), or mixed-generation writes can drop the skip rate so multiple—or even all—sealed runs get probed.</p>
+          <p>② Precisely stated, it <strong>only excludes provably disjoint runs</strong>. T2’s hard cap of <code>≤6</code> sealed runs per tablet bounds the worst-case number of runs probed, though work inside each probed run still depends on the matching posting-list length.</p>
+        </div>
+      </div>
+
+      <div class="viz-card" data-viz="t3">
+        <div class="viz-head">
+          <div class="viz-title">T3 Interactive Diagram: Safe Disjoint Skip vs. Long-Lived Pod Backflow</div>
+          <div class="viz-tabs" role="group" aria-label="Switch T3 scenario">
+            <button type="button" data-pane="normal" aria-pressed="true">Scenario A: Steady Rotation (Disjoint Skip)</button>
+            <button type="button" data-pane="backflow" aria-pressed="false">Scenario B: Old Pod Backflow (Auto-Widens)</button>
+          </div>
+        </div>
+        <div class="viz-pane active" data-pane="normal" data-label="Scenario A · Steady Rotation (Disjoint Skip)">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="SlotLocalBounds range pruning under steady rotation">
+              <text x="16" y="22" fill="#1f2328" font-size="11.2" font-weight="700">Single slot example (1-based monotonic IDs; both views share the exact same scale):</text>
+              <line x1="20" y1="42" x2="820" y2="42" stroke="#d4d5d8" stroke-width="1.5"/>
+              <text x="20" y="36" fill="#6b6f77" font-size="11">1</text>
+              <text x="287" y="36" fill="#6b6f77" font-size="11">200,000</text>
+              <text x="553" y="36" fill="#6b6f77" font-size="11">400,000</text>
+              <text x="774" y="36" fill="#6b6f77" font-size="11">600,000</text>
+
+              <rect x="20" y="54" width="107" height="34" rx="6" fill="#f2f2ef" stroke="#d4d5d8" stroke-dasharray="4 3"/>
+              <text x="73" y="69" text-anchor="middle" fill="#6b6f77" font-size="10.6" font-weight="600">Run #1 Skip</text>
+              <text x="73" y="82" text-anchor="middle" fill="#9a9ea6" font-size="9.8">[1, 80000]</text>
+
+              <rect x="131" y="54" width="129" height="34" rx="6" fill="#f2f2ef" stroke="#d4d5d8" stroke-dasharray="4 3"/>
+              <text x="195" y="69" text-anchor="middle" fill="#6b6f77" font-size="10.6" font-weight="600">Run #2 Skip</text>
+              <text x="195" y="82" text-anchor="middle" fill="#9a9ea6" font-size="9.8">[80001, 180000]</text>
+
+              <rect x="264" y="54" width="183" height="34" rx="6" fill="#f2f2ef" stroke="#d4d5d8" stroke-dasharray="4 3"/>
+              <text x="355" y="69" text-anchor="middle" fill="#6b6f77" font-size="10.6" font-weight="600">Run #3 Skip</text>
+              <text x="355" y="82" text-anchor="middle" fill="#9a9ea6" font-size="9.8">[180001, 320000]</text>
+
+              <rect x="580" y="54" width="160" height="34" rx="6" fill="#f1f5fa" stroke="#2f5d9a" stroke-width="1.5"/>
+              <text x="660" y="69" text-anchor="middle" fill="#2a5288" font-size="10.8" font-weight="700">Run #4 Probe</text>
+              <text x="660" y="82" text-anchor="middle" fill="#50545c" font-size="9.8">[420001, 540000]</text>
+
+              <rect x="633" y="106" width="80" height="22" rx="5" fill="#f2f7f6" stroke="#79aba4" stroke-width="1.5"/>
+              <line x1="633" y1="88" x2="633" y2="106" stroke="#79aba4" stroke-width="1.2" stroke-dasharray="3 2"/>
+              <line x1="713" y1="88" x2="713" y2="106" stroke="#79aba4" stroke-width="1.2" stroke-dasharray="3 2"/>
+              <text x="673" y="143" text-anchor="middle" fill="#355f59" font-size="11" font-weight="700">Last 5m IDs [460000, 520000]</text>
+
+              <rect x="20" y="156" width="800" height="32" rx="7" fill="#f8f8f6" stroke="#e6e6e3"/>
+              <text x="34" y="176" fill="#3d4148" font-size="11.2">Two-pointer range check: Runs #1–#3 are completely disjoint from the 5m bounds → skipped safely with no daily re-indexing.</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>At a glance:</strong> Under normal rolling deploys, older dead pods stay in Runs #1–#3, completely disjoint from the last 5 minutes’ active range <code>[460000, 520000]</code>, so queries skip them without touching disk.</p>
+        </div>
+        <div class="viz-pane" data-pane="backflow" data-label="Scenario B · Old Pod Backflow (Auto-Widens)">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Old ID backflow widening SlotLocalBounds">
+              <text x="16" y="22" fill="#8c3a47" font-size="11.2" font-weight="700">Same slot &amp; scale: when Day-1 series #42 writes 1 fresh sample inside the last 5 minutes</text>
+              <line x1="20" y1="42" x2="820" y2="42" stroke="#d4d5d8" stroke-width="1.5"/>
+              <text x="20" y="36" fill="#6b6f77" font-size="11">1</text>
+              <text x="287" y="36" fill="#6b6f77" font-size="11">200,000</text>
+              <text x="553" y="36" fill="#6b6f77" font-size="11">400,000</text>
+              <text x="774" y="36" fill="#6b6f77" font-size="11">600,000</text>
+
+              <rect x="20" y="54" width="107" height="34" rx="6" fill="#fbf3f3" stroke="#c98d96" stroke-width="1.4"/>
+              <text x="73" y="69" text-anchor="middle" fill="#8c3a47" font-size="10.6" font-weight="700">Run #1 Probe</text>
+              <text x="73" y="82" text-anchor="middle" fill="#6b6f77" font-size="9.8">[1, 80000]</text>
+
+              <rect x="131" y="54" width="129" height="34" rx="6" fill="#fbf8f1" stroke="#b89155" stroke-width="1.3"/>
+              <text x="195" y="69" text-anchor="middle" fill="#7a5520" font-size="10.6" font-weight="600">Run #2 Probe</text>
+              <text x="195" y="82" text-anchor="middle" fill="#6b4a1c" font-size="9.8">[80001, 180000]</text>
+
+              <rect x="264" y="54" width="183" height="34" rx="6" fill="#fbf8f1" stroke="#b89155" stroke-width="1.3"/>
+              <text x="355" y="69" text-anchor="middle" fill="#7a5520" font-size="10.6" font-weight="600">Run #3 Probe</text>
+              <text x="355" y="82" text-anchor="middle" fill="#6b4a1c" font-size="9.8">[180001, 320000]</text>
+
+              <rect x="580" y="54" width="160" height="34" rx="6" fill="#f1f5fa" stroke="#2f5d9a" stroke-width="1.4"/>
+              <text x="660" y="69" text-anchor="middle" fill="#2a5288" font-size="10.6" font-weight="700">Run #4 Probe</text>
+              <text x="660" y="82" text-anchor="middle" fill="#50545c" font-size="9.8">[420001, 540000]</text>
+
+              <rect x="20" y="106" width="693" height="28" rx="6" fill="#fbf3f3" stroke="#c98d96" stroke-width="1.4"/>
+              <circle cx="24" cy="120" r="4.5" fill="#a24a57"/>
+              <text x="370" y="124" text-anchor="middle" fill="#8c3a47" font-size="11" font-weight="700">Query range auto-widens to [42, 520000] (covers #42 — zero missed data)</text>
+
+              <rect x="20" y="156" width="800" height="32" rx="7" fill="#fbf8f1" stroke="#eadcb8"/>
+              <text x="34" y="176" fill="#6b4a1c" font-size="11">Correctness first: degrades skip rate rather than ever dropping #42; T2’s ≤6-run cap bounds the worst case.</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>Correctness-first fallback:</strong> As soon as series #42 writes inside the 5-minute window, its slot range covers #42 automatically so Run #1 is guaranteed to be probed. Intermediate Runs #2 and #3 get probed too, bounded by T2’s <code>≤6</code> run cap.</p>
+        </div>
+      </div>
+
+      <div class="sub-kicker">Reference Comparison · How the three mature systems handle it</div>
+      <div class="compare-matrix">
+        <div class="cm-head">
+          <div>System</div>
+          <div>How existing systems handle it</div>
+          <div>Pain points &amp; limits</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">VictoriaMetrics</span>
+            <span class="cm-sub"><code>v1.158.0-cluster</code></span>
+          </div>
+          <div class="cm-how">Splits inverted indexes by UTC day by default and prewarms the next day/month before rollover for fast cross-day pruning.</div>
+          <div class="cm-gap">Very effective across days, but high-frequency deploys within one UTC day stay packed into that day’s index; broad selectors can hit caps, and long-lived series re-register daily.</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">Prometheus TSDB</span>
+          </div>
+          <div class="cm-how">Every block carries a time range, so queries naturally skip blocks outside the query window.</div>
+          <div class="cm-gap">As 2h blocks compact into wider historical blocks, each wide block accumulates more retired identities.</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">Grafana Mimir</span>
+          </div>
+          <div class="cm-how">Filters object-store blocks by time range (whose span widens across 2h / 12h / 24h compaction tiers).</div>
+          <div class="cm-gap">Wider merged blocks expand time bounds, requiring Store-Gateways to range-read remote block indexes and build local index-headers.</div>
+        </div>
+        <div class="cm-note">
+          <span class="cm-note-title">The naive time-bucket trap:</span> Skipping old index files solely by creation time silently misses long-lived series that write new samples today—unless you pay to re-register them every bucket boundary.
+        </div>
+      </div>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span>Expand: Engineering &amp; Source Verification Details · SlotLocalBounds invariant &amp; peer parameters</span>
+          <span class="td-sum-hint">Invariant · Algorithm · Peers</span>
+        </summary>
+        <div class="td-body">
+          <div class="td-group">
+            <div class="td-group-title">Hourwing SlotLocalBounds Range Pruning</div>
+            <ul>
+              <li><strong>Design</strong>: Inspired by Min-Max Zone-Maps and monotonic per-slot <code>local_id</code> assignment (<code>local=0</code> invalid), each sealed run stores sorted per-slot <code>[min_local, max_local]</code> bounds.</li>
+              <li><strong>Correctness invariant</strong>: Queries union the whole-part slot bounds of all time-selected <code>L0/L1</code> parts plus visible <code>staging</code> bounds, then run a two-pointer intersection against each sealed run (<code>a.min &lt;= b.max &amp;&amp; b.min &lt;= a.max</code>). Any old ID with a visible sample in the query window is contained in its selected part or <code>staging</code> bounds (if an even smaller ID already exists in that slot, <code>min_local</code> stays lower), guaranteeing non-empty intersection and zero missed backflow.</li>
+              <li><strong>Degradation</strong>: Wide time ranges, backflow into a slot whose bounds didn’t already cover that old ID, or mixed-generation writes can overlap multiple or all runs; matched runs still walk the shortest posting list and verify remaining matchers (falling back further without equality matchers). T2’s <code>≤6</code> cap bounds probed runs, while per-run work still scales with posting length.</li>
+            </ul>
+          </div>
+          <div class="td-group">
+            <div class="td-group-title">Peer Internals</div>
+            <ul>
+              <li><strong>VM</strong>: Per-UTC-day postings inside monthly partitions, prefilled via <code>updatePerDateData</code> / <code>prefillNextIndexDB</code> (1h ahead); switchable to global index via <code>-disablePerDayIndex</code>; broad queries can hit <code>vmstorage</code> limits or <code>vmselect</code> throttling.</li>
+              <li><strong>Prometheus / Mimir</strong>: Prometheus 2h blocks widen over compaction; Mimir Compactor merges <code>2h/12h/24h</code> tiers and Store-Gateway builds local <code>index-header</code> files via remote range reads.</li>
+            </ul>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <section id="t4">
+      <div class="kicker">T4 · Overlap-Guarded Compaction</div>
+      <h2>Cold/hot isolation: stop packing dead pods and live pods into the same block</h2>
+      <p class="section-lead">T3’s range pruning only works if background compaction doesn’t undo it. If a compactor blindly merges parts purely by time and file size—combining morning’s dead pods with right now’s live pods—T3’s ID bounds stretch wide and live queries end up decompressing pages full of dead series.</p>
+
+      <div class="hw-pair">
+        <div class="hw-card why">
+          <div class="hw-label">How Hourwing solves it</div>
+          <div class="intuition"><b>One-line intuition:</b> Before combining two boxes in the warehouse, check whether they actually hold the same pods. Outside a tiny-part exemption, if overlap falls below roughly one quarter of the smaller side—or if the first box and last box have drifted apart—leave them separate.</div>
+          <p><strong>Estimate baseline scale from short windows, and stay conservative after restart.</strong> Background planning tracks short-span parts (&lt;15 minutes), taking per-bucket maxima averaged across buckets to estimate baseline working-set size and cap merge span. Right after restart, before a baseline is observed, the merge cap stays conservatively pinned to its lowest tier so cold and hot waves don’t get blended prematurely.</p>
+          <p><strong>Double-guard overlap before merging.</strong> Very small parts (where the larger of two parts has &lt;256 series) are exempted to avoid excessive fragmentation. For everything else, compaction applies a heuristic threshold of <strong>roughly one quarter of the smaller side</strong> (e.g., if the smaller side has 7 series, 1 shared series passes)—checking not just adjacent pairs, but also <strong>the first part against the current last part</strong>. That “first-part guard” catches transitive drift during gradual rolling deploys where every adjacent pair overlaps by half yet the head and tail share almost nothing. Even with no file-count pressure, non-cohesive hot/cold windows are rejected; under part pressure, compaction targets older waves away from the active tail.</p>
+        </div>
+        <div class="hw-card cost">
+          <div class="hw-label">What we pay for it</div>
+          <p>① Refusing to mix cold and hot waves leaves noticeably more steady-state parts on disk (same-day runs went from ~130–140 parts up to ~250), adding modest fragmentation and cross-part fan-in overhead.</p>
+          <p>② Computing series-set intersections during merge planning adds a small amount of CPU work.</p>
+          <p>③ Full transparency on attribution: cutting same-day cold Q3 P99 growth from <code>+67.9%</code> to <code>+9.0%</code> and then <code>+1.21%</code> came from multiple stacked fixes—not the overlap guard alone.</p>
+        </div>
+      </div>
+
+      <div class="viz-card" data-viz="t4">
+        <div class="viz-head">
+          <div class="viz-title">T4 Interactive Diagram: How the ~25% Overlap Guard Catches Transitive Churn Drift</div>
+          <div class="viz-tabs" role="group" aria-label="Switch T4 compaction scenario">
+            <button type="button" data-pane="drift" aria-pressed="true">Scenario A: Gradual Churn Chain A→B→C (Blocked)</button>
+            <button type="button" data-pane="steady" aria-pressed="false">Scenario B: High-Overlap Steady Waves (Allowed)</button>
+          </div>
+        </div>
+        <div class="viz-pane active" data-pane="drift" data-label="Scenario A · Gradual Churn Chain A→B→C (First-Part Guard Blocks)">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 198" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="First-part guard blocking transitive drift under gradual churn">
+              <text x="16" y="24" fill="#1f2328" font-size="11.4" font-weight="700">Adjacent-only checks miss transitive drift: each step overlaps, yet A and C barely share pods</text>
+              <rect x="20" y="42" width="184" height="66" rx="8" fill="#f2f2ef" stroke="#6b6f77" stroke-width="1.2"/>
+              <text x="112" y="64" text-anchor="middle" fill="#1f2328" font-size="11.6" font-weight="700">First Part A</text>
+              <text x="112" y="82" text-anchor="middle" fill="#50545c" font-size="10.8">Series {1..1000}</text>
+              <text x="112" y="98" text-anchor="middle" fill="#6b6f77" font-size="10.6">Retired wave</text>
+              <rect x="278" y="42" width="184" height="66" rx="8" fill="#fbf8f1" stroke="#b89155" stroke-width="1.2"/>
+              <text x="370" y="64" text-anchor="middle" fill="#7a5520" font-size="11.6" font-weight="700">Adjacent Part B</text>
+              <text x="370" y="82" text-anchor="middle" fill="#6b4a1c" font-size="10.8">Series {501..1500}</text>
+              <text x="370" y="98" text-anchor="middle" fill="#3f7a72" font-size="10.6">A ∩ B = 500 ≥ 250 ✓</text>
+              <rect x="536" y="42" width="184" height="66" rx="8" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+              <text x="628" y="64" text-anchor="middle" fill="#2a5288" font-size="11.6" font-weight="700">Active Tail C</text>
+              <text x="628" y="82" text-anchor="middle" fill="#3d4148" font-size="10.8">Series {901..1900}</text>
+              <text x="628" y="98" text-anchor="middle" fill="#3f7a72" font-size="10.6">B ∩ C = 600 ≥ 250 ✓</text>
+
+              <line x1="204" y1="75" x2="274" y2="75" stroke="#3f7a72" stroke-width="1.5"/>
+              <text x="239" y="69" text-anchor="middle" fill="#3f7a72" font-size="10.6" font-weight="700">Adj ✓</text>
+              <line x1="462" y1="75" x2="532" y2="75" stroke="#3f7a72" stroke-width="1.5"/>
+              <text x="497" y="69" text-anchor="middle" fill="#3f7a72" font-size="10.6" font-weight="700">Adj ✓</text>
+
+              <path d="M112 108 Q370 156 628 108" stroke="#a24a57" stroke-width="1.8" stroke-dasharray="5 3" fill="none"/>
+              <rect x="206" y="124" width="328" height="28" rx="6" fill="#fbf3f3" stroke="#c98d96"/>
+              <text x="370" y="142" text-anchor="middle" fill="#8c3a47" font-size="11.2" font-weight="700">First-part guard blocks: A ∩ C = 100 &lt; ⌊1000/4⌋ (250) ✗</text>
+
+              <rect x="734" y="42" width="92" height="106" rx="8" fill="#f8f8f6" stroke="#e6e6e3"/>
+              <text x="780" y="66" text-anchor="middle" fill="#1f2328" font-size="10.8" font-weight="700">Rule</text>
+              <text x="780" y="86" text-anchor="middle" fill="#50545c" font-size="10">Larger side</text>
+              <text x="780" y="100" text-anchor="middle" fill="#2a5288" font-size="10.6" font-weight="700">&lt; 256 exempt</text>
+              <text x="780" y="120" text-anchor="middle" fill="#6b6f77" font-size="9.8">~25% heuristic</text>
+              <text x="780" y="133" text-anchor="middle" fill="#6b6f77" font-size="9.8">threshold</text>
+
+              <text x="20" y="182" fill="#50545c" font-size="11">Effect: prevents cold/hot mixing, keeps T3 bounds tight, and avoids wasted decompression inside 48 KiB target pages.</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>At a glance:</strong> Even when A∩B is 50% and B∩C is 60%, once A∩C drops below the ~25% heuristic of the smaller side (outside the &lt;256-series exemption), the first-part guard stops the merge from pulling retired waves into the active tail.</p>
+        </div>
+        <div class="viz-pane" data-pane="steady" data-label="Scenario B · High-Overlap Steady Waves (Passes Overlap Check)">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 144" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="High-overlap steady waves passing the overlap check">
+              <rect x="20" y="24" width="176" height="58" rx="8" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+              <text x="108" y="48" text-anchor="middle" fill="#1f2328" font-size="11.6" font-weight="700">Part A (&lt;15m span)</text>
+              <text x="108" y="68" text-anchor="middle" fill="#50545c" font-size="10.8">Series {1..1000}</text>
+              <rect x="224" y="24" width="176" height="58" rx="8" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+              <text x="312" y="48" text-anchor="middle" fill="#1f2328" font-size="11.6" font-weight="700">Part B (&lt;15m span)</text>
+              <text x="312" y="68" text-anchor="middle" fill="#50545c" font-size="10.8">850 overlap with A (85%)</text>
+              <rect x="428" y="24" width="176" height="58" rx="8" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+              <text x="516" y="48" text-anchor="middle" fill="#1f2328" font-size="11.6" font-weight="700">Part C (&lt;15m span)</text>
+              <text x="516" y="68" text-anchor="middle" fill="#50545c" font-size="10.8">≥750 overlap with A &amp; B</text>
+              <rect x="632" y="24" width="188" height="58" rx="8" fill="#2f5d9a"/>
+              <text x="726" y="48" text-anchor="middle" fill="#ffffff" font-size="11.6" font-weight="700">Overlap check passes</text>
+              <text x="726" y="67" text-anchor="middle" fill="#dde6f2" font-size="10.2">Still gated by base window &amp; budgets</text>
+              <text x="20" y="114" fill="#50545c" font-size="11.2">Why not require 90%? Normal deploys routinely cycle 10–20% of pods; ~25% lets steady compaction run while splitting sharp churn waves.</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>Why not set the bar at 90%?</strong> Routine deploys cycle 10–20% of pods; the ~<code>25%</code> heuristic lets steady waves pass overlap checks (still subject to baseline-window and budget limits) while splitting major churn boundaries.</p>
+        </div>
+      </div>
+
+      <div class="sub-kicker">Reference Comparison · How the three mature systems handle it</div>
+      <div class="compare-matrix">
+        <div class="cm-head">
+          <div>System</div>
+          <div>How existing systems handle it</div>
+          <div>Pain points &amp; limits</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">VictoriaMetrics</span>
+            <span class="cm-sub"><code>v1.158.0-cluster</code></span>
+          </div>
+          <div class="cm-how">Stores data in monthly partitions and continuously merges parts by size policy without tracking series overlap between adjacent parts.</div>
+          <div class="cm-gap">Under same-day churn, widening daily postings plus size-driven merges can slow short-window cold queries (cross-day queries benefit strongly from per-day pruning and stayed error-free).</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">Prometheus TSDB</span>
+          </div>
+          <div class="cm-how">Compacts initial 2-hour blocks up a fixed time-tier ladder regardless of whether heavy churn happened between adjacent windows.</div>
+          <div class="cm-gap">Wider historical blocks mix dead and live series, increasing block size and local scan overhead.</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">Grafana Mimir</span>
+          </div>
+          <div class="cm-how">Compactor merges object-store blocks along default <code>2h / 12h / 24h</code> tiers driven by time and size rather than series overlap.</div>
+          <div class="cm-gap">Merging across churn waves widens block spans and increases Store-Gateway index range reads and chunk scanning.</div>
+        </div>
+        <div class="cm-note">
+          <span class="cm-note-title">Our 12/18 baseline wake-up call:</span> Before adding the overlap guard, blind merges packed dead waves into the active tail, pushing same-day cold P99 growth to <strong>Q1 +14.9% / Q2 +53.7% / Q3 +67.9%</strong>.
+        </div>
+      </div>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span>Expand: Engineering &amp; Source Verification Details · Base window W, overlap formula &amp; part-count cost</span>
+          <span class="td-sum-hint">Formula · Exemption · Part Stats</span>
+        </summary>
+        <div class="td-body">
+          <div class="td-group">
+            <div class="td-group-title">Baseline Window W &amp; Cohesion Guard</div>
+            <ul>
+              <li><strong>Base window <code>W</code></strong>: Online planning pairs a 2h tier tracker (<code>ScopeTierTracker</code>) with an independent 15m estimator (<code>TabletScopeWindows</code>) that collects parts spanning <code>&lt;15m</code>, takes per-bucket maxima, and averages up to 8 buckets (rounded up, capped at 4,096 groups) to obtain <code>W</code>. After restart, before <code>W</code> is observed, online merge bounds stay conservatively at <code>1×</code>.</li>
+              <li><strong>Overlap formula</strong>: Exempted when the larger of the two parts has <code>&lt;256</code> series (not total tenant active count). Otherwise requires intersection ≥ <code>max(1, ⌊smaller / 4⌋)</code> (so for smaller=7, intersection=1 passes). Checks both adjacent (<code>parts[end-2]</code> vs. <code>part</code>) and first-part (<code>first</code> vs. <code>part</code>) cohesion; rejects non-cohesive windows even without memory/file pressure; under part pressure, tries older waves that avoid the active tail subject to remaining budgets.</li>
+              <li><strong>Observed trajectory &amp; part-count trade-off</strong>: Pre-12/18 merges caused 5-minute queries to decompress more <code>48 KiB</code> (pre-compression target) Zstd data pages stuffed with dead series (<code>B1a</code> cold P99 growth <code>Q1 +14.9% / Q2 +53.7% / Q3 +67.9%</code>, later converging across multi-stage fixes to <code>+9.0% → +1.21%</code>). Steady-state <code>l1_parts</code> cost under same-day <code>B1a</code>: single run <code>143 → 251</code>, 3-pair median <code>131 → 254</code>.</li>
+            </ul>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <section id="t5">
+      <div class="kicker">T5 · Spillable Retry Receipts</div>
+      <h2>Taming the write-retry ledger: keep 10-minute dedup without hoarding RAM</h2>
+      <p class="section-lead">Once series rosters and label indexes were under control, one last hidden RAM leak showed up in write deduplication: to detect network retries safely without duplicate writes, Hourwing keeps per-replica sub-batch receipts for 10 minutes by default (subject to entry/memory caps under extreme ingest). Under heavy writes, holding all of those receipts in RAM quietly ate tens of megabytes.</p>
+
+      <div class="hw-pair">
+        <div class="hw-card why">
+          <div class="hw-label">How Hourwing solves it</div>
+          <div class="intuition"><b>One-line intuition:</b> Stop piling 10 minutes of replica sub-batch receipts in RAM. Once a tablet’s hot drawer hits the spill threshold and passes cleanliness checks, trim RAM down to the newest 128 receipts (e.g., 511 receipts won’t spill yet), pack older receipts into shared temp files, and put a tiny Bloom filter out front so normal new writes skip disk lookups in one glance.</div>
+          <p><strong>No cheating by slashing the 10-minute dedup window.</strong> Deduplication operates per tablet-replica sub-batch with a default 10-minute TTL, guarded by entry and logical-byte caps (extreme ingest can still evict early). Only when a tablet’s hot table reaches <strong>≥512 receipts</strong>, stays chronologically ordered with no pending mutations, and spills cleanly does RAM trim down to the latest <strong>128 receipts</strong> (511 receipts will not trigger a spill). Each maintenance pass packs up to 32 tablets’ cold receipts into a single shared temporary file to conserve file descriptors. In 10× dev runs, roughly <strong>96%–98%</strong> of cold receipts moved out of RAM.</p>
+          <p><strong>Exact lookup, fast bulk eviction, intact dedup contract.</strong> When a client retries an older sub-batch and misses the hot table, Hourwing scans cold segments from newest to oldest: a Bloom negative skips that segment’s disk I/O immediately; a Bloom positive runs a windowed binary search on the 12-byte hash index and reads 0 or more matching 92-byte receipt records, verifying the full key and tombstone flag before comparing the payload digest. Cold records sort ascending by composite expiry key (ties allowed), so once an entire head segment expires under clean preconditions, it pops in bulk without rewriting temp files.</p>
+        </div>
+        <div class="hw-card cost">
+          <div class="hw-label">What we pay for it</div>
+          <p>① <strong>Neither “zero cost” nor “one extra 64 KiB read.”</strong> A Bloom false positive or genuine cold retry triggers multiple small-window binary searches plus 92-byte record verifications for matching candidates, adding disk reads and lock contention.</p>
+          <p>② The ledger remains bounded by entry and logical-memory limits (extreme ingest can still evict early), and bulk head-segment pop requires whole-segment expiry plus clean tombstone state.</p>
+          <p>③ S3’s steady-state RSS gains are the combined result of T1–T5 together, not spillable receipts alone.</p>
+        </div>
+      </div>
+
+      <div class="viz-card" data-viz="t5">
+        <div class="viz-head">
+          <div class="viz-title">T5 Interactive Diagram: Four Paths Through the Hot Table, Bloom Filter &amp; Cold Segments</div>
+          <div class="viz-tabs" role="group" aria-label="Switch T5 lookup path">
+            <button type="button" data-pane="hot" aria-pressed="true">① Hot Table Hit</button>
+            <button type="button" data-pane="miss" aria-pressed="false">② Bloom Negative Skip</button>
+            <button type="button" data-pane="hit" aria-pressed="false">③ Bloom Positive Verify</button>
+            <button type="button" data-pane="evict" aria-pressed="false">④ Expiry &amp; Bulk Pop</button>
+          </div>
+        </div>
+        <div class="viz-pane active" data-pane="hot" data-label="Path ① · Hot Table Hit">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 162" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="RetryLedger hot table hit path">
+              <defs><marker id="t5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#2f5d9a"/></marker></defs>
+              <rect x="14" y="24" width="166" height="66" rx="8" fill="#2b2f36"/>
+              <text x="97" y="51" text-anchor="middle" fill="#f8f8f6" font-size="11.6" font-weight="700">Replica Sub-Batch</text>
+              <text x="97" y="71" text-anchor="middle" fill="#d4d5d8" font-size="10.6">scope_id + sub_batch_id</text>
+              <path d="M180 57 L214 57" stroke="#2f5d9a" stroke-width="1.8" fill="none" marker-end="url(#t5-g)"/>
+              <rect x="218" y="24" width="244" height="66" rx="8" fill="#f1f5fa" stroke="#2f5d9a" stroke-width="1.6"/>
+              <text x="340" y="46" text-anchor="middle" fill="#2a5288" font-size="11.4" font-weight="700">RAM Hot Table (Hit ✓)</text>
+              <text x="340" y="64" text-anchor="middle" fill="#3d4148" font-size="10.4">Trims to latest 128 after clean spill</text>
+              <text x="340" y="79" text-anchor="middle" fill="#2f5d9a" font-size="9.4">Valid+match→replay / mismatch→err / expired→fresh</text>
+              <rect x="486" y="24" width="340" height="66" rx="8" fill="#f8f8f6" stroke="#d4d5d8" stroke-dasharray="4 3"/>
+              <text x="656" y="53" text-anchor="middle" fill="#6b6f77" font-size="11.2">Cold disk segments (Bloom + 12 B idx + 92 B rec) untouched</text>
+              <text x="656" y="73" text-anchor="middle" fill="#9a9ea6" font-size="10.4">Scanned newest→oldest only on hot-table miss</text>
+              <text x="14" y="122" fill="#50545c" font-size="11">Why not drop old receipts or scan the WAL? Dropping breaks the 10m retry contract; reverse-scanning truncated sequential WALs is untenable.</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>Path 1 (Hot hit):</strong> Once spill preconditions pass, the hot table trims to the latest 128 receipts (e.g. 511 won’t spill yet); hits verify expiry and payload digest immediately with zero disk I/O.</p>
+        </div>
+        <div class="viz-pane" data-pane="miss" data-label="Path ② · Bloom Negative Skips Segment">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 162" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="RetryLedger Bloom negative skipping disk segment">
+              <defs><marker id="t5-g2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#2f5d9a"/></marker></defs>
+              <rect x="14" y="24" width="154" height="66" rx="8" fill="#f2f2ef" stroke="#d4d5d8"/>
+              <text x="91" y="51" text-anchor="middle" fill="#1f2328" font-size="11.6" font-weight="700">Hot Table Miss</text>
+              <text x="91" y="71" text-anchor="middle" fill="#6b6f77" font-size="9.6">Scan newest→oldest</text>
+              <path d="M168 57 L200 57" stroke="#2f5d9a" stroke-width="1.6" fill="none" marker-end="url(#t5-g2)"/>
+              <rect x="204" y="24" width="242" height="66" rx="8" fill="#f1f5fa" stroke="#2f5d9a" stroke-width="1.6"/>
+              <text x="325" y="48" text-anchor="middle" fill="#2a5288" font-size="11.2" font-weight="700">Segment Bloom Negative (Skip ✓)</text>
+              <text x="325" y="66" text-anchor="middle" fill="#3d4148" font-size="10.4">~2 B/entry (64 B–64 KiB cap/segment)</text>
+              <text x="325" y="81" text-anchor="middle" fill="#2f5d9a" font-size="10.2">Skips this segment’s 12 B &amp; 92 B reads</text>
+              <rect x="470" y="24" width="356" height="66" rx="8" fill="#fbf8f1" stroke="#b89155" stroke-width="1.2"/>
+              <text x="648" y="51" text-anchor="middle" fill="#7a5520" font-size="11.4" font-weight="700">Continue checking remaining older segments</text>
+              <text x="648" y="71" text-anchor="middle" fill="#6b4a1c" font-size="10.4">Stops at first valid hit; one negative skips only its own segment</text>
+              <text x="14" y="122" fill="#50545c" font-size="11">Precision note: after a hot miss, segments are checked newest→oldest until a valid match is found; a Bloom negative skips only that segment.</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>Path 2 (Bloom negative):</strong> Almost all fresh writes skip disk reads at the ~<code>2 B/entry</code> per-segment Bloom filter and continue writing normally.</p>
+        </div>
+        <div class="viz-pane" data-pane="hit" data-label="Path ③ · Bloom Positive Verification">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 166" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="RetryLedger Bloom positive binary search and record verify">
+              <defs><marker id="t5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#b89155"/></marker></defs>
+              <rect x="14" y="22" width="166" height="72" rx="8" fill="#fbf8f1" stroke="#b89155" stroke-width="1.3"/>
+              <text x="97" y="48" text-anchor="middle" fill="#7a5520" font-size="11.4" font-weight="700">① Bloom Positive</text>
+              <text x="97" y="67" text-anchor="middle" fill="#6b4a1c" font-size="10.4">True retry or false positive</text>
+              <path d="M180 58 L208 58" stroke="#b89155" stroke-width="1.6" fill="none" marker-end="url(#t5-a)"/>
+              <rect x="212" y="22" width="286" height="72" rx="8" fill="#fbf8f1" stroke="#b89155" stroke-width="1.3"/>
+              <text x="355" y="45" text-anchor="middle" fill="#7a5520" font-size="11.2" font-weight="700">② Windowed Binary Search (12 B idx)</text>
+              <text x="355" y="63" text-anchor="middle" fill="#6b4a1c" font-size="10.4">Filters by hash &amp; chrono_idx ≥ head</text>
+              <text x="355" y="80" text-anchor="middle" fill="#6b4a1c" font-size="10.2">Reads 0+ matching candidates only</text>
+              <path d="M498 58 L526 58" stroke="#b89155" stroke-width="1.6" fill="none" marker-end="url(#t5-a)"/>
+              <rect x="530" y="22" width="296" height="72" rx="8" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.3"/>
+              <text x="678" y="44" text-anchor="middle" fill="#2a5288" font-size="11" font-weight="700">③ Read 92 B Record: Full Key + Tombstone</text>
+              <text x="678" y="62" text-anchor="middle" fill="#3d4148" font-size="10.2">If unexpired check SHA-256; expired → fresh</text>
+              <text x="678" y="79" text-anchor="middle" fill="#2f5d9a" font-size="10.2">Match → replay receipt · Mismatch → error</text>
+              <text x="14" y="126" fill="#50545c" font-size="10.6">So a Bloom hit is not “one extra 64 KiB read”—it is binary search probes on 12 B index slots + 92 B reads for 0+ candidates (4,048 B seq buffer).</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>Path 3 (Bloom positive):</strong> Binary-searches the <code>12 B</code> hash index through small reads, then reads <code>92 B</code> records for matching candidates, checking full key and tombstones before comparing payload digests.</p>
+        </div>
+        <div class="viz-pane" data-pane="evict" data-label="Path ④ · Expiry &amp; Bulk Head-Segment Pop">
+          <div class="viz-svg">
+            <svg viewBox="0 0 840 162" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="RetryLedger chronological eviction and whole-segment pop">
+              <text x="16" y="24" fill="#1f2328" font-size="11.2" font-weight="700">92 B records sort ascending by (expires_at, insert_seq, key) — ties allowed</text>
+              <rect x="16" y="38" width="194" height="46" rx="6" fill="#f2f2ef" stroke="#d4d5d8" stroke-dasharray="4 3"/>
+              <text x="113" y="58" text-anchor="middle" fill="#6b6f77" font-size="11.2">Skipped prefix (head→)</text>
+              <text x="113" y="74" text-anchor="middle" fill="#9a9ea6" font-size="10.2">Advances on TTL or cap</text>
+              <rect x="214" y="38" width="352" height="46" rx="6" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.3"/>
+              <text x="390" y="57" text-anchor="middle" fill="#2a5288" font-size="11" font-weight="700">Active range [head .. count) (may hold tombstones)</text>
+              <text x="390" y="74" text-anchor="middle" fill="#50545c" font-size="10.4">Evicts on 10m TTL or 65,536-entry / 8 MiB cap</text>
+              <rect x="574" y="38" width="250" height="46" rx="6" fill="#f2f7f6" stroke="#79aba4" stroke-width="1.2"/>
+              <text x="699" y="57" text-anchor="middle" fill="#355f59" font-size="11" font-weight="700">Bulk segment-pop rules</text>
+              <text x="699" y="74" text-anchor="middle" fill="#50545c" font-size="10.2">Full segment expired + no paged tombstones</text>
+              <text x="16" y="116" fill="#50545c" font-size="11">Eviction advances the head pointer without rewriting temp files; once a full head segment expires with clean tombstone state, it drops in O(1).</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>Path 4 (Sequential eviction &amp; bulk pop):</strong> Chronological ordering lets eviction advance a head pointer without rewriting temp files, and drops entire expired head segments once preconditions hold.</p>
+        </div>
+      </div>
+
+      <div class="sub-kicker">Reference Comparison · How the three mature systems handle it</div>
+      <div class="compare-matrix two-col">
+        <div class="cm-head">
+          <div>System</div>
+          <div>How existing systems handle it</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">VictoriaMetrics</span>
+            <span class="cm-sub"><code>v1.158.0-cluster</code></span>
+          </div>
+          <div class="cm-how">Does not keep a replica sub-batch receipt ledger; deduplicates by configured interval (our benchmark verified <code>1ms</code> dedup configured on <code>vmselect</code>).</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">Prometheus TSDB</span>
+          </div>
+          <div class="cm-how">No separate batch-level receipt ledger; rejects conflicting values at identical series+timestamp directly.</div>
+        </div>
+        <div class="cm-row">
+          <div class="cm-sys">
+            <span class="cm-name">Grafana Mimir</span>
+          </div>
+          <div class="cm-how">Separates write acknowledgement, HA replica dedup, and compactor block dedup; does not expose Hourwing’s replica sub-batch exact-receipt contract.</div>
+        </div>
+        <div class="cm-note">
+          <span class="cm-note-title">Hourwing’s own bill to pay:</span> None of the three reference systems maintain an equivalent replica sub-batch receipt ledger. Earlier Hourwing builds held all 10-minute receipts in RAM (~<code>~50 MiB</code> design estimate at 10× prefill), raising baseline steady RSS until T5 spilled them out.
+        </div>
+      </div>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span>Expand: Engineering &amp; Source Verification Details · RetryLedger spill contract, byte layout &amp; pop rules</span>
+          <span class="td-sum-hint">600s TTL · 12 B / 92 B · Peers</span>
+        </summary>
+        <div class="td-body">
+          <div class="td-group">
+            <div class="td-group-title">Hourwing RetryLedger Contract &amp; Spilling</div>
+            <ul>
+              <li><strong>Contract scope</strong>: Keys on per-tablet-replica <code>scope_id + sub_batch_id</code> (not unconditional whole-HTTP-request idempotency). Default TTL <code>600,000 ms</code> (10m), bounded by <code>65,536</code> entries / <code>8 MiB</code> logical cap (billed at <code>80 B/entry</code>), so extreme ingest can evict early. Prior all-RAM <code>RetryLedgerBase</code> estimated ~<code>~50 MiB</code> under 10× prefill.</li>
+              <li><strong>Spill &amp; packing (<code>RetryLedgerPageBatch</code>)</strong>: Triggers only when a tablet’s hot table has <code>≥512</code> entries, stays chronologically ordered, and has no pending mutations, planning to trim RAM down to the latest 128 entries. Each maintenance pass packs up to 32 tablets’ cold receipts into one shared unlinked page; installation holds an exclusive lock and verifies no pending writes plus unique reference ownership. 10× dev runs paged out ~<code>96%–98%</code> of cold receipts.</li>
+              <li><strong>Lookup &amp; exact I/O</strong>: Hot hits check expiry and <code>payload_sha256</code> (expired → <code>Fresh</code>, matching → replay receipt, mismatch → error). Hot misses scan segments newest→oldest and stop on the first valid hit; per-segment Bloom uses ~<code>2 B/entry</code> (<code>64 B–64 KiB</code> budget; <code>64 KiB</code> is the filter cap only). Bloom positives binary-search <code>12 B</code> <code>(key_hash: u64, chrono_idx: u32)</code> slots via <code>copy_at</code>, then read <code>92 B</code> records for 0+ candidates matching hash and <code>chrono_idx &gt;= head</code>, checking full key and tombstones before comparing <code>payload_sha256</code> (sequential scan buffer <code>4,048 B</code>).</li>
+              <li><strong>Chronological eviction</strong>: <code>92 B</code> records sort ascending by <code>(expires_at, insert_seq, key)</code> (ties allowed); unskipped range is <code>[head .. count)</code> (may still hold tombstones). Fast bulk head-segment pop requires whole-segment expiry and zero global paged tombstones.</li>
+              <li><strong>Peer note</strong>: Our VM control run verified <code>1ms</code> deduplication configured on <code>vmselect</code>.</li>
+            </ul>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <section id="revert">
+      <div class="kicker">03 · Engineering Postmortems</div>
+      <h2>Five expensive lessons</h2>
+      <p class="section-lead">None of this landed cleanly on the first try. Below are five real mistakes recorded in Hourwing’s engineering logs—covering a reverted optimization, a small-file explosion, a compression cliff, an unwired code path, and a 6-hour soak failure that took two stages to fix. Lessons 1–4 are concise summaries; Lesson 5 gets a full postmortem.</p>
+
+      <div class="lesson">
+        <div class="lesson-head"><span class="lesson-no">Lesson 1</span><h3>An internal counter dropped 99.9% while real RAM jumped +14.96%</h3><span class="lesson-tag">Step 1 · Reverted by hand</span></div>
+        <div class="beat"><span class="beat-label">What we thought</span><p>Our time index unpinned mappings right after each query, making an internal “logical unmapped bytes” counter look alarming (<code>81,876 MiB</code> on warm runs; <code>123.5 GB</code> under another tally). It looked like obvious waste, so we deferred unmapping to a background sweep.</p></div>
+        <div class="beat"><span class="beat-label">What data said</span><p>That noisy counter plummeted <strong>99.9%</strong> (<code>81,876 → 64 MiB</code>), yet 10× query P99 improved by only <strong>1.0%–7.5%</strong>—missing our 10% keep bar—while ~<code>61 MiB</code> of paged bounds sat pinned in RAM, pushing <strong>same-scale 10× steady RSS up +14.96%</strong> and lifting 1×→10× growth to <strong>+28.29%</strong>. We reverted it on the spot.</p></div>
+        <div class="beat rule"><span class="beat-label">The rule we kept</span><p>Never optimize a local counter; judge every change by end-to-end gain and a hard ≤5% regression bar.</p></div>
+      </div>
+
+      <div class="lesson">
+        <div class="lesson-head"><span class="lesson-no">Lesson 2</span><h3>Slow trickle writes spawned 104,581 files and triggered HTTP 503</h3><span class="lesson-tag">Early Ubuntu/ext4 experiment</span></div>
+        <div class="beat"><span class="beat-label">What we thought</span><p>We usually stress peak throughput, yet what actually broke the node was a slow, steady trickle. An early 4-hour live-scrape dev test (not formal acceptance) kept flushing tiny shard files at low ingest rate.</p></div>
+        <div class="beat"><span class="beat-label">What data said</span><p>Four hours produced <strong>104,581 files (104,137 tiny data parts)</strong>, inflating allocated disk space to <strong><code>74.6 B/sample</code></strong> (vs. <code>2.2 B/sample</code> pre-merge on VM) until queries failed with <code>503 Too many open files</code>. Adding cross-tenant round-robin compaction (the re-test probe also raised FD limits) brought file count back to <code>670</code> (<code>302</code> data parts). Using the same sample denominator across two scopes: <strong>total allocated disk HW <code>3.83</code> vs. VM <code>1.57 B/sample</code>; raw data payload HW <code>1.57</code> vs. VM <code>1.24 B/sample</code></strong>.</p></div>
+        <div class="beat rule"><span class="beat-label">The rule we kept</span><p>Low-rate long tails trigger small-file storms faster than peak throughput; always separate total allocated blocks from raw payload when comparing disk bytes.</p></div>
+      </div>
+
+      <div class="lesson">
+        <div class="lesson-head"><span class="lesson-no">Lesson 3</span><h3>Raising the leaf threshold and Zstd level cut catalog data packs by 6.7×</h3><span class="lesson-tag">Tiny leaves + low compression</span></div>
+        <div class="beat"><span class="beat-label">What we set</span><p>Early builds capped catalog leaf pages too low (<code>24 KiB</code>) and had not yet turned on Zstd level ≥3 for catalog data packs.</p></div>
+        <div class="beat"><span class="beat-label">What data said</span><p>Once 32 tablets holding 6,443 multi-label series (~<code>31 KiB</code> raw per tablet) crossed that threshold, a single node shattered into <strong>2,128 tiny leaves averaging 315 B each</strong>. Compression ratio collapsed to <code>1.28×</code>, 53-byte object headers alone burned ~<code>110.1 KiB/node</code>, and data packs swelled to <code>2.31×</code> VM’s index (<code>309.2 B/series</code>). With zero format changes, raising the cap back to <code>64 KiB</code> and enabling Zstd ≥3 cut data packs by <strong>6.7×</strong> down to <strong><code>46.4 B/series</code> (<code>0.346×</code> VM)</strong>.</p></div>
+        <div class="beat rule"><span class="beat-label">The rule we kept</span><p>Always test split thresholds and compression tiers on real multi-label workloads—and never conflate data-pack bytes with total catalog disk usage.</p></div>
+      </div>
+
+      <div class="lesson">
+        <div class="lesson-head"><span class="lesson-no">Lesson 4</span><h3>Unit tests were all green—because the feature wasn’t wired in</h3><span class="lesson-tag">Unwired entry + fallback bug</span></div>
+        <div class="beat"><span class="beat-label">What we thought</span><p>Our tenant tier classifier shipped with green unit tests, so we assumed it was running in production loops.</p></div>
+        <div class="beat"><span class="beat-label">What data said</span><p>Debugging revealed two separate bugs: the main loop never called the observation entry point, and whenever baseline window <code>W</code> was absent, the planner fell back to average part series (not just on restart). Combined, they pushed many tenants into wide merges and contributed heavily to early same-day cold Q3 regression (<code>+67.9%</code>), which later multi-stage fixes brought down to <code>+9.0%</code> and <code>+1.21%</code>.</p></div>
+        <div class="beat rule"><span class="beat-label">The rule we kept</span><p>Green unit tests don’t prove live execution—pair every policy with end-to-end benchmarks and runtime metric assertions.</p></div>
+      </div>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span>Expand: Engineering &amp; Source Verification Details · Lessons 1–4 commits &amp; paths</span>
+          <span class="td-sum-hint">Commits · Paths · Exact Numbers</span>
+        </summary>
+        <div class="td-body">
+          <ul>
+            <li><strong>Lesson 1</strong>: <code>SeriesTimeIndex</code> immediately calls <code>unpin()</code> on query exit; logical unmap accounting lives in <code>hourwing/engine/crates/hourwing-faultfs/src/pages.rs:105–109</code>.</li>
+            <li><strong>Lesson 2</strong>: Faulty revision <code>a02073d</code>, logged in <code>docs/evidence/2026-12-13-product-path-disk-bytes.md</code> (early Ubuntu/ext4 experiment, not formal acceptance); error was <code>/api/v1/series</code> <code>503 Too many open files (os error 24)</code>; fixed in <code>445a0ba</code> (including <code>46a45a4</code> cross-tenant round-robin compaction).</li>
+            <li><strong>Lesson 3</strong>: Early W2c had <code>adaptive_leaf_bytes = 24 KiB</code> without Zstd ≥3 on <code>data_packs</code>; header cost was <code>53 × 2,128 = 112,784 B</code> (~<code>110.1 KiB/node</code>). Raising to <code>64 KiB</code> + Zstd ≥3 brought <code>data_packs</code> to <code>46.4 B/series = 0.346×</code> VM <code>indexdb</code> (joint effect of both changes, not total catalog size).</li>
+            <li><strong>Lesson 4</strong>: <code>ScopeTierClassifier</code> was never wired into <code>product.rs</code> main loop + unobserved <code>W</code> fell back to <code>avg_part_series</code> (two independent bugs).</li>
+          </ul>
+        </div>
+      </details>
+
+      <div id="lesson5" class="lesson5-box">
+        <div class="lesson5-head">
+          <span class="lesson5-tag">Lesson 5 · Full Postmortem</span>
+          <span class="lesson5-tag fix">Zero Disk Format Changes · Two-Stage Fix</span>
+          <span class="lesson5-tag dev">macOS 144-Round Self-Test · Awaits Formal 3×2h &amp; Linux Re-Test</span>
+        </div>
+        <h3 class="lesson5-title">Fixed IDs sailed through 6 hours; rotating IDs spiked to a 154.7 MiB hot tail</h3>
+        <p class="lesson5-sub">Postmortem of the 3×2h rotating-ID soak failure and our two-stage fix</p>
+
+        <h4>Act 1 · Symptom: five calm hours, then a late-hour climb</h4>
+        <p>On mainline <code>e90f052f</code> during a 6-hour wall-clock soak (3×2h, 3 nodes RF=2, 64 tablets, 90k hot series + 10k cold points/round), the <strong>fixed-ID cohort</strong> was rock steady: last-184-round cold/hot tail spans stayed at <strong><code>21.7 / 25.8 MiB</code></strong>—well below our <code>64 MiB</code> budget—with 4/4 restart audits passing with zero errors.</p>
+        <p>Under the exact same configuration with continuously rotating pod IDs (3.773M unique series total), the first five hours looked identical—then everything broke loose after round 318. Over the final 184 rounds, cold tail span climbed to <strong><code>86.7 MiB</code></strong> (<code>252.6 → 339.3 MiB</code>) and hot tail span surged to <strong><code>154.7 MiB</code></strong> (<code>245.3 → 400.0 MiB</code>), failing the formal soak. Our earlier 12-minute (144-round) quick soak hadn’t caught it because it only reached 2 sealed label runs per replica—never crossing the 6-run merge wall—and lacked per-kind file-descriptor telemetry.</p>
+
+        <h4>Act 2 · Root-cause breakdown: two bottlenecks exposed across long and short runs</h4>
+        <div class="onion">
+          <div class="onion-step">
+            <b class="st">① Lockstep 6-run merge pulse across 128 replicas</b>
+            All 128 replicas (64 tablets × 2) started together under balanced load, hitting the <code>MAX_LABEL_RUNS = 6</code> ceiling in lockstep around hour five. First, concurrent hot-write maintenance spiked round 351 (<code>r351</code>) by <code>73 MiB</code> hot-vs-cold; then rounds <code>r356–364</code> triggered synchronized 6→1 merges across all 128 replicas, aggravated by an old scheduler bug that omitted merged source-run rows from its merge budget.
+          </div>
+          <div class="onion-step">
+            <b class="st">② Parallel 144-round observations: 843 live bounds FDs &amp; 706k remaps</b>
+            Once Stage 1 added per-kind telemetry, 144-round tests surfaced two striking facts side by side: first, out of <code>1,281</code> live FDs across three nodes, time-bounds paging (<code>bounds</code>) held <strong><code>843</code> FDs (65.8%)</strong>—repeated spilling kept triggering a 0.75× low-water cut (~<code>334 KiB</code> FDs), while mixing short-lived L0 and long-lived L1 pages in the same file prevented old FDs from closing; second, the old paged bounds reader pinned mappings on lookup and retired pages only on last unpin, logging <strong><code>733k</code> pins and <code>706k</code> successful macOS remaps</strong> over 144 rounds (not 1-to-1).
+            <span class="aside">Scope note: Both the 843 live FDs and 706k remaps are parallel observations from 144-round branch runs, not proven sole causes of the 6h failure. Because mainline 3×2h lacked per-kind FD counters, “hitting the 1,024 per-node soft FD cap in hour 6 and losing backing FDs” remains an <strong>unverified hypothesis</strong> until we re-run the formal 3×2h soak.</span>
+          </div>
+        </div>
+
+        <figure class="diagram-box diagram-compact">
+          <svg viewBox="0 0 920 206" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Rotating soak breakdown, unverified FD hypothesis, and two-stage fix">
+            <defs>
+              <marker id="arr-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#a24a57"/>
+              </marker>
+              <marker id="arr-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#b89155"/>
+              </marker>
+              <marker id="arr-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#2f5d9a"/>
+              </marker>
+            </defs>
+            <rect x="10" y="14" width="200" height="62" rx="9" fill="#fbf3f3" stroke="#c98d96" stroke-width="1.2"/>
+            <text x="110" y="37" text-anchor="middle" fill="#8c3a47" font-size="11.2" font-weight="700">Low-water cuts + L0/L1 mix</text>
+            <text x="110" y="57" text-anchor="middle" fill="#50545c" font-size="10.6">144r bounds = 843/1,281 FDs</text>
+
+            <rect x="236" y="14" width="212" height="62" rx="9" fill="#fbf8f1" stroke="#b89155" stroke-width="1.2" stroke-dasharray="4 3"/>
+            <text x="342" y="37" text-anchor="middle" fill="#7a5520" font-size="11" font-weight="700">Hypothesis: 3×2h nears FD cap</text>
+            <text x="342" y="57" text-anchor="middle" fill="#6b4a1c" font-size="10.4">Unmeasured in 3×2h · unit repro’d</text>
+
+            <rect x="474" y="14" width="210" height="62" rx="9" fill="#fbf3f3" stroke="#c98d96" stroke-width="1.2"/>
+            <text x="579" y="37" text-anchor="middle" fill="#8c3a47" font-size="11" font-weight="700">r318–360 touched + 6-run pulse</text>
+            <text x="579" y="57" text-anchor="middle" fill="#50545c" font-size="10.4">12.8→109.8 MiB · 128-rep wave</text>
+
+            <rect x="710" y="14" width="200" height="62" rx="9" fill="#a24a57"/>
+            <text x="810" y="37" text-anchor="middle" fill="#ffffff" font-size="11.2" font-weight="700">r185–368 span &gt; 64 MiB</text>
+            <text x="810" y="57" text-anchor="middle" fill="#f6e3e5" font-size="10.6">Cold 86.7 / Hot 154.7 MiB</text>
+
+            <path d="M210 45 L232 45" stroke="#b89155" stroke-width="1.5" stroke-dasharray="4 2" fill="none" marker-end="url(#arr-a)"/>
+            <path d="M448 45 L470 45" stroke="#b89155" stroke-width="1.5" stroke-dasharray="4 2" fill="none" marker-end="url(#arr-a)"/>
+            <path d="M684 45 L706 45" stroke="#a24a57" stroke-width="1.6" fill="none" marker-end="url(#arr-r)"/>
+
+            <rect x="10" y="114" width="276" height="76" rx="9" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+            <text x="148" y="137" text-anchor="middle" fill="#2a5288" font-size="11.4" font-weight="700">Stage 1: Stagger + Shared Batch FDs</text>
+            <text x="148" y="156" text-anchor="middle" fill="#3d4148" font-size="10.4">Dir &amp; Label share 1 FD per batch</text>
+            <text x="148" y="174" text-anchor="middle" fill="#50545c" font-size="10">Gen 0 full · Gen 1 phased · old runs billed</text>
+
+            <rect x="322" y="114" width="358" height="76" rx="9" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+            <text x="501" y="137" text-anchor="middle" fill="#2a5288" font-size="11.4" font-weight="700">Stage 2: Bounds Chunked pread + Shared Pack</text>
+            <text x="501" y="156" text-anchor="middle" fill="#3d4148" font-size="10.2">16/4 KiB pread when FD+untouched (pin fallback)</text>
+            <text x="501" y="174" text-anchor="middle" fill="#50545c" font-size="10.2">Separate L0/L1 sub-maps + lock-free repack</text>
+
+            <rect x="710" y="114" width="200" height="76" rx="9" fill="#2f5d9a"/>
+            <text x="810" y="137" text-anchor="middle" fill="#ffffff" font-size="11.2" font-weight="700">144-Round Dev Self-Test</text>
+            <text x="810" y="156" text-anchor="middle" fill="#dde6f2" font-size="10.2">bounds FD 843→24 · remap→0</text>
+            <text x="810" y="174" text-anchor="middle" fill="#dde6f2" font-size="10.2">Tail 37.5/40.8 · awaits 3×2h</text>
+
+            <path d="M286 152 L318 152" stroke="#2f5d9a" stroke-width="1.6" fill="none" marker-end="url(#arr-g)"/>
+            <path d="M680 152 L706 152" stroke="#2f5d9a" stroke-width="1.6" fill="none" marker-end="url(#arr-g)"/>
+          </svg>
+          <figcaption>Figure 2: Observed 3×2h tail overrun, unverified FD-ceiling hypothesis (dashed), and zero-format-change two-stage remediation. Bottom-right numbers are macOS 144-round paired dev self-tests, pending formal 3×2h and Linux re-runs.</figcaption>
+        </figure>
+
+        <h4>Act 3 · Fix: two stages, zero disk-format changes</h4>
+        <p>Before coding, we ruled out two tempting shortcuts: <strong>don’t blindly crank up the FD limit</strong> (it competes with client sockets and data files while leaving lockstep merges and 706k remaps untouched), and <strong>don’t redesign persisted disk formats</strong> (every bug lived in volatile temp-page lifecycles and cold reads; zero format changes also kept the fix branch conflict-free against five parallel branches).</p>
+        <ul>
+          <li><strong>Stage 1 (Phase staggering &amp; shared batch FDs)</strong>: Keep zero-based Generation 0 full-width, phase-stagger Generation 1 per tablet, then return to full width from Generation 2 onward to break up lockstep merges (verified spreading an 8-replica repro across ≥3 waves). Bill merged old runs properly inside the merge scheduler while letting oversized head tasks proceed solo to avoid starvation, and share one FD per batch for directory and label seals. In 144-round self-tests, label-heap span dropped <strong><code>58.9%</code></strong> and telemetry pinpointed the bounds FD pileup.</li>
+          <li><strong>Stage 2 (Split L0/L1 sub-mappings + chunked cold pread + lock-free repack)</strong>: Place short-lived L0 and long-lived L1 bounds into separate page-aligned sub-mappings inside one shared batch FD so dead L0 slices free immediately, backed by lock-free repacking to consolidate fragments. On cold bounds reads—whenever a backing FD exists and the mapping is untouched—switch to <code>16 KiB</code> / <code>4 KiB</code> windowed positional reads (falling back to <code>pin</code> on error or missing FD). In 144-round dev self-tests, live bounds FDs dropped from <code>843</code> to <strong><code>24</code> (−97.2%)</strong>, the 706k remaps dropped to zero (in that 144-round run), and rotating hot/cold tail spans fell to <strong><code>37.5 / 40.8 MiB</code></strong>.</li>
+        </ul>
+
+        <div class="viz-card viz-compact" data-viz="l5">
+          <div class="viz-head">
+            <div class="viz-title">Two-Stage Diagram: Stage 2 (L0/L1 Split + 16 KiB pread) vs. Stage 1 (Stagger + Diagnostics)</div>
+            <div class="viz-tabs" role="group" aria-label="Switch Lesson 5 stage view">
+              <button type="button" data-pane="s2" aria-pressed="true">Stage 2: Bounds Split &amp; Chunked pread</button>
+              <button type="button" data-pane="s1" aria-pressed="false">Stage 1: Stagger &amp; FD Bottleneck Exposed</button>
+            </div>
+          </div>
+          <div class="viz-pane active" data-pane="s2" data-label="Stage 2 · Bounds Split &amp; Chunked pread">
+            <div class="viz-svg">
+              <svg viewBox="0 0 840 212" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Stage 2 SeriesTimeSharedPack and chunked cold copy_at">
+                <defs><marker id="l5-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1L10 5L0 9z" fill="#2f5d9a"/></marker></defs>
+                <rect x="14" y="14" width="468" height="184" rx="10" fill="#f8f8f6" stroke="#7d9bc6" stroke-width="1.2"/>
+                <text x="28" y="36" fill="#1f2328" font-size="11.2" font-weight="700">Shared Pack Batch → 1 backing FD when captured</text>
+                <text x="28" y="53" fill="#50545c" font-size="10.4">Up to 4 page-aligned independent sub-mappings per sweep, freed on last ref:</text>
+                <rect x="28" y="64" width="102" height="44" rx="6" fill="#f2f2ef" stroke="#d4d5d8" stroke-dasharray="4 3"/>
+                <text x="79" y="83" text-anchor="middle" fill="#6b6f77" font-size="11.2" font-weight="700">l0_heap</text>
+                <text x="79" y="99" text-anchor="middle" fill="#9a9ea6" font-size="9.6">Frees on last ref</text>
+                <rect x="138" y="64" width="102" height="44" rx="6" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+                <text x="189" y="83" text-anchor="middle" fill="#2a5288" font-size="11.2" font-weight="700">l1_heap</text>
+                <text x="189" y="99" text-anchor="middle" fill="#50545c" font-size="9.6">Kept separately</text>
+                <rect x="248" y="64" width="106" height="44" rx="6" fill="#f2f2ef" stroke="#d4d5d8" stroke-dasharray="4 3"/>
+                <text x="301" y="83" text-anchor="middle" fill="#6b6f77" font-size="11.2" font-weight="700">l0_repack</text>
+                <text x="301" y="99" text-anchor="middle" fill="#9a9ea6" font-size="9.6">Frees on last ref</text>
+                <rect x="362" y="64" width="106" height="44" rx="6" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+                <text x="415" y="83" text-anchor="middle" fill="#2a5288" font-size="11.2" font-weight="700">l1_repack</text>
+                <text x="415" y="99" text-anchor="middle" fill="#50545c" font-size="9.6">Splits contiguous</text>
+
+                <rect x="28" y="122" width="440" height="62" rx="7" fill="#ffffff" stroke="#e6e6e3"/>
+                <text x="40" y="141" fill="#1f2328" font-size="11" font-weight="700">Lock-free grouped repack (8 MiB soft budget · 64 KiB copy_at)</text>
+                <text x="40" y="158" fill="#50545c" font-size="10.4">Order: uncaptured FD → fragmented (live&lt;50%, waste≥256 KiB) → small (&lt;4 MiB)</text>
+                <text x="40" y="174" fill="#2a5288" font-size="10.4">Swaps under write lock → old FD closes once last ref drops (FD 843→24)</text>
+
+                <rect x="498" y="14" width="328" height="184" rx="10" fill="#f2f7f6" stroke="#79aba4" stroke-width="1.2"/>
+                <text x="662" y="36" text-anchor="middle" fill="#355f59" font-size="11.4" font-weight="700">Chunked Cold pread for Bounds</text>
+                <text x="662" y="54" text-anchor="middle" fill="#50545c" font-size="10.4">Used when backing FD exists &amp; untouched</text>
+                <rect x="514" y="66" width="296" height="34" rx="6" fill="#ffffff" stroke="#cfe2de"/>
+                <text x="662" y="81" text-anchor="middle" fill="#1f2328" font-size="10.6">Seq scan: 16 KiB aligned buffer (no mmap touch)</text>
+                <text x="662" y="95" text-anchor="middle" fill="#6b6f77" font-size="9.8">Falls back to pin on error or missing FD</text>
+                <rect x="514" y="106" width="296" height="32" rx="6" fill="#ffffff" stroke="#cfe2de"/>
+                <text x="662" y="126" text-anchor="middle" fill="#1f2328" font-size="10.6">Point cache: 16 KiB mutex window</text>
+                <rect x="514" y="146" width="296" height="36" rx="6" fill="#3f7a72"/>
+                <text x="662" y="164" text-anchor="middle" fill="#ffffff" font-size="10.6" font-weight="700">Existence probe: 4 KiB stack buffer</text>
+                <text x="662" y="177" text-anchor="middle" fill="#dcebe8" font-size="9.8">144r pin_as_ref / retouch / remap_ok → 0</text>
+              </svg>
+            </div>
+            <p class="viz-cap"><strong>Stage 2 takeaway:</strong> Separate L0/L1 sub-mappings plus <code>8 MiB</code> lock-free repacking cut live <code>bounds</code> FDs from <code>843 → 24</code> (−97.2%) and end-of-run logical <code>mapped_bytes</code> by <code>69.9%</code>, while chunked cold pread zeroed out <code>pin_as_ref / retouch / remap_ok</code> across all 144 rounds.</p>
+          </div>
+          <div class="viz-pane" data-pane="s1" data-label="Stage 1 · Stagger &amp; FD Bottleneck Exposed">
+            <div class="viz-svg">
+              <svg viewBox="0 0 840 168" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Stage 1 fixes and exposed bounds bottleneck">
+                <rect x="14" y="16" width="398" height="136" rx="10" fill="#f1f5fa" stroke="#7d9bc6" stroke-width="1.2"/>
+                <text x="28" y="37" fill="#2a5288" font-size="11.2" font-weight="700">Stage 1: Stagger, Scheduler Fix &amp; Shared Batch FDs</text>
+                <text x="28" y="58" fill="#3d4148" font-size="10.6">• Per-kind telemetry: live maps / FDs / pins / remaps</text>
+                <text x="28" y="77" fill="#3d4148" font-size="10.6">• Dir &amp; Label share 1 FD per batch separately</text>
+                <text x="28" y="96" fill="#3d4148" font-size="10.4">• Gen 0 full, Gen 1 staggered across phases 0..7 (≥4,096 rows)</text>
+                <text x="28" y="115" fill="#3d4148" font-size="10.4">• Regular merge budget bills old runs (solo escape for huge head)</text>
+                <text x="28" y="136" fill="#2a5288" font-size="10.4" font-weight="700">8-rep repro spread ≥3 waves · 144r label heap span −58.9%</text>
+
+                <rect x="426" y="16" width="400" height="136" rx="10" fill="#fbf3f3" stroke="#c98d96" stroke-width="1.2"/>
+                <text x="440" y="37" fill="#8c3a47" font-size="11.2" font-weight="700">What Stage 1 Telemetry Exposed Immediately</text>
+                <text x="440" y="61" fill="#50545c" font-size="10.4">• Continuous spill kept hitting 0.75× budget → tiny ~334 KiB FDs</text>
+                <text x="440" y="83" fill="#50545c" font-size="10.4">• L0 &amp; L1 shared 1 file → surviving L1 pinned retired L0’s FD</text>
+                <text x="440" y="105" fill="#50545c" font-size="10.4">• End of 144r: bounds held 843/1,281 live FDs (27.4% of cap)</text>
+                <text x="440" y="128" fill="#8c3a47" font-size="10.4" font-weight="700">• 144r logged 733,360 pin_as_ref &amp; 705,870 Darwin remap_ok</text>
+              </svg>
+            </div>
+            <p class="viz-cap"><strong>Stage 1 payoff:</strong> Broke the 8-replica repro into ≥3 waves and cut 144-round label-heap span by <code>58.9%</code> (<strong>128-replica 3×2h impact still pending re-test</strong>), while exposing the exact bounds-FD bottleneck that drove Stage 2.</p>
+          </div>
+        </div>
+
+        <div class="callout">
+          <strong>Observed side effect: rotating cold-wave write P99 (<code>cold_p99_ms</code>) moved from <code>157.51 → 148.90 ms</code></strong>
+          <p>To be precise about what this measures: <code>cold_p99_ms</code> is the <strong>P99 wave latency for writing 10k cold points through ACK</strong> (500 ms scheduling budget; live readback runs after timing), not PromQL cold-query latency. Over 144 rounds Stage 2 executed <code>900,583</code> cold <code>bounds</code> positional reads (<code>2,582,643</code> including live readback) while zeroing out <code>706k</code> Darwin remaps; rotating wave P99 went from <code>157.51</code> to <code>148.90 ms</code> and fixed went from <code>164.83</code> to <code>155.78 ms</code>. Because we haven’t isolated page-cache hit rates or fault counts yet, we record this strictly as an observation without claiming causation.</p>
+        </div>
+
+        <h4>144-Round Paired Self-Test (Mainline → Stage 1 → Stage 2)</h4>
+        <div class="table-guide"><strong>How to read this table:</strong> Three matched 144-round runs on the same host and config. Watch the first two rows—<strong>hot/cold tail span</strong> (target ≤64 MiB, lower is flatter)—and the middle rows showing <strong>live <code>bounds</code> FDs and remap count</strong> dropping from 843 → 24 and 706k → 0.</div>
+        <p class="table-note"><span class="data-tag">macOS dev</span> Single-host macOS 144-round paired dev self-test (3 nodes RF=2, 64 tablets, <code>--node-target-mib 256</code>, 90k hot IDs + 10k cold points/round). Not formal acceptance; awaits 3×2h real-time soak and Linux bare-metal re-runs.</p>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>144-Round Paired Metric (macOS dev self-test)</th>
+                <th>Mainline<br><code>e90f052f</code></th>
+                <th>Stage 1<br><code>d24ce6a5</code></th>
+                <th>Stage 2<br><code>22258f5e</code></th>
+                <th>Delta vs. Stage 1 / Mainline</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Rotating hot tail span (r73–144, target ≤64 MiB)</td>
+                <td class="num">56.4 MiB</td>
+                <td class="num">42.7 MiB</td>
+                <td class="num win">37.5 MiB</td>
+                <td>−5.2 MiB (−12.2%) / −18.9 MiB (−33.5%)</td>
+              </tr>
+              <tr>
+                <td>Rotating cold tail span (r73–144, target ≤64 MiB)</td>
+                <td class="num">51.8 MiB</td>
+                <td class="num">45.2 MiB</td>
+                <td class="num win">40.8 MiB</td>
+                <td>−4.4 MiB (−9.7%) / −11.0 MiB (−21.2%)</td>
+              </tr>
+              <tr>
+                <td>Fixed hot / cold tail span (r73–144)</td>
+                <td class="num">36.2 / 35.0 MiB</td>
+                <td class="num">33.9 / 40.6 MiB</td>
+                <td class="num win">28.8 / 30.4 MiB</td>
+                <td>Both compressed near ~30 MiB</td>
+              </tr>
+              <tr>
+                <td>Rotating / fixed cold-wave write P99 (<code>cold_p99_ms</code>, 500 ms budget)</td>
+                <td class="num">153.50 / 158.44 ms</td>
+                <td class="num">157.51 / 164.83 ms</td>
+                <td class="num win">148.90 / 155.78 ms</td>
+                <td>−8.61 / −9.05 ms (observation only; cause unisolated)</td>
+              </tr>
+              <tr>
+                <td>Rotating <code>tail L</code> (label heap span)</td>
+                <td class="num">28.61 MiB</td>
+                <td class="num">11.75 MiB</td>
+                <td class="num win">11.61 MiB</td>
+                <td>−59.4% vs. mainline (128-rep 3×2h pending)</td>
+              </tr>
+              <tr>
+                <td><code>bounds</code> live FDs (end total / sum of per-node peaks, not simultaneous peak)</td>
+                <td class="num">Not split</td>
+                <td class="num bad">843 (peak sum 845)</td>
+                <td class="num win">24 (peak sum 37)</td>
+                <td><strong>−97.2% (35× drop)</strong>; ~8 FDs/node avg</td>
+              </tr>
+              <tr>
+                <td><code>bounds mapped_bytes</code> (end total / sum of per-node peaks; logical map ≠ RSS)</td>
+                <td class="num">Not split</td>
+                <td class="num">275.15 / 275.56 MiB</td>
+                <td class="num win">82.76 / 101.74 MiB</td>
+                <td>End total <strong>−69.9%</strong> (~192.4 MiB less logical map)</td>
+              </tr>
+              <tr>
+                <td><code>bounds touched_bytes</code> (end total / sum of per-node peaks)</td>
+                <td class="num">Not split</td>
+                <td class="num">0.00 / 7.11 MiB</td>
+                <td class="num win">0.00 / 0.00 MiB</td>
+                <td>Zero touches end-to-end</td>
+              </tr>
+              <tr>
+                <td><code>bounds</code> <code>pin_as_ref</code> / <code>retouch</code> / <code>remap_ok</code></td>
+                <td class="num">Not split</td>
+                <td class="num bad">733,360 / 704,873 / 705,870</td>
+                <td class="num win">0 / 0 / 0</td>
+                <td><strong>100% eliminated</strong></td>
+              </tr>
+              <tr>
+                <td><code>bounds</code> <code>copy_at_ok</code> (r144 end / incl. live readback)</td>
+                <td class="num">Not split</td>
+                <td class="num">0</td>
+                <td class="num">900,583 / 2,582,643</td>
+                <td>0 short reads, 0 missing-FD fallbacks, 0 <code>uncaptured</code></td>
+              </tr>
+              <tr>
+                <td>3-node total live FDs / soft cap (end of r144)</td>
+                <td class="num">Not split</td>
+                <td class="num">1,281 / 3,072 (41.7%)</td>
+                <td class="num win">448 / 3,072 (14.6%)</td>
+                <td>368-round projection: ~20–30 bounds FDs/node</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4>Remaining trade-offs &amp; open gates</h4>
+        <ul>
+          <li><strong>Syscall volume under tight page cache</strong>: Stage 2 ran <code>900,583</code> cold positional reads over 144 rounds (<code>2,582,643</code> with live readback). In a memory-constrained Linux container where page-cache misses hit real disk, latency and IOPS must be verified on Linux bare metal.</li>
+          <li><strong>macOS gains do not transfer directly to Linux</strong>: macOS retires pages via remapping, whereas Linux uses <code>madvise</code>; neither latency nor RSS deltas on Darwin can be extrapolated blindly to Linux.</li>
+          <li><strong>Repacking write amplification</strong>: Our design estimate budgets ~<code>~1.75×</code> extra ephemeral-page write amplification for repacking (not yet measured separately), alongside added watermark and lock-free swap complexity.</li>
+          <li><strong>Formal 3×2h &amp; independent acceptance still ahead</strong>: Rotating cold-tail slope over 144 rounds is still <code>+0.2278 MiB/round</code> (down from Stage 1’s <code>0.291</code>); whether 368 rounds (6 hours) stays firmly ≤<code>64 MiB</code> must be settled by formal 3×2h runs and Linux verification on the merged release candidate.</li>
+        </ul>
+
+        <details class="tech-detail">
+          <summary>
+            <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span>Expand: Engineering &amp; Source Verification Details · 3×2h evidence, OS page retirement &amp; exact thresholds</span>
+            <span class="td-sum-hint">Commits · OS Retire · Thresholds</span>
+          </summary>
+          <div class="td-body">
+            <div class="td-group">
+              <div class="td-group-title">3×2h Evidence &amp; FD Cap Derivation</div>
+              <ul>
+                <li><strong>3×2h parameters</strong>: <code>e90f052f</code> ran <code>368 × 60 s = 6h08m</code> (103k unique fixed IDs; 3.773M unique rotating IDs / 7.546M RF=2 catalog entries). The 144-round quick soak (1.531M unique IDs) only reached <code>lbl_img = 256</code> (2 sealed runs/replica).</li>
+                <li><strong>6-run resonance</strong>: At <code>r320</code> all 128 replicas hit <code>MAX_LABEL_RUNS = 6</code> (<code>lbl_img = 768</code>); <code>r320–356</code> lifted <code>label_index_heap</code> from <code>28.4 → 55.4 MiB</code>; <code>r351</code> spiked <code>73 MiB</code> hot-vs-cold (<code>400.0 vs 327.0 MiB</code>); <code>r356–364</code> ran synchronized 6→1 merges (<code>lbl_img: 768 → 128</code>). The old scheduler omitted merged source runs from its row count, letting an 8-replica deterministic repro schedule <code>458,752</code> input rows in one step (far above the <code>65,536</code> regular cap).</li>
+                <li><strong>FD pool cap &amp; hypothesis</strong>: Private FD pool caps at <code>(RLIMIT_NOFILE / 4).min(1024)</code> (<code>1,024</code>/node, <code>3,072</code> across 3 nodes). Stage 1 telemetry showed <code>bounds</code> at <code>843 / 1,281</code> live FDs at r144 (27.4% of cap, ~281/node, ~<code>334 KiB/FD</code>). Old <code>store_pool/bounds.rs</code> cleared <code>self.spilled</code> via <code>mem::take</code> at sweep start, yet continuous spilling kept re-setting it into <code>0.75 * budget</code> cuts while mixing L0/L1 in one <code>PageFile</code> with no repacking. Linear extrapolation to 368 rounds reaches ~718 bounds FDs/node (~<code>1,091</code> total, above <code>1,024</code>), though <code>e90f052f</code> lacked per-kind FD counters and <code>d24ce6a5</code> 144r had <code>uncaptured=0</code> (reproduced in unit tests at cap=14 with <code>uncaptured=38</code>), keeping the 3×2h FD exhaustion an unverified hypothesis.</li>
+              </ul>
+            </div>
+            <div class="td-group">
+              <div class="td-group-title">OS Page Retirement (Linux vs. Darwin) &amp; 733k Pin Churn</div>
+              <ul>
+                <li><code>PageFile</code> backs unlinked files (<code>nlink == 0</code>) with read-only copy mappings (<code>MmapOptions::map_copy_read_only</code>), retiring pages only on last <code>unpin</code>. On <strong>Linux</strong>, <code>Mapping::retire</code> issues <code>madvise(MADV_DONTNEED)</code> (transitioning to <code>Cold</code> on success). On <strong>macOS (Darwin)</strong>, <code>MADV_DONTNEED</code> only lowers priority, so <code>faultfs/src/pages.rs</code> retains a private <code>ReopenFile</code> FD and replaces the mapping via <code>map_copy_read_only</code> on retire (<code>Cold</code> on success, stays <code>Touched</code> on failure). Missing FD or <code>read_exact_at</code> error falls back to <code>pin</code>; without FD on Darwin, each pin cycle hints once and enters conservative <code>PageUse::HintAttempted</code>.</li>
+                <li>Mainline <code>e90f052f</code> rotating 3×2h saw <code>identity_touched_bytes</code> climb from <code>12.8 → 109.8 MiB</code> over <code>r318–360</code> (still <code>100.5–103.8 MiB</code> at <code>r364–368</code>); without per-kind FD counters, FD loss remains an unverified hypothesis.</li>
+                <li>Old <code>parts/bounds.rs</code> pinned mappings via <code>Pin::bytes() → PageFile::as_ref()</code> and unpinned on <code>Pin::drop</code>, generating <code>733,360</code> <code>pin_as_ref</code>, <code>704,873</code> <code>retouch</code>, and <code>705,870</code> Darwin <code>remap_ok</code> events in 144 rounds.</li>
+              </ul>
+            </div>
+            <div class="td-group">
+              <div class="td-group-title">Exact Two-Stage Parameters (<code>72d2e2c0 → fe248100 → d24ce6a5 → 22258f5e</code>)</div>
+              <ul>
+                <li><strong>Stage 1</strong>: <code>series/pages.rs</code> cold label verify switches to <code>512 B</code> bounded <code>copy_at</code>; <code>SharedPageBatch</code> shares 1 FD per Dir+Alloc / Label wave when captured; <code>tune_generation_for_tablet</code> keeps zero-based Gen 0 full-width (<code>≥8,192</code>), staggers Gen 1 across 8 golden-ratio phases into <code>[base/2, base*15/16]</code> (down to <code>4,096</code> rows), and restores full width from Gen 2+; <code>label_sched.rs</code> ages waiters after <code>≥5,000 ms</code>, budgets <code>source+merged ≤65,536</code> rows and <code>[2 MiB, 8 MiB]</code> transient heap with solo escape for oversized head tasks. 144r label-heap span fell <code>58.9%</code> (end <code>lbl_img=372</code>).</li>
+                <li><strong>Stage 2</strong>: Non-drain sweeps that seal pages keep ~<code>75%</code> budget for the next pass while drain sweeps (<code>in_drain_sweep</code>) don’t re-arm, restoring full budget (~<code>25%</code> headroom); <code>SeriesTimeSharedPack</code> / <code>SharedPageBatch(Bounds)</code> allows up to 4 page-aligned sub-mappings per sweep (<code>l0_heap / l1_heap / l0_repack / l1_repack</code>); <code>COLD_SCAN_CHUNK_BYTES = 16 KiB</code>, <code>ColdLookupWindow</code> (16 KiB mutex cache), <code>COLD_POINT_WINDOW_BYTES = 4 KiB</code> stack probe gated on <code>has_backing_fd() &amp;&amp; !is_mapping_touched()</code>; <code>Pager::plan_repack</code> runs at full-sweep start on new uncaptured FDs, FD pressure (<code>live_fds ≥ 75% * fd_limit</code> &amp;&amp; <code>bounds FD ≥ 2</code>), cumulative sealed-page thresholds (4 normal / 2 pressured), or after 16 skipped sweeps, with <code>REPACK_BATCH_BYTES = 8 MiB</code> soft budget (fragmented: <code>live*2 &lt; mapped</code> &amp;&amp; waste <code>≥256 KiB</code>; small backing <code>&lt;4 MiB</code>), copying outside locks in <code>64 KiB</code> chunks and verifying pointers/offsets under write lock.</li>
+                <li><strong>Design estimate &amp; merge cleanliness</strong>: ~<code>~1.75×</code> repack write amp is a design estimate (unmeasured separately); branch <code>w1b-rotating-rss-20261223</code> (<code>22258f5e</code>) showed <strong>0 conflicts</strong> via <code>git merge-tree</code> against five parallel fix branches.</li>
+              </ul>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section id="bench">
+      <div class="kicker">04 · Development Benchmarks</div>
+      <h2>Single-host development comparison data</h2>
+      <p class="section-note"><span class="data-tag">macOS dev</span> Every number in this section comes from a single Apple M4 Pro (48 GiB, macOS arm64, APFS <code>F_FULLFSYNC</code>, no Linux <code>cgroup v2</code> isolation or <code>/proc</code> <code>RssAnon/RssFile</code> breakdown), with all processes sharing one local disk and loopback TCP. Treat these strictly as development trend baselines; formal release claims require independent Linux bare-metal (ext4 + <code>fdatasync</code> + <code>cgroup v2</code>) re-runs.</p>
+      <p>Setup and caveats for the B1/B2 matrix below (specific to B1/B2, separate from the 144-round soak and the early Ubuntu/ext4 disk experiment):</p>
+      <ul>
+        <li><strong>Topology &amp; RSS accounting</strong>: Hourwing runs 3 processes at RF=2 (shared local disk, synchronous two-replica WAL <code>fsync</code> before HTTP 204). VictoriaMetrics <code>v1.158.0-cluster</code> (tag <code>508475f</code>) runs 3 <code>vmstorage</code> nodes (each with <code>-memory.allowedBytes=4096MiB</code>) + <code>vminsert</code> + <code>vmselect</code> (async in-memory ACK); VM storage RSS counts only the 3 <code>vmstorage</code> processes (excluding <code>vminsert / vmselect</code>).</li>
+        <li><strong>Workload &amp; ordering</strong>: Full 3-pair bilateral baselines alternate serially (<code>H, V, V, H, H, V</code>, <code>0 MiB</code> swap); in 12/20 S3 only pair <code>p2</code> ran alongside VM on the same host. Both systems ingest identical deterministic 15-label <code>avalanche v0.7.0</code> streams from Rust <code>hourwing-loadgen</code>: <strong>200k</strong> active series held fixed while retired series scale <strong>200k → 2M</strong> (<code>10×</code> retired history). Same-day <code>B1a</code> places 10 retired waves <code>165–300</code> minutes behind the anchor; multi-day <code>B1b</code> places one wave per UTC noon across the prior 10 days.</li>
+        <li><strong>Cold-run flag asymmetry &amp; Q3 semantics delta</strong>: Before warm runs, VM runs <code>force_flush</code> and waits for background merges to settle (without <code>force_merge</code>). Cold runs restart processes and warm for 5 seconds (<strong>without</strong> dropping the OS page cache), and <strong>the harness passes <code>-search.disableCache</code> to VM cold runs with no equivalent flag on Hourwing</strong>—so we report cold latencies as observations rather than claiming an apples-to-apples cold-latency win. Query set: <code>Q1</code> instant point, <code>Q2</code> 5m <code>max_over_time</code>, <code>Q3</code> 3m range of 5m <code>rate()</code> every 30s. The ~<code>5.59%</code> cross-engine Q3 delta on p2 is the <strong>known semantics difference between Prometheus strict-window <code>rate()</code> and VictoriaMetrics MetricsQL lookbehind-sample <code>rate()</code></strong> (Hourwing uses only in-window samples—passing 2,434/2,434 Prometheus 3.16 replay directives and 539/539 Compliance tests—whereas VM includes one lookbehind sample before the window), not data loss; <strong>same-engine 1× vs. 10× results stayed within tolerance</strong> (exact digest match on Hourwing; ~<code>4–6×10⁻¹⁶</code> float rounding on VM, far below <code>10⁻¹²</code>).</li>
+      </ul>
+
+      <div class="lab">
+        <div class="lab-top">
+          <h3>12/20 Paired p2: Hourwing S3 vs. VictoriaMetrics v1.158.0-cluster <span class="data-tag">macOS dev</span><span class="lab-sub">Steady / ingest-peak RSS growth &amp; cold P99 latency</span></h3>
+          <div class="chooser" role="group" aria-label="Switch same-day or multi-day churn">
+            <button type="button" data-mode="same" aria-pressed="true">Same-Day Churn (B1a · p2)</button>
+            <button type="button" data-mode="multi" aria-pressed="false">Multi-Day Churn (B1b · p2)</button>
+          </div>
+        </div>
+        <div id="vis-bars"></div>
+        <p id="vis-note" class="vis-note"></p>
+      </div>
+
+      <h3>Same-Day (B1a) &amp; Multi-Day (B1b) 10× Evolution Matrix</h3>
+      <div class="table-guide"><strong>How to read this table:</strong> <code>B1a</code> simulates <strong>frequent deploys within one UTC day</strong>; <code>B1b</code> simulates <strong>10 consecutive days of daily churn</strong>. <code>Q1 / Q2 / Q3</code> are instant point / 5m max / 3m range of 5m <code>rate()</code>. Growth percentages show how much a metric rose when retired history scaled from 1× to 10×—closer to 0% means better isolation from retired history; negative growth means the metric dropped (faster latency on timing rows, lower footprint on RSS/page rows).</div>
+      <p class="table-note">Build identifiers: <code>33d3d079</code> and <code>8d8dd6b8</code> are Git commit prefixes; <code>f477c8fa</code> is the S3 binary SHA-256 prefix. Medians compute each pair’s 1×→10× relative delta first and then take the median of three pairs; endpoint byte medians are computed independently, so they do not divide directly into the median growth percentage.</p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Metric (200k active; retired 200k → 2M)</th>
+              <th>HW Baseline<br><code>33d3d079</code></th>
+              <th>HW Step 2<br><code>8d8dd6b8</code></th>
+              <th>HW S3<br><code>f477c8fa</code> (12/20 3 pairs)</th>
+              <th>VM <code>v1.158.0-cluster</code><br>(12/19 3 pairs / 12/20 p2)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Same-day B1a steady RSS growth</td>
+              <td>+12.36%</td>
+              <td>+12.10%</td>
+              <td class="win">3-pair median +7.06%<br><span class="cell-sub">Pairs [+9.68, −9.03(p2), +7.06]% · endpoints 2,005→2,147 B/act</span></td>
+              <td class="bad">12/19 median +156.28%<br>12/20 p2: +164.72%</td>
+            </tr>
+            <tr>
+              <td>Multi-day B1b steady RSS growth</td>
+              <td>+14.54%</td>
+              <td>+14.46%</td>
+              <td class="win">3-pair median −0.11%<br><span class="cell-sub">Pairs [+17.73, −0.11(p2), −10.36]% · endpoints 2,048→2,092 B/act</span></td>
+              <td class="bad">12/19 median +152.05%<br>12/20 p2: +137.53%</td>
+            </tr>
+            <tr>
+              <td>Ingest-phase sampled peak RSS growth (12/20 p2)</td>
+              <td>Not tracked</td>
+              <td>Not tracked</td>
+              <td>B1a: <strong>+28.84%</strong><br>B1b: <strong>+32.59%</strong></td>
+              <td class="bad">B1a: +164.72%<br>B1b: +137.53%</td>
+            </tr>
+            <tr>
+              <td>Candidates examined growth (<code>candidates_examined</code>)</td>
+              <td>Not tracked</td>
+              <td>Not tracked</td>
+              <td class="win">0.000% (S3 3-pair median, B1a/B1b, warm/cold)</td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td>Data pages read growth (<code>part_pages_read</code>)</td>
+              <td>Not tracked</td>
+              <td>Not tracked</td>
+              <td class="win">+0.86% (B1a) / −0.59% (B1b)<br><span class="cell-sub">S3 3-pair median; worst single pair +1.46%</span></td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td>Sealed-run page probes &amp; skips (<code>label_page_probes</code>)</td>
+              <td>Not tracked<br><span class="cell-sub">(unbounded risk)</span></td>
+              <td>Not tracked<br><span class="cell-sub">(unbounded risk)</span></td>
+              <td><strong>Warm</strong> growth <strong>0.000%</strong> (<code>102,400→102,400</code> probes, plus <code>0→102,400</code> skips—not “zero probes”)<br><span class="cell-sub"><strong>Cold full-round probes</strong> (incl. warmup + fixed/moving groups): 0 at 1×; at 10× B1a <code>62,787 / 62,988 / 63,011</code>, B1b <code>61,905 / 62,928 / 63,031</code> (~1.1% of data-page reads)</span></td>
+              <td>—</td>
+            </tr>
+            <tr>
+              <td>Same-day B1a cold P99 growth (<code>Q1/Q2/Q3</code>)</td>
+              <td class="bad">+14.9% / +53.7% / +67.9%</td>
+              <td>+0.1% / +7.8% / +9.0%</td>
+              <td class="win">+1.27% / +0.75% / +1.21% (S3 3-pair median)</td>
+              <td>+12.5% / +14.9% / +11.0% (12/19 median)</td>
+            </tr>
+            <tr>
+              <td>Multi-day B1b cold P99 growth (<code>Q1/Q2/Q3</code>)</td>
+              <td>+11.1% / +19.3% / +16.9%</td>
+              <td>+0.3% / −0.6% / −0.2%</td>
+              <td class="win">+0.26% / +0.58% / +1.44% (S3 3-pair median)</td>
+              <td class="win">−55.1% / −11.8% / −16.4% (12/19 median, per-day index shines)</td>
+            </tr>
+            <tr>
+              <td>12/20 p2 <code>10×</code> absolute cold P99 (<code>Q1/Q2/Q3</code>)</td>
+              <td>—</td>
+              <td>—</td>
+              <td>B1a: <strong>8.61 / 30.73 / 30.68 ms</strong><br>B1b: <strong>8.93 / 30.92 / 30.70 ms</strong><br><span class="cell-sub">VM cold run uses <code>-search.disableCache</code> (no HW equivalent); Q3 ~5.59% is known window-semantics delta (same-engine 1×/10× within tolerance: HW exact, VM ~4–6×10⁻¹⁶ float rounding)</span></td>
+              <td>B1a: 16.67 / 72.96 / 82.87 ms<br>B1b: 9.78 / 54.97 / 64.32 ms</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout">
+        <strong>Fair attribution &amp; newer checkout note</strong>
+        <p>① VM’s steady RSS climb is not a Go heap leak: in an earlier 12/18 <code>B1a</code> 3-node snapshot, <code>go_memstats_heap_alloc_bytes</code> rose only from <code>536.9 → 775.1 MiB</code> while off-heap <code>storage/tsid</code> grew from <code>499.8 → 2,706.8 MB</code> (<em>12/18 B1a observation only—not directly extrapolated as sole cause for 12/20 p2</em>). It reflects a deliberate design trade-off—off-heap caches that retain allocated pages for reuse vs. tracking the active working set.</p>
+        <p>② Hourwing has clear costs too: S3 p2 ingest-phase peak RSS still grew <code>+28.84% / +32.59%</code>, and one multi-day pair hit <code>+17.73%</code> steady RSS growth—so we never claim “every single run is &lt;10%.”</p>
+        <p>③ On newer checkout <code>e90f052f</code>, Hourwing’s 3-pair B1a/B1b steady RSS growth medians were <code>+1.75% / −6.36%</code> with ingest peaks <code>+33.1% / +42.9%</code> (exact <code>+42.9471%</code>); VM’s multi-day steady growth was <code>+146.5%</code> and peak growth <code>+138.6% / +155.0%</code> (<em><code>e90f052f</code>’s same-day VM steady run hit an OS reclaim anomaly where self-reported cache exceeded RSS, so we keep 12/19’s <code>+156.3%</code> reference for same-day VM</em>). As detailed below, <code>e90f052f</code>’s rotating 3×2h soak did not pass.</p>
+      </div>
+
+      <h3>144×5s Accelerated History &amp; 3×2h Real-Time Soaks</h3>
+      <div class="table-guide"><strong>How to read this table:</strong> Compressing 18 logical days into 12 wall-clock minutes (144 rounds) checks whether RAM creeps upward over long history. Focus on <strong>tail span</strong> (budget ≤64 MiB), <strong>slope</strong> (MiB/round, closer to 0 is flatter), and restart audit status (verifies replica roles, epoch, and watermarks; point-by-point export parity is verified separately).</div>
+      <p><strong>A. 144-round accelerated history (dev baseline)</strong>: <code>144 × 5 s = 720 s</code> wall clock (“18 days” is logical timestamp span); <code>90k hot IDs + 10k cold points/round</code>, <code>256 MiB</code> per-node soft target. <em>Note: the 12/13 baseline median covers rounds 73–144 while S3’s cold median covers rounds 121–144, so we report raw measurements, slopes, and tail spans without computing cross-window reduction percentages; both 12/13 old audits were incomplete.</em></p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Cohort</th>
+              <th>12/13 Baseline (r73–144 median / tail span, limit ≤64 MiB)</th>
+              <th>S3 (r121–144 cold median / r73–144 hot &amp; cold tail spans)</th>
+              <th>Slope (MiB/round)</th>
+              <th>Restart Audit</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Rotating cold IDs (1.531M series)</td>
+              <td>482.95 MiB / <span class="bad">89.2 MiB (over limit)</span> · old audit incomplete</td>
+              <td class="win">289.0 MiB / hot 51.7, cold 51.8 MiB</td>
+              <td>0.802 → 0.245</td>
+              <td>4/4 pass (<code>64/64</code> roles, epoch &amp; watermarks; export verified separately)</td>
+            </tr>
+            <tr>
+              <td>Fixed cold IDs (101k series)</td>
+              <td>321.3 MiB / 48.6 MiB · old audit incomplete</td>
+              <td class="win">208.3 MiB / hot 38.7, cold 39.0 MiB</td>
+              <td>0.463 → 0.114</td>
+              <td>4/4 pass (<code>64/64</code> roles, epoch &amp; watermarks; export verified separately)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout warn">
+        <strong>B. Mainline <code>e90f052f</code> 3×2h real-time soak status (dev run, not independent acceptance)</strong>:<br>
+        • <strong>Fixed-ID 3×2h</strong>: Passed (last-184-round cold/hot tail span <code>21.7 / 25.8 MiB</code>), restart audit 4/4 passed.<br>
+        • <strong>Rotating-ID 3×2h</strong>: <strong>Failed (exit code 1)</strong> — last-184-round cold/hot tail spans hit <strong><code>86.7 MiB</code> / <code>154.7 MiB</code></strong>, both above the <code>64 MiB</code> budget; restart audit 4/4 passed.<br>
+        • <strong>Latest branch signal (does not replace 3×2h sign-off)</strong>: Branch <code>w1b-rotating-rss-20261223</code> (<code>d24ce6a5</code> → <code>22258f5e</code>, see <a href="#lesson5">Lesson 5</a>) cut rotating hot/cold tail spans to <code>37.5 / 40.8 MiB</code> and live <code>bounds</code> FDs by 97.2% (<code>843 → 24</code>) in <strong>144-round paired macOS dev self-tests</strong>—but <strong>still awaits a full 3×2h real-time re-run, independent acceptance, and Linux bare-metal verification</strong>.
+      </div>
+
+      <h3>Related Receipts: 10M Active Series (W1a) · Catalog Disk Bytes (W2c) · 80k/s Ingest (B3)</h3>
+      <ul>
+        <li><strong>W1a 10M active series (2 points/series, 20M samples)</strong>: 3 processes RF=2 (20M replica series, 300M label entries), combined steady RSS <strong><code>2.10 GiB</code></strong> (<code>226.0 B/active series</code>; per node <code>593.7 / 723.1 / 838.5 MiB</code>); <strong>sum of per-process lifecycle peaks including export verification</strong> was <strong><code>4.21 GiB</code></strong> (<code>1,598.7 / 1,493.0 / 1,217.3 MiB</code>, <em>historical receipt, not S3 ingest peak</em>). Legacy cluster restart readiness took <strong><code>27.24 s</code></strong> (<code>1.28 GiB</code> post-restart); live and post-restart full verification passed <strong><code>20,000,000 / 20,000,000</code> points with zero mismatches</strong>.</li>
+        <li><strong>W2c catalog disk bytes (zero format changes: <code>adaptive_leaf_bytes 24→64 KiB</code> + Zstd ≥3 on <code>data_packs</code>)</strong>: Across 32 tablets and 6,443 fixed series (4 logical hours compressed into <code>194 s</code> wall clock), <strong><code>data_packs</code></strong> alone measured <strong><code>46.4 B/series</code></strong> (RF=2, <code>0.346×</code> VM <code>indexdb</code>; total catalog <code>14.64 MB</code>). A 16-minute real-time 15s soak (spanning the full 10m <code>RetryLedger</code> TTL) plateaued total catalog at <strong><code>148.8 B/series</code> (<code>1.104×</code> VM)</strong>; at 50,000 series, <code>data_packs</code> was <code>1.039×</code> and total catalog <code>1.401×</code> VM (observations, not hard upper bounds).</li>
+        <li><strong>B3 new-series ingest rate (100% churn / 15s)</strong>: Highest rate tested so far is <strong><code>80,000 new series/sec</code></strong> (2 warmup + 8×15s waves + 25k anchors, ~<code>12.025M</code> unique series by config; 1,000-series spot checks on anchors and churned series; not pushed to failure). In the 12/18 bilateral receipt (<strong>which lacked per-batch ACK and total replica counts</strong>), 3-round median slowest-wave duration was <code>9.57 s</code> for Hourwing (actual slowest <code>9.697 s</code>; shared-disk RF=2 sync WAL) at <strong><code>2.84 GiB</code></strong> median peak RSS vs. <code>2.29 s</code> for VM (range <code>1.922–2.952 s</code>, async memory ACK) at <strong><code>20.4 GiB</code></strong> median <code>vmstorage</code> peak RSS (~<code>21.71 GiB</code> across all VM processes; <em>note: VM’s 3×4 GiB is a cache budget, not a hard RSS cap</em>). A later Hourwing-only B3 re-run on <code>e90f052f</code> recorded slowest waves of <code>11.127 / 11.237 / 11.260 s</code> (wave time, not single HTTP latency) with 9.6M measured churned-sample ACKs, 24.05M replica series, and per-wave counts verified.</li>
+      </ul>
+    </section>
+
+    <section id="qa">
+      <div class="kicker">05 · Peer Q&amp;A</div>
+      <h2>Hard questions engineers will ask</h2>
+      <p class="section-lead">Seven pointed questions any storage engineer would raise, with direct answers.</p>
+      <details class="qa">
+        <summary>Q1: How does Hourwing really differ from VictoriaMetrics v1.158.0-cluster’s per-day index?</summary>
+        <p>VM organizes inverted postings by UTC day inside monthly partitions (prefilling the next day via <code>updatePerDateData</code> and next month via <code>prefillNextIndexDB</code> 1h ahead, or switching to a global index via <code>-disablePerDayIndex</code>). That makes cross-day pruning very fast, but dead series from frequent same-day deploys still crowd that day’s postings. Hourwing skips daily re-indexing in favor of <code>SlotLocalBounds</code> ID-range pruning plus a 15m L1 overlap guard: it excludes provably disjoint sealed runs (bounded at ≤6 runs/tablet) and automatically includes any old ID that wrote a visible sample inside the query window—at the trade-off that wide ranges, backflow into uncovered slots, or mixed-generation writes can lower skip rates and scan longer posting lists.</p>
+      </details>
+      <details class="qa">
+        <summary>Q2: Why avoid raw mmap in background merges—does windowed pread give us a hard container RSS cap?</summary>
+        <p>No, it is not a hard RSS cap. Bounded positional reads (<code>64 KiB</code>/way for directory merges, <code>512 B</code> collision checks, <code>4 KiB</code> label merges) prevent background merges from faulting huge cold index files into <code>RssFile</code>, but hot query paths can still briefly pin <code>mmap</code> views, and multi-way buffers, page cache, and mapping locks all consume RAM. Real container limits must be verified under Linux <code>cgroup v2</code>.</p>
+      </details>
+      <details class="qa">
+        <summary>Q3: What if unlinked temp files disappear or the disk fills up—does Hourwing auto-fallback to RAM?</summary>
+        <p>Confirmed data is never lost, yet there is <strong>no magic RAM fallback</strong>. Anonymous pages are purely volatile accelerators that leave WAL and Manifest untouched and rebuild cleanly on restart. At runtime, positional read errors fall back only to copying existing mappings, receipt spill errors retain the hot ledger, and a full disk will still fail durable writes.</p>
+      </details>
+      <details class="qa">
+        <summary>Q4: Did you keep steady RSS flat by relaxing write durability compared to VM?</summary>
+        <p>No—throughout these comparisons Hourwing synced RF=2 WALs on both replicas before returning HTTP 204 (on a shared single-host disk, so not independent-disk fault tolerance), whereas VM acknowledged asynchronously from memory. Conversely, Hourwing’s wave write latency is higher than VM’s (driven by sync confirmation plus implementation factors), ingest-phase peaks still rise, and mainline <code>e90f052f</code>’s rotating 3×2h soak has not passed yet—all disclosed upfront.</p>
+      </details>
+      <details class="qa">
+        <summary>Q5: Should anyone quote these macOS numbers as final production benchmarks?</summary>
+        <p><strong>No.</strong> Single-host macOS (APFS <code>F_FULLFSYNC</code>, shared disk, no <code>cgroup v2</code> or <code>/proc</code> breakdown) numbers are development trend baselines only. Combined with mainline <code>e90f052f</code>’s rotating 3×2h soak failure, final release numbers must wait until the two-stage fix merges and passes independent Linux bare-metal (ext4 / <code>fdatasync</code> / <code>cgroup v2</code>) verification—plus multi-host independent-disk gates for fault tolerance and scale-out. (Q3’s ~5.59% cross-engine delta is a known Prometheus vs. MetricsQL rate-window semantics difference, with same-engine 1×/10× parity intact; any published comparison will keep those flags and semantics explicit.)</p>
+      </details>
+      <details class="qa">
+        <summary>Q6: Stage 2 cut live bounds FDs by 97.2% and brought tail spans down to 37.5 / 40.8 MiB in 144 rounds—isn’t the rotating soak solved?</summary>
+        <p><strong>Not yet.</strong> <code>22258f5e</code>’s 144-round result is a strong 12-minute dev signal, but three hard gates remain before we call it closed: ① re-running the full 6-hour (368-round) <strong>rotating and fixed 3×2h real-time soaks</strong> to prove the final 184 rounds stay ≤<code>64 MiB</code>; ② passing an <strong>independent acceptance review</strong> on the merged release candidate across full W1(b) and W1(d) regressions; and ③ re-running the entire suite on <strong>Linux bare metal (ext4 / <code>fdatasync</code> / <code>cgroup v2</code>)</strong> to verify cold <code>copy_at</code> and <code>madvise(MADV_DONTNEED)</code> under real memory pressure.</p>
+      </details>
+      <details class="qa">
+        <summary>Q7: GreptimeDB is also a Rust time-series database—why isn’t it in the main comparison matrix?</summary>
+        <p><strong>① Different focus and architecture:</strong> Hourwing v0.1.0 targets a Prometheus-native metrics engine built around high-cardinality churn control (native streaming PromQL + RF=2 WAL), so our direct peers are VictoriaMetrics, Prometheus, and Grafana Mimir. GreptimeDB is a multi-modal observability database (Metrics / Logs / Traces) built on Apache DataFusion/Arrow and Mito2.</p>
+        <p><strong>② No matched evidence yet:</strong> We have neither benchmarked GreptimeDB under matched workloads nor audited its latest source line by line, so we won’t publish unverified comparisons.</p>
+        <p><strong>③ Where we do discuss it:</strong> Part 02 touches on native streaming execution vs. DataFusion/Arrow, and Part 03 notes architectural differences around long-term cold storage and multi-modal evolution.</p>
+      </details>
+    </section>
+
+    <div class="pager">
+      <a href="/blog/">← Back to Engineering Blog</a>
+      <span class="pager-soon">Next (Coming soon): 02 · Fresh Alerts &amp; Strong Durability</span>
+    </div>
+  </main>
+</div>
+
+<footer class="site-footer">
+  <a class="brand" href="/"><img src="/brand/hourwing-mark-light.svg" width="27" height="27" alt="">Hourwing</a>
+  <div id="site-filings" hidden>
+    <a data-filing="icp" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" lang="zh-CN">粤ICP备2026208134号-1</a>
+    <a data-filing="psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=44030002021539" target="_blank" rel="noopener noreferrer" lang="zh-CN"><img class="filing-icon" src="/brand/mps-beian.png" width="15" height="16" alt="" aria-hidden="true">粤公网安备44030002021539号</a>
+  </div>
+  <div class="footer-links">
+    <a href="https://github.com/hourwing/hourwing/blob/main/LICENSE">Apache 2.0</a>
+    <a href="https://github.com/hourwing/hourwing/tree/main/docs">Docs</a>
+    <a href="https://github.com/hourwing/hourwing/issues">Issues</a>
+    <a href="https://github.com/hourwing/hourwing">GitHub</a>
+  </div>
+</footer>
+</body>
+</html>

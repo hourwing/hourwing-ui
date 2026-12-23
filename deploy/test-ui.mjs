@@ -19,6 +19,9 @@ const assets = new Map([
   ['/brand/mps-beian.png', 'brand/mps-beian.png'],
   ['/portal.js', 'portal.js'], ['/portal.css', 'portal.css'],
   ['/console/', 'console.html'], ['/console/console.css', 'console.css'], ['/console/console.js', 'console.js'],
+  ['/blog/', 'blog/index.html'], ['/blog/zh/', 'blog/zh/index.html'],
+  ['/blog/churn-memory/', 'blog/churn-memory/index.html'], ['/blog/zh/churn-memory/', 'blog/zh/churn-memory/index.html'],
+  ['/blog/blog.css', 'blog/blog.css'], ['/blog/blog.js', 'blog/blog.js'],
   ['/bench/', 'index.html'], ['/bench/evolution.js', 'evolution.js'], ['/bench/live.css', 'live.css'],
 ]);
 const browser = await chromium.launch({ executablePath: process.env.HOURWING_CHROMIUM });
@@ -121,7 +124,7 @@ try {
   });
   await page.goto(origin);
   assert.ok(await page.locator('#site-filings').isHidden());
-  const paths = ['/','/bench/','/console/','/grafana/'];
+  const paths = ['/','/bench/','/console/','/blog/','/grafana/'];
   await page.locator('#results').waitFor();
   assert.deepEqual(await page.locator('#modes h2').allTextContents(), ['Single node', 'Cluster']);
   assert.match(await page.locator('#modes a').first().getAttribute('href'), /#single-node-mode$/);

@@ -15,6 +15,11 @@ from prometheus_static import verify_bundle
 ROOT = Path(__file__).resolve().parents[1]
 COMMIT_FILE = ".hourwing-commit"
 CONSOLE = {"console.html", "console.css", "console.js"}
+BLOG = {
+    "blog/index.html", "blog/zh/index.html",
+    "blog/churn-memory/index.html", "blog/zh/churn-memory/index.html",
+    "blog/blog.css", "blog/blog.js",
+}
 RUNTIME = {
     "server.py", "remote_write.py", "live_benchmark.py", "benchmark_workload.py",
     "benchmark_queries.py", "benchmark_observability.py", "portal.html", "portal.css",
@@ -55,7 +60,7 @@ def stage_files(source, commit, stage):
         file_mode = b"100755" if mode & stat.S_IXUSR else b"100644"
         trees.setdefault(path.parent, {})[os.fsencode(path.name)] = (file_mode, oid(b"blob", data))
         name = path.relative_to(source).as_posix()
-        if name in RUNTIME or name in CONSOLE or name.startswith("brand/") or name.startswith("deploy/prometheus-ui/"):
+        if name in RUNTIME or name in CONSOLE or name in BLOG or name.startswith("brand/") or name.startswith("deploy/prometheus-ui/"):
             target = stage / name.removeprefix("deploy/")
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
@@ -76,6 +81,9 @@ def stage_files(source, commit, stage):
     if b'href="/console/"' in (stage / "portal.html").read_bytes() or any((stage / f).exists() for f in CONSOLE):
         if not all((stage / f).is_file() for f in CONSOLE):
             raise ValueError("UI release is missing native console assets")
+    if b'href="/blog/"' in (stage / "portal.html").read_bytes() or any((stage / f).exists() for f in BLOG):
+        if not all((stage / f).is_file() for f in BLOG):
+            raise ValueError("UI release is missing blog assets")
     if b'/brand/' in (stage / "portal.html").read_bytes():
         for bfile in ("brand/favicon.svg", "brand/favicon.ico", "brand/apple-touch-icon.png",
                       "brand/hourwing-mark.svg", "brand/hourwing-mark-light.svg", "brand/hourwing-og.png"):

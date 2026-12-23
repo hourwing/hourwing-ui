@@ -377,7 +377,7 @@ async function load() {
   renderSiteFilings(byId("site-filings"), location.hostname);
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
   byId("visitor-panel").hidden = !local || document.body.matches("[data-standalone], [data-readonly]");
-  for (const id of ["home-link", "grafana-link", "console-link"]) {
+  for (const id of ["home-link", "console-link", "blog-link", "grafana-link"]) {
     byId(id).hidden = !location.pathname.startsWith("/bench/");
   }
   translate();
