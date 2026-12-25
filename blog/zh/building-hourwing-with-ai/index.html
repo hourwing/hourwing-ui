@@ -44,12 +44,21 @@
   </nav>
 
   <main class="article-main" data-lang="zh">
-    <div class="breadcrumb-row"><a href="/blog/zh/">← 工程博客</a><span>/</span><span>00 · 工程手记</span></div>
-    <div class="eyebrow">Hourwing 工程手记 · 00</div>
+    <nav class="series-bar is-log" aria-label="系列上下文">
+      <div class="series-crumbs">
+        <a href="/blog/zh/">博客</a>
+        <span class="sep">/</span>
+        <a href="/blog/zh/#engineering-log">工程手记</a>
+        <span class="sep">·</span>
+        <span class="series-current">第 1 期（Day 1–49）</span>
+      </div>
+      <p class="series-note">本文定格在 v0.1.0 冲刺前夜的第 1–49 天；后续里程碑将按期连载于第 2 期。</p>
+    </nav>
+    <div class="eyebrow">Hourwing 工程手记 · 第 1 期</div>
     <h1>用 49 天和多代 AI 一起做一个分布式时序库</h1>
     <p class="subtitle">不是教程，也不是成功学。只是一个接触时序数据库很多年的人，借着 AI 的帮手，把心里攒了很久的想法一步步做成成品的过程记录——包括走过的弯路、自己犯过的糊涂，以及到现在还没收完的尾。</p>
     <div class="status-bar" aria-label="文档状态与口径">
-      <span class="status-pill is-living"><span class="status-dot"></span>持续更新 · 工程手记</span>
+      <span class="status-pill is-living"><span class="status-dot"></span>第 1 期 · Day 1–49 里程碑定格</span>
       <span class="status-pill is-metric"><span class="status-dot"></span>v0.1.0 仍在收口</span>
       <span class="status-pill is-draft"><span class="status-dot"></span>文中 macOS 数据仅为开发期摸底</span>
     </div>
@@ -57,11 +66,11 @@
     <aside class="scope" aria-label="阅读说明">
       <div class="scope-head">
         <strong>先把话说在前面</strong>
-        <span>2026-12-25 · 持续更新</span>
+        <span>2026-12-25 · 第 1 期（Day 1–49）</span>
       </div>
       <dl>
         <dt>现在的状态</dt>
-        <dd>Hourwing 的 <code>v0.1.0</code> 还没发。文中提到的单机 macOS 数据都只是开发期摸底，对外发布前必须换成独立 Linux 真机（ext4 / <code>fdatasync</code> / <code>cgroup v2</code>）的复测结果；共享托管 Kubernetes 测试集群只拿来验证多节点功能，不算性能标杆。随着 <code>v0.1.0</code> 收口和后续验证推进，这篇手记也会持续更新。</dd>
+        <dd>Hourwing 的 <code>v0.1.0</code> 还没发。文中提到的单机 macOS 数据都只是开发期摸底，对外发布前必须换成独立 Linux 真机（ext4 / <code>fdatasync</code> / <code>cgroup v2</code>）的复测结果；共享托管 Kubernetes 测试集群只拿来验证多节点功能，不算性能标杆。本文定格在第 1–49 天，后续 <code>v0.1.0</code> 收口与真机验证进展将按期连载于第 2 期。</dd>
         <dt>对话哪来的</dt>
         <dd>文中引用的原话都翻自我电脑里存下来的真实历史开发会话（只删掉了语音输入时的口语重复和错别字），每一处结论都留了提交或证据报告方便回查。</dd>
       </dl>
@@ -530,16 +539,29 @@
       </ul>
 
       <div class="callout">
-        <strong>最后说两句心里话（以及这篇手记会继续更新）</strong>
+        <strong>写在 Day 49 节点上的两句心里话</strong>
         <p>走到第 49 天，我依然不敢说 Hourwing 最终一定能做得多成功。但回头看开工前那三个念头，至少心里比刚开始踏实了不少：AI 的能力边界比我原本以为的更宽，但它埋下隐患的方式也比我想的更隐蔽；人肯定不能当甩手掌柜，可如果没有它搭手，靠我一个人也确实很难把这么多年接触时序数据库攒下的想法和问题，一步步拉成眼前这套真能跑、能查、能进集群的系统。</p>
-        <p>如果它最后能成，当然值得庆幸；就算不成，在满屏都在聊“许愿式编程”的今天，我认认真真花时间把它当一个正经产品磨了一遍、验了一遍，亲手搓出了一个像样的成品，也算了了自己一桩一直挂念的小心愿。后面随着 <code>v0.1.0</code> 收口和 Linux 真机复测结果出来，这篇工程手记也会一直往下记。</p>
+        <p>如果它最后能成，当然值得庆幸；就算不成，在满屏都在聊“许愿式编程”的今天，我认认真真花时间把它当一个正经产品磨了一遍、验了一遍，亲手搓出了一个像样的成品，也算了了自己一桩一直挂念的小心愿。后面随着 <code>v0.1.0</code> 收口和 Linux 真机复测结果出来，下一程会在第 2 期继续记下去。</p>
       </div>
     </section>
 
-    <div class="pager">
-      <a href="/blog/zh/">← 返回工程博客目录</a>
-      <a href="/blog/zh/churn-memory/">下一篇：01 高基数 Churn 与内存 →</a>
-    </div>
+    <nav class="article-pager" aria-label="系列导航">
+      <div class="pager-primary">
+        <a class="pager-card" href="/blog/zh/#engineering-log">
+          <span class="pager-kicker">所属合集</span>
+          <span class="pager-title">← 返回工程手记合集</span>
+        </a>
+        <div class="pager-card is-upcoming">
+          <span class="pager-kicker">下一期预告</span>
+          <span class="pager-title">第 2 期：v0.1.0 发版与防死循环复盘（筹备中）</span>
+        </div>
+      </div>
+      <a class="pager-companion" href="/blog/zh/churn-memory/">
+        <span class="pager-companion-label">同站另一主线 · 存储内核深潜</span>
+        <span class="pager-companion-title">专题 01 · 高基数 Churn 为什么会拖垮时序库内存？</span>
+        <span class="pager-companion-arrow">→</span>
+      </a>
+    </nav>
   </main>
 </div>
 

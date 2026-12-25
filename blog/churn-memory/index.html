@@ -52,8 +52,16 @@
   </nav>
 
   <main class="article-main" data-lang="en">
-    <div class="breadcrumb-row"><a href="/blog/">← Engineering Blog</a><span>/</span><span>01 · Churn &amp; Memory</span></div>
-    <div class="eyebrow">Hourwing Technical Series · 01 / 03</div>
+    <nav class="series-bar" aria-label="Series context">
+      <div class="series-crumbs">
+        <a href="/blog/">Blog</a>
+        <span class="sep">/</span>
+        <a href="/blog/#storage-internals">Storage Internals</a>
+        <span class="sep">·</span>
+        <span class="series-current">Deep Dive #01</span>
+      </div>
+    </nav>
+    <div class="eyebrow">Hourwing Storage Internals · Deep Dive #01</div>
     <h1>Why High-Cardinality Churn Breaks Time-Series Database Memory</h1>
     <p class="subtitle">When live series stay flat while retired pod identities grow 10×, how do you keep resident memory tracking the active working set? Five volatile-layer mechanisms and five engineering postmortems.</p>
     <div class="status-bar" aria-label="Document status and measurement scope">
@@ -1623,11 +1631,23 @@
       </details>
     </section>
 
-    <div class="pager">
-      <a href="/blog/building-hourwing-with-ai/">← Prev: 00 · Building Hourwing with AI</a>
-      <a href="/blog/">All Blog Posts</a>
-      <span class="pager-soon">Next (Coming soon): 02 · Fresh Alerts &amp; Strong Durability</span>
-    </div>
+    <nav class="article-pager" aria-label="Series navigation">
+      <div class="pager-primary">
+        <a class="pager-card" href="/blog/#storage-internals">
+          <span class="pager-kicker">Series Index</span>
+          <span class="pager-title">← Storage Internals Collection</span>
+        </a>
+        <div class="pager-card is-upcoming">
+          <span class="pager-kicker">Next in Series · Planned</span>
+          <span class="pager-title">Deep Dive #02: Distributed Pushdown &amp; Alert Freshness (Planned)</span>
+        </div>
+      </div>
+      <a class="pager-companion" href="/blog/building-hourwing-with-ai/">
+        <span class="pager-companion-label">Also read in Engineering Log</span>
+        <span class="pager-companion-title">Issue #01 · Building Hourwing in 49 Days with AI</span>
+        <span class="pager-companion-arrow">→</span>
+      </a>
+    </nav>
   </main>
 </div>
 

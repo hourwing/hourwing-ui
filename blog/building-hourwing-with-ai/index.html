@@ -44,12 +44,21 @@
   </nav>
 
   <main class="article-main" data-lang="en">
-    <div class="breadcrumb-row"><a href="/blog/">← Engineering Blog</a><span>/</span><span>00 · Building Hourwing with AI</span></div>
-    <div class="eyebrow">Hourwing Engineering Log · 00</div>
+    <nav class="series-bar is-log" aria-label="Series context">
+      <div class="series-crumbs">
+        <a href="/blog/">Blog</a>
+        <span class="sep">/</span>
+        <a href="/blog/#engineering-log">Engineering Log</a>
+        <span class="sep">·</span>
+        <span class="series-current">Issue #01 (Day 1–49)</span>
+      </div>
+      <p class="series-note">Snapshot of Days 1–49 ahead of v0.1.0; subsequent milestones continue in Issue #02.</p>
+    </nav>
+    <div class="eyebrow">Hourwing Engineering Log · Issue #01</div>
     <h1>49 Days Building a Distributed Time-Series Database with Multiple Generations of AI</h1>
     <p class="subtitle">This is not a tutorial, and it is not a victory lap. It is a plain record from someone who has worked around time-series databases for years, trying with AI’s help to turn a long-held pile of practical questions into a real system—including the detours, my own blind spots, and the loose ends that are still open.</p>
     <div class="status-bar" aria-label="Document status and measurement scope">
-      <span class="status-pill is-living"><span class="status-dot"></span>Living Log · Updated as v0.1.0 progresses</span>
+      <span class="status-pill is-living"><span class="status-dot"></span>Issue #01 · Day 1–49 Snapshot</span>
       <span class="status-pill is-metric"><span class="status-dot"></span>v0.1.0 still wrapping up</span>
       <span class="status-pill is-draft"><span class="status-dot"></span>macOS figures are dev baselines only</span>
     </div>
@@ -57,11 +66,11 @@
     <aside class="scope" aria-label="Before you read">
       <div class="scope-head">
         <strong>Before you read</strong>
-        <span>2026-12-25 · Living Engineering Log</span>
+        <span>2026-12-25 · Issue #01 (Day 1–49)</span>
       </div>
       <dl>
         <dt>Current Status</dt>
-        <dd>Hourwing <code>v0.1.0</code> has not been released yet. Every single-host macOS figure mentioned here is a development-phase baseline only; before release sign-off, all performance numbers will be re-measured on dedicated Linux bare metal (ext4 / <code>fdatasync</code> / <code>cgroup v2</code>). Our shared managed Kubernetes test cluster is used strictly for multi-node functional verification, never as a performance benchmark. I will keep updating this log as <code>v0.1.0</code> closes out.</dd>
+        <dd>Hourwing <code>v0.1.0</code> has not been released yet. Every single-host macOS figure mentioned here is a development-phase baseline only; before release sign-off, all performance numbers will be re-measured on dedicated Linux bare metal (ext4 / <code>fdatasync</code> / <code>cgroup v2</code>). Our shared managed Kubernetes test cluster is used strictly for multi-node functional verification, never as a performance benchmark. This issue freezes Days 1–49; subsequent <code>v0.1.0</code> wrap-up and verification milestones continue in Issue #02.</dd>
         <dt>Dialogue Source</dt>
         <dd>The quoted exchanges below come from my saved local development transcripts (lightly cleaned only for voice-dictation typos and filler), with commits and evidence reports noted where claims can be traced.</dd>
       </dl>
@@ -533,16 +542,29 @@
       </ul>
 
       <div class="callout">
-        <strong>A final note, and why this stays a living log</strong>
+        <strong>A final note on Days 1–49</strong>
         <p>Forty-nine days in, I still cannot promise how successful Hourwing will turn out to be. Looking back at those three original motives, though, I feel much more grounded than when I opened that first window: AI’s real reach turned out to be wider than I expected, while the ways it hides subtle bugs turned out to be quieter too. A human definitely cannot just sit back and wish a system into existence—yet without AI working beside me, I could never have turned years of time-series database lessons into something that actually runs, queries, and scales across a real cluster.</p>
-        <p>If it succeeds, I’ll be genuinely grateful. Even if it doesn’t, in a moment crowded with “wishful programming,” taking the time to treat this like a real product—refining it, questioning it, verifying it, and building something solid—has already fulfilled a wish I’ve carried for a long time. I’ll keep updating this engineering log as <code>v0.1.0</code> wraps up and the Linux bare-metal runs come in.</p>
+        <p>If it succeeds, I’ll be genuinely grateful. Even if it doesn’t, in a moment crowded with “wishful programming,” taking the time to treat this like a real product—refining it, questioning it, verifying it, and building something solid—has already fulfilled a wish I’ve carried for a long time. As <code>v0.1.0</code> wraps up and the Linux bare-metal runs come in, the next milestone chapter will continue in Issue #02.</p>
       </div>
     </section>
 
-    <div class="pager">
-      <a href="/blog/">← Back to Engineering Blog</a>
-      <a href="/blog/churn-memory/">Next: 01 · Churn &amp; Memory →</a>
-    </div>
+    <nav class="article-pager" aria-label="Series navigation">
+      <div class="pager-primary">
+        <a class="pager-card" href="/blog/#engineering-log">
+          <span class="pager-kicker">Series Index</span>
+          <span class="pager-title">← Engineering Log Collection</span>
+        </a>
+        <div class="pager-card is-upcoming">
+          <span class="pager-kicker">Next in Series · Planned</span>
+          <span class="pager-title">Issue #02: v0.1.0 Release &amp; Anti-Loop Review (Planned)</span>
+        </div>
+      </div>
+      <a class="pager-companion" href="/blog/churn-memory/">
+        <span class="pager-companion-label">Also read in Storage Internals</span>
+        <span class="pager-companion-title">Deep Dive #01 · Why High-Cardinality Churn Blows Up TSDB Memory</span>
+        <span class="pager-companion-arrow">→</span>
+      </a>
+    </nav>
   </main>
 </div>
 

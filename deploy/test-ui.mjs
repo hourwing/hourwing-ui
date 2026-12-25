@@ -276,14 +276,25 @@ try {
   await page.goBack();
   await nav.locator('a[href="/blog/"]').click();
   await page.waitForURL(origin + '/blog/');
-  await page.locator('.post-card.featured a.post-cta[href="/blog/building-hourwing-with-ai/"]').waitFor();
-  await page.locator('.post-card.featured a.post-cta[href="/blog/churn-memory/"]').waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
-  // Verify 00 bilingual engineering log & Figure 3 interactive tabs
-  await page.locator('.post-card.featured a.post-cta[href="/blog/building-hourwing-with-ai/"]').click();
+  // Verify Dual-Track Series Hub structure on EN /blog/
+  assert.equal(await page.locator('.track-guide a[href="#engineering-log"]').count(), 1);
+  assert.equal(await page.locator('.track-guide a[href="#storage-internals"]').count(), 1);
+  assert.equal(await page.locator('section#engineering-log a.post-cta[href="/blog/building-hourwing-with-ai/"]').count(), 1);
+  assert.equal(await page.locator('section#engineering-log .upcoming-card').count(), 1);
+  assert.equal(await page.locator('section#storage-internals a.post-cta[href="/blog/churn-memory/"]').count(), 1);
+  assert.equal(await page.locator('section#storage-internals .upcoming-card').count(), 2);
+  await page.locator('#engineering-log a.post-cta[href="/blog/building-hourwing-with-ai/"]').waitFor();
+  await page.locator('#storage-internals a.post-cta[href="/blog/churn-memory/"]').waitFor();
+  // Verify Issue #01 bilingual engineering log, series breadcrumb, pager, & Figure 3 interactive tabs
+  await page.locator('#engineering-log a.post-cta[href="/blog/building-hourwing-with-ai/"]').click();
   await page.waitForURL(origin + '/blog/building-hourwing-with-ai/');
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicNavPaths);
+  assert.equal(await page.locator('.series-bar a[href="/blog/#engineering-log"]').count(), 1);
+  assert.equal(await page.locator('.article-pager a[href="/blog/#engineering-log"]').count(), 1);
+  assert.equal(await page.locator('.article-pager .pager-card.is-upcoming').count(), 1);
+  assert.equal(await page.locator('.article-pager a.pager-companion[href="/blog/churn-memory/"]').count(), 1);
   for (const pane of ['split', 'team', 'early']) {
     await page.locator(`#workflow-viz .viz-tabs button[data-pane="${pane}"]`).click();
     assert.equal(await page.locator(`#workflow-viz .viz-tabs button[data-pane="${pane}"]`).getAttribute('aria-pressed'), 'true');
@@ -293,6 +304,10 @@ try {
   await page.waitForURL(origin + '/blog/zh/building-hourwing-with-ai/');
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
   assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), ['/', '/blog/zh/']);
+  assert.equal(await page.locator('.series-bar a[href="/blog/zh/#engineering-log"]').count(), 1);
+  assert.equal(await page.locator('.article-pager a[href="/blog/zh/#engineering-log"]').count(), 1);
+  assert.equal(await page.locator('.article-pager .pager-card.is-upcoming').count(), 1);
+  assert.equal(await page.locator('.article-pager a.pager-companion[href="/blog/zh/churn-memory/"]').count(), 1);
   for (const pane of ['split', 'team', 'early']) {
     await page.locator(`#workflow-viz .viz-tabs button[data-pane="${pane}"]`).click();
     assert.equal(await page.locator(`#workflow-viz .viz-tabs button[data-pane="${pane}"]`).getAttribute('aria-pressed'), 'true');
@@ -300,24 +315,34 @@ try {
   }
   await page.locator('.tools .lang-btn').click();
   await page.waitForURL(origin + '/blog/building-hourwing-with-ai/');
-  await page.locator('.pager a[href="/blog/"]').click();
-  await page.waitForURL(origin + '/blog/');
+  await page.locator('.article-pager a[href="/blog/#engineering-log"]').click();
+  await page.waitForURL(origin + '/blog/#engineering-log');
   await page.locator('.tools .lang-btn').click();
   await page.waitForURL(origin + '/blog/zh/');
   assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), ['/', '/blog/zh/']);
-  await page.locator('.post-card.featured a.post-cta[href="/blog/zh/building-hourwing-with-ai/"]').waitFor();
-  await page.locator('.post-card.featured a.post-cta[href="/blog/zh/churn-memory/"]').waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
-  await page.locator('.post-card.featured a.post-cta[href="/blog/zh/churn-memory/"]').click();
+  assert.equal(await page.locator('.track-guide a[href="#engineering-log"]').count(), 1);
+  assert.equal(await page.locator('.track-guide a[href="#storage-internals"]').count(), 1);
+  assert.equal(await page.locator('section#engineering-log a.post-cta[href="/blog/zh/building-hourwing-with-ai/"]').count(), 1);
+  assert.equal(await page.locator('section#storage-internals a.post-cta[href="/blog/zh/churn-memory/"]').count(), 1);
+  await page.locator('#storage-internals a.post-cta[href="/blog/zh/churn-memory/"]').click();
   await page.waitForURL(origin + '/blog/zh/churn-memory/');
   await page.locator('#vis-bars .bar-row').first().waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
   assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), ['/', '/blog/zh/']);
+  assert.equal(await page.locator('.series-bar a[href="/blog/zh/#storage-internals"]').count(), 1);
+  assert.equal(await page.locator('.article-pager a[href="/blog/zh/#storage-internals"]').count(), 1);
+  assert.equal(await page.locator('.article-pager .pager-card.is-upcoming').count(), 1);
+  assert.equal(await page.locator('.article-pager a.pager-companion[href="/blog/zh/building-hourwing-with-ai/"]').count(), 1);
   await page.locator('.tools .lang-btn').click();
   await page.waitForURL(origin + '/blog/churn-memory/');
   await page.locator('#vis-bars .bar-row').first().waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicNavPaths);
+  assert.equal(await page.locator('.series-bar a[href="/blog/#storage-internals"]').count(), 1);
+  assert.equal(await page.locator('.article-pager a[href="/blog/#storage-internals"]').count(), 1);
+  assert.equal(await page.locator('.article-pager .pager-card.is-upcoming').count(), 1);
+  assert.equal(await page.locator('.article-pager a.pager-companion[href="/blog/building-hourwing-with-ai/"]').count(), 1);
   // Verify T1–T5 interactive tabs and B1a/B1b signed bar zero-axis & tick alignment
   await page.locator('[data-viz="t1"] .viz-tabs button[data-pane="hashmap"]').click();
   assert.ok(await page.locator('[data-viz="t1"] .viz-pane[data-pane="hashmap"]').isVisible());
@@ -556,9 +581,13 @@ try {
     assert.equal(new URL(zhPage.url()).pathname, '/blog/');
     assert.equal(await zhPage.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'en');
 
-    await zhPage.goto(origin + '/blog/?lang=zh#upcoming-title');
-    await zhPage.waitForURL(origin + '/blog/zh/#upcoming-title');
+    await zhPage.goto(origin + '/blog/?lang=zh#storage-internals');
+    await zhPage.waitForURL(origin + '/blog/zh/#storage-internals');
     assert.equal(await zhPage.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'zh');
+
+    await zhPage.goto(origin + '/blog/zh/?lang=en#engineering-log');
+    await zhPage.waitForURL(origin + '/blog/#engineering-log');
+    assert.equal(await zhPage.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'en');
 
     await zhPage.goto(origin + '/blog/zh/churn-memory/?lang=en#bench');
     await zhPage.waitForURL(origin + '/blog/churn-memory/#bench');

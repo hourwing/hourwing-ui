@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>Hourwing 工程博客</title>
-  <meta name="description" content="Hourwing 团队的深度工程文章：高基数 Churn 内存治理、实时告警下推、强持久设计与真实踩坑复盘。">
+  <meta name="description" content="Hourwing 双轨工程博客：按版本里程碑连载的一线研发手记，与围绕统一竞品坐标系展开的存储内核深潜合集。">
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
   <meta name="theme-color" content="#fafbf8">
   <meta property="og:title" content="Hourwing 工程博客">
-  <meta property="og:description" content="高基数 Churn 内存治理、强持久设计与时序存储内核实战复盘。">
+  <meta property="og:description" content="两条互补主线：工程手记连载《和 AI 一起造数据库》，与存储内核深潜技术合集。">
   <meta property="og:image" content="/brand/hourwing-og.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="/blog/blog.css">
@@ -35,54 +35,96 @@
 <main class="blog-index-main" data-lang="zh">
   <div class="blog-hero">
     <div class="eyebrow">Hourwing 工程博客</div>
-    <h1>存储内核、真实取舍与我们踩过的坑</h1>
-    <p class="lead">记录用 Rust 从零构建 Prometheus 原生时序数据库的工程实践。每篇长文都采用「人话主线 + 可展开源码核验细节」双层结构，固定参照系对照成熟系统，并如实写清每项数据背后的测试边界与未闭环短板。</p>
+    <h1>双轨合集：工程手记与存储内核深潜</h1>
+    <p class="lead">记录用 Rust 从零打造 Prometheus 原生时序库的两条互补主线：一边按里程碑连载一线研发手记，一边围绕统一竞品坐标系拆解底层存储机制与真实实测。</p>
   </div>
 
-  <article class="post-card featured">
-    <div class="post-meta">
-      <span class="status-pill is-metric">工程手记 · 00</span>
-      <span class="status-pill is-living"><span class="status-dot"></span>持续更新 · 工程手记</span>
-      <span>2026-12-25</span>
-    </div>
-    <h2><a href="/blog/zh/building-hourwing-with-ai/">用 49 天和多代 AI 一起做一个分布式时序库</a></h2>
-    <p class="post-summary">不是教程，也不是成功学。一个接触时序数据库很多年的人，借着 AI 的帮手，记录从三个朴素念头出发、一步步手搓分布式时序库的过程——包括换便宜模型走的弯路、狠心删掉写好的代码、差点被“100% 通过”骗过去，以及一上真实多节点 Kubernetes 集群立刻露出的三处短板。</p>
-    <div class="post-caveat">
-      <strong>状态与口径说明：</strong>Hourwing <code>v0.1.0</code> 仍在收口。文中提到的单机 macOS 数据仅为开发期摸底，对外正式数据需等独立 Linux 真机（ext4 / <code>fdatasync</code> / <code>cgroup v2</code>）复测；共享托管 Kubernetes 测试集群仅用于多节点功能复验（同镜像有序滚动重启 262 批中 1 批 503 仍在按恢复门禁核查），不作为性能标杆。本篇将随版本收口持续更新。
-    </div>
-    <div class="post-actions">
-      <a class="post-cta" href="/blog/zh/building-hourwing-with-ai/">阅读全文 →</a>
-      <a class="post-alt-lang" href="/blog/building-hourwing-with-ai/" hreflang="en" data-target-lang="en">Read in English</a>
-    </div>
-  </article>
+  <nav class="track-guide" aria-label="博客双轨导览">
+    <a class="track-jump-card is-log" href="#engineering-log">
+      <div class="track-jump-kicker">
+        <span class="track-jump-label">主线 01 · 工程手记</span>
+        <span class="track-jump-count">已发 1 期 · 持续连载</span>
+      </div>
+      <div class="track-jump-title">工程手记 · 《和 AI 一起造数据库》</div>
+      <p class="track-jump-desc">按版本里程碑与月度连载的一线研发记录、踩坑复盘与人机协作演化。</p>
+      <span class="track-jump-link">进入工程手记合集 ↓</span>
+    </a>
+    <a class="track-jump-card is-internals" href="#storage-internals">
+      <div class="track-jump-kicker">
+        <span class="track-jump-label">主线 02 · 存储内核深潜</span>
+        <span class="track-jump-count">已发 1 篇 · 2 篇筹备中</span>
+      </div>
+      <div class="track-jump-title">存储内核深潜 · 架构与实测合集</div>
+      <p class="track-jump-desc">围绕统一竞品坐标系拆解底层机制、工程取舍与真实压测证据。</p>
+      <span class="track-jump-link">进入存储内核合集 ↓</span>
+    </a>
+  </nav>
 
-  <article class="post-card featured">
-    <div class="post-meta">
-      <span class="status-pill is-metric">技术系列 01 / 03</span>
-      <span class="status-pill is-draft"><span class="status-dot"></span>开发期 macOS 摸底 · 待 Linux 真机复测</span>
-      <span>2026-12-23</span>
+  <section id="engineering-log" class="collection-section is-log" aria-labelledby="engineering-log-title">
+    <div class="collection-head">
+      <div class="collection-kicker">合集 01 · 阶段性连载</div>
+      <h2 id="engineering-log-title">工程手记 · 阶段性连载</h2>
+      <p class="collection-intro">每期定格一个明确的工程里程碑——如实记录关键取舍、踩坑返工与验证边界，而不是把同一篇文章无限拉长。</p>
     </div>
-    <h2><a href="/blog/zh/churn-memory/">高基数 Churn 为什么会拖垮时序库内存？</a></h2>
-    <p class="post-summary">活跃序列稳在 20 万、退役历史涨到 10 倍（200 万）时，怎样让常驻内存尽量只跟活跃集走？全文按「遇到什么麻烦 → 一句话直觉 → 怎么运作 → 付出代价」拆解五项不改盘上格式的内核机制，完整复盘五次真实工程返工（含 6 小时轮换长测失控与两阶段修复），并与 VictoriaMetrics、Prometheus、Grafana Mimir 做逐项对照。</p>
-    <div class="post-caveat">
-      <strong>数据口径说明：</strong>除学费 2 援引的早期 Ubuntu/ext4 旧试验外，当前数据均采自单机 macOS 开发期摸底（Apple M4 Pro、共享盘、RF=2 两副本 WAL 同步确认，无 Linux <code>cgroup v2</code>）。主仓基线 <code>e90f052f</code> 的轮换 ID 3×2h 长测未通过（冷尾 <code>86.7 MiB</code> / 热尾 <code>154.7 MiB</code>，超 <code>64 MiB</code> 目标）；隔离分支 <code>w1b-rotating-rss-20261223</code> 两阶段修复在 macOS 144 轮配对开发期自测中将热尾 / 冷尾压至 <code>37.5 / 40.8 MiB</code>，正式 3×2h 复测与独立 Linux 真机（ext4 / <code>fdatasync</code> / <code>cgroup v2</code>）验收均尚未完成。
-    </div>
-    <div class="post-actions">
-      <a class="post-cta" href="/blog/zh/churn-memory/">阅读全文 →</a>
-      <a class="post-alt-lang" href="/blog/churn-memory/" hreflang="en" data-target-lang="en">Read in English</a>
-    </div>
-  </article>
 
-  <section class="upcoming-section" aria-labelledby="upcoming-title">
-    <h2 class="upcoming-heading" id="upcoming-title">系列后续预告</h2>
+    <article class="post-card featured is-log">
+      <div class="post-meta">
+        <span class="status-pill is-metric">第 1 期 · Day 1–49</span>
+        <span class="status-pill is-living"><span class="status-dot"></span>已发布 · 定格于第 1–49 天</span>
+        <span>2026-12-25</span>
+      </div>
+      <h3><a href="/blog/zh/building-hourwing-with-ai/">用 49 天和多代 AI 一起做一个分布式时序库</a></h3>
+      <p class="post-summary">不是教程，也不是成功学。一个接触时序数据库很多年的人，借着 AI 的帮手，记录从三个朴素念头出发、一步步手搓分布式时序库的过程——包括换便宜模型走的弯路、狠心删掉写好的代码、差点被“100% 通过”骗过去，以及一上真实多节点 Kubernetes 集群立刻露出的三处短板。</p>
+      <div class="post-caveat">
+        <strong>期次与口径说明：</strong>本文定格在 Hourwing <code>v0.1.0</code> 冲刺前夜的第 1–49 天。文中提到的单机 macOS 数据仅为开发期摸底，对外正式数据需等独立 Linux 真机（ext4 / <code>fdatasync</code> / <code>cgroup v2</code>）复测；共享托管 Kubernetes 测试集群仅用于多节点功能复验（同镜像有序滚动重启 262 批中 1 批 503 仍在按恢复门禁核查），不作为性能标杆。后续里程碑将按期连载于第 2 期。
+      </div>
+      <div class="post-actions">
+        <a class="post-cta" href="/blog/zh/building-hourwing-with-ai/">阅读第 1 期 →</a>
+        <a class="post-alt-lang" href="/blog/building-hourwing-with-ai/" hreflang="en" data-target-lang="en">Read in English</a>
+      </div>
+    </article>
+
+    <div class="upcoming-grid single-col">
+      <div class="upcoming-card">
+        <span class="badge-soon">第 2 期 · 筹备中</span>
+        <h3>第 2 期 · v0.1.0 发版复盘：从单机摸底到 Linux 真机验收，以及怎么防止 AI 任务钻牛角尖</h3>
+        <p>筹备中的里程碑复盘，记录发版前从单机摸底切向 Linux 真机低噪验收、全盘巡检防多 Agent 局部死循环以及最终收口过程。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="storage-internals" class="collection-section is-internals" aria-labelledby="storage-internals-title">
+    <div class="collection-head">
+      <div class="collection-kicker">合集 02 · 技术合集</div>
+      <h2 id="storage-internals-title">存储内核深潜 · 技术合集</h2>
+      <p class="collection-intro">全系列固定对照 VictoriaMetrics <code>v1.158.0-cluster</code>、Prometheus 单机 TSDB 与 Grafana Mimir 统一坐标系，并严格区分单机 macOS 开发期摸底与独立 Linux 真机发版验收口径。</p>
+    </div>
+
+    <article class="post-card featured">
+      <div class="post-meta">
+        <span class="status-pill is-metric">专题 01</span>
+        <span class="status-pill is-draft"><span class="status-dot"></span>开发期 macOS 摸底 · 待 Linux 真机复测</span>
+        <span>2026-12-23</span>
+      </div>
+      <h3><a href="/blog/zh/churn-memory/">高基数 Churn 为什么会拖垮时序库内存？</a></h3>
+      <p class="post-summary">活跃序列稳在 20 万、退役历史涨到 10 倍（200 万）时，怎样让常驻内存尽量只跟活跃集走？全文按「遇到什么麻烦 → 一句话直觉 → 怎么运作 → 付出代价」拆解五项不改盘上格式的内核机制，完整复盘五次真实工程返工（含 6 小时轮换长测失控与两阶段修复），并与 VictoriaMetrics、Prometheus、Grafana Mimir 做逐项对照。</p>
+      <div class="post-caveat">
+        <strong>数据口径说明：</strong>除学费 2 援引的早期 Ubuntu/ext4 旧试验外，当前数据均采自单机 macOS 开发期摸底（Apple M4 Pro、共享盘、RF=2 两副本 WAL 同步确认，无 Linux <code>cgroup v2</code>）。主仓基线 <code>e90f052f</code> 的轮换 ID 3×2h 长测未通过（冷尾 <code>86.7 MiB</code> / 热尾 <code>154.7 MiB</code>，超 <code>64 MiB</code> 目标）；隔离分支 <code>w1b-rotating-rss-20261223</code> 两阶段修复在 macOS 144 轮配对开发期自测中将热尾 / 冷尾压至 <code>37.5 / 40.8 MiB</code>，正式 3×2h 复测与独立 Linux 真机（ext4 / <code>fdatasync</code> / <code>cgroup v2</code>）验收均尚未完成。
+      </div>
+      <div class="post-actions">
+        <a class="post-cta" href="/blog/zh/churn-memory/">阅读专题 01 →</a>
+        <a class="post-alt-lang" href="/blog/churn-memory/" hreflang="en" data-target-lang="en">Read in English</a>
+      </div>
+    </article>
+
     <div class="upcoming-grid">
       <div class="upcoming-card">
-        <span class="badge-soon">技术系列 02 / 03 · 即将发布</span>
+        <span class="badge-soon">专题 02 · 筹备中</span>
         <h3>高换代下的实时告警下推与强持久设计</h3>
         <p>拆解持续序列换代场景下的实时告警可见性、在坚持 RF=2 WAL 同步确认前提下的存储端聚合下推机制，以及原生流式 PromQL 执行器的架构取舍。</p>
       </div>
       <div class="upcoming-card">
-        <span class="badge-soon">技术系列 03 / 03 · 即将发布</span>
+        <span class="badge-soon">专题 03 · 筹备中</span>
         <h3>高基数 Churn 治理与实体化观测路线</h3>
         <p>如何把新增基数精确归因到具体的变化标签与业务线、在不盲目丢数据的前提下做配额防护，以及面向冷存与多模态演进的长期架构思考。</p>
       </div>

@@ -52,8 +52,16 @@
   </nav>
 
   <main class="article-main" data-lang="zh">
-    <div class="breadcrumb-row"><a href="/blog/zh/">← 工程博客</a><span>/</span><span>01 · Churn 内存治理</span></div>
-    <div class="eyebrow">Hourwing 技术系列 · 01 / 03</div>
+    <nav class="series-bar" aria-label="系列上下文">
+      <div class="series-crumbs">
+        <a href="/blog/zh/">博客</a>
+        <span class="sep">/</span>
+        <a href="/blog/zh/#storage-internals">存储内核深潜</a>
+        <span class="sep">·</span>
+        <span class="series-current">专题 01</span>
+      </div>
+    </nav>
+    <div class="eyebrow">Hourwing 存储内核深潜 · 专题 01</div>
     <h1>高基数 Churn 为什么会拖垮时序库内存？</h1>
     <p class="subtitle">活跃序列不变、退役历史涨到 10 倍时，怎样让常驻内存尽量只跟活跃集走——五项内核机制与五次工程复盘</p>
     <div class="status-bar" aria-label="文档状态与实测口径">
@@ -1625,11 +1633,23 @@
       </details>
     </section>
 
-    <div class="pager">
-      <a href="/blog/zh/building-hourwing-with-ai/">← 上一篇：00 工程手记</a>
-      <a href="/blog/zh/">工程博客目录</a>
-      <span class="pager-soon">下一篇（即将发布）：02 告警下推与强持久</span>
-    </div>
+    <nav class="article-pager" aria-label="系列导航">
+      <div class="pager-primary">
+        <a class="pager-card" href="/blog/zh/#storage-internals">
+          <span class="pager-kicker">所属合集</span>
+          <span class="pager-title">← 返回存储内核深潜合集</span>
+        </a>
+        <div class="pager-card is-upcoming">
+          <span class="pager-kicker">下一篇预告</span>
+          <span class="pager-title">专题 02：分布式下推、强持久与告警新鲜度（筹备中）</span>
+        </div>
+      </div>
+      <a class="pager-companion" href="/blog/zh/building-hourwing-with-ai/">
+        <span class="pager-companion-label">同站另一主线 · 工程手记</span>
+        <span class="pager-companion-title">第 1 期 · 用 49 天和多代 AI 一起做一个分布式时序库</span>
+        <span class="pager-companion-arrow">→</span>
+      </a>
+    </nav>
   </main>
 </div>
 

@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>Hourwing Engineering Blog</title>
-  <meta name="description" content="Engineering deep dives from the Hourwing team on high-cardinality churn, resident memory control, fresh alerting, and storage engine trade-offs.">
+  <meta name="description" content="Dual-track Hourwing engineering blog: milestone-based human-AI engineering logs and storage-engine deep dives with reproducible benchmarks.">
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
   <meta name="theme-color" content="#fafbf8">
   <meta property="og:title" content="Hourwing Engineering Blog">
-  <meta property="og:description" content="Engineering deep dives on high-cardinality churn, resident memory control, and time-series storage internals.">
+  <meta property="og:description" content="Two complementary tracks: milestone-based engineering logs on building Hourwing with AI, and storage-engine deep dives.">
   <meta property="og:image" content="/brand/hourwing-og.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="/blog/blog.css">
@@ -35,54 +35,96 @@
 <main class="blog-index-main" data-lang="en">
   <div class="blog-hero">
     <div class="eyebrow">Hourwing Engineering Blog</div>
-    <h1>Storage internals, real trade-offs, and the bugs we hit</h1>
-    <p class="lead">Notes from building an open-source Prometheus-native time-series database in Rust. Each post pairs a plain-English walkthrough with expandable source-level verification details, explicit competitor comparisons, and honest measurement boundaries.</p>
+    <h1>Engineering logs and storage engine deep dives</h1>
+    <p class="lead">Two complementary tracks from building an open-source Prometheus-native time-series database in Rust—follow the milestone engineering logs or dive directly into storage internals and verifiable benchmarks.</p>
   </div>
 
-  <article class="post-card featured">
-    <div class="post-meta">
-      <span class="status-pill is-metric">Engineering Log · 00</span>
-      <span class="status-pill is-living"><span class="status-dot"></span>Living Log · Updated as v0.1.0 progresses</span>
-      <span>2026-12-25</span>
-    </div>
-    <h2><a href="/blog/building-hourwing-with-ai/">49 Days Building a Distributed Time-Series Database with Multiple Generations of AI</a></h2>
-    <p class="post-summary">Not a tutorial or a hype piece—an honest first-person log of testing AI’s real boundary on a large stateful project, fulfilling a long-held wish after years of working with TSDBs, and grinding through detours, reverted optimizations, false-green test suites, and three bugs that only surfaced on a real Kubernetes cluster.</p>
-    <div class="post-caveat">
-      <strong>Status &amp; scope:</strong> Hourwing <code>v0.1.0</code> is still wrapping up. Single-host macOS numbers cited in the log are development baselines only pending dedicated Linux bare-metal (ext4 / <code>fdatasync</code> / <code>cgroup v2</code>) re-tests; the shared managed Kubernetes test cluster is used strictly for multi-node functional verification (1 of 262 rolling-restart write batches returned HTTP 503 and remains under recovery-gate review), never as a performance benchmark.
-    </div>
-    <div class="post-actions">
-      <a class="post-cta" href="/blog/building-hourwing-with-ai/">Read the engineering log →</a>
-      <a class="post-alt-lang" href="/blog/zh/building-hourwing-with-ai/" hreflang="zh-CN" data-target-lang="zh">阅读中文版</a>
-    </div>
-  </article>
+  <nav class="track-guide" aria-label="Blog tracks">
+    <a class="track-jump-card is-log" href="#engineering-log">
+      <div class="track-jump-kicker">
+        <span class="track-jump-label">Track 01 · Engineering Log</span>
+        <span class="track-jump-count">1 published · ongoing</span>
+      </div>
+      <div class="track-jump-title">Engineering Log · Building Hourwing with AI</div>
+      <p class="track-jump-desc">Milestone-based first-person logs on human-AI collaboration, trade-offs, and release reviews.</p>
+      <span class="track-jump-link">Jump to Engineering Log ↓</span>
+    </a>
+    <a class="track-jump-card is-internals" href="#storage-internals">
+      <div class="track-jump-kicker">
+        <span class="track-jump-label">Track 02 · Storage Internals</span>
+        <span class="track-jump-count">1 published · 2 planned</span>
+      </div>
+      <div class="track-jump-title">Storage Internals · Deep Dives</div>
+      <p class="track-jump-desc">Kernel architecture, data-structure trade-offs, and reproducible comparisons against VictoriaMetrics &amp; Prometheus/Mimir.</p>
+      <span class="track-jump-link">Jump to Storage Internals ↓</span>
+    </a>
+  </nav>
 
-  <article class="post-card featured">
-    <div class="post-meta">
-      <span class="status-pill is-metric">Series 01 / 03</span>
-      <span class="status-pill is-draft"><span class="status-dot"></span>Dev macOS Baseline · Linux Re-Test Pending</span>
-      <span>2026-12-23</span>
+  <section id="engineering-log" class="collection-section is-log" aria-labelledby="engineering-log-title">
+    <div class="collection-head">
+      <div class="collection-kicker">Collection 01 · Milestone Series</div>
+      <h2 id="engineering-log-title">Engineering Log · Milestone Series</h2>
+      <p class="collection-intro">Each issue freezes one concrete engineering milestone—real trade-offs, detours, and verification boundaries—rather than endlessly stretching a single post.</p>
     </div>
-    <h2><a href="/blog/churn-memory/">Why High-Cardinality Churn Breaks Time-Series Database Memory</a></h2>
-    <p class="post-summary">When active series stay flat at 200k while retired pod identities grow 10× to 2M, how do you keep resident memory tracking the active working set instead of the graveyard? A walkthrough of five volatile-layer mechanisms (zero on-disk format changes), five real engineering lessons—including a 6-hour rotating soak failure and its two-stage fix—and a direct comparison against VictoriaMetrics, Prometheus, and Grafana Mimir.</p>
-    <div class="post-caveat">
-      <strong>Measurement scope:</strong> Except for an early Ubuntu/ext4 experiment cited in Lesson 2, current numbers are single-host macOS development baselines (Apple M4 Pro, shared disk, RF=2 WAL sync, no Linux <code>cgroup v2</code>). Mainline <code>e90f052f</code> failed its 3×2h rotating-ID soak (cold tail <code>86.7 MiB</code> / hot tail <code>154.7 MiB</code> vs. <code>64 MiB</code> budget); the two-stage fix on branch <code>w1b-rotating-rss-20261223</code> brought 144-round paired dev self-tests to hot <code>37.5 MiB</code> / cold <code>40.8 MiB</code>, while formal 3×2h re-runs and independent Linux bare-metal (ext4 / <code>fdatasync</code> / <code>cgroup v2</code>) verification remain ahead.
-    </div>
-    <div class="post-actions">
-      <a class="post-cta" href="/blog/churn-memory/">Read the deep dive →</a>
-      <a class="post-alt-lang" href="/blog/zh/churn-memory/" hreflang="zh-CN" data-target-lang="zh">阅读中文版</a>
-    </div>
-  </article>
 
-  <section class="upcoming-section" aria-labelledby="upcoming-title">
-    <h2 class="upcoming-heading" id="upcoming-title">Upcoming in this series</h2>
+    <article class="post-card featured is-log">
+      <div class="post-meta">
+        <span class="status-pill is-metric">Issue #01 · Day 1–49</span>
+        <span class="status-pill is-living"><span class="status-dot"></span>Published · Frozen at Day 1–49</span>
+        <span>2026-12-25</span>
+      </div>
+      <h3><a href="/blog/building-hourwing-with-ai/">Building a Distributed Time-Series Database in 49 Days with Multiple Generations of AI</a></h3>
+      <p class="post-summary">Not a tutorial or a hype piece—an honest first-person log of testing AI’s real boundary on a large stateful project, fulfilling a long-held wish after years of working with TSDBs, and grinding through detours, reverted optimizations, false-green test suites, and three bugs that only surfaced on a real Kubernetes cluster.</p>
+      <div class="post-caveat">
+        <strong>Milestone &amp; scope:</strong> Frozen snapshot of Days 1–49 while Hourwing <code>v0.1.0</code> wraps up. Single-host macOS numbers cited in the log are development baselines only pending dedicated Linux bare-metal (ext4 / <code>fdatasync</code> / <code>cgroup v2</code>) re-tests; the shared managed Kubernetes test cluster is used strictly for multi-node functional verification (1 of 262 rolling-restart write batches returned HTTP 503 and remains under recovery-gate review), never as a performance benchmark. Subsequent milestones continue in Issue #02.
+      </div>
+      <div class="post-actions">
+        <a class="post-cta" href="/blog/building-hourwing-with-ai/">Read Issue #01 →</a>
+        <a class="post-alt-lang" href="/blog/zh/building-hourwing-with-ai/" hreflang="zh-CN" data-target-lang="zh">阅读中文版</a>
+      </div>
+    </article>
+
+    <div class="upcoming-grid single-col">
+      <div class="upcoming-card">
+        <span class="badge-soon">Issue #02 · Planned</span>
+        <h3>Issue #02 · v0.1.0 Release Review: Linux Bare-Metal Verification &amp; Stopping AI Agent Loops</h3>
+        <p>Planned milestone log covering the transition from single-host dev checks to clean Linux bare-metal verification, catching over-optimizing AI task loops, and closing v0.1.0 gates.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="storage-internals" class="collection-section is-internals" aria-labelledby="storage-internals-title">
+    <div class="collection-head">
+      <div class="collection-kicker">Collection 02 · Deep-Dive Collection</div>
+      <h2 id="storage-internals-title">Storage Internals · Deep-Dive Collection</h2>
+      <p class="collection-intro">Every deep dive uses the same reference frame—VictoriaMetrics <code>v1.158.0-cluster</code>, Prometheus TSDB, and Grafana Mimir—and cleanly separates single-host macOS development baselines from Linux bare-metal release gates.</p>
+    </div>
+
+    <article class="post-card featured">
+      <div class="post-meta">
+        <span class="status-pill is-metric">Deep Dive #01</span>
+        <span class="status-pill is-draft"><span class="status-dot"></span>Dev macOS Baseline · Linux Re-Test Pending</span>
+        <span>2026-12-23</span>
+      </div>
+      <h3><a href="/blog/churn-memory/">Why High-Cardinality Churn Blows Up TSDB Memory</a></h3>
+      <p class="post-summary">When active series stay flat at 200k while retired pod identities grow 10× to 2M, how do you keep resident memory tracking the active working set instead of the graveyard? A walkthrough of five volatile-layer mechanisms (zero on-disk format changes), five real engineering lessons—including a 6-hour rotating soak failure and its two-stage fix—and a direct comparison against VictoriaMetrics, Prometheus, and Grafana Mimir.</p>
+      <div class="post-caveat">
+        <strong>Measurement scope:</strong> Except for an early Ubuntu/ext4 experiment cited in Lesson 2, current numbers are single-host macOS development baselines (Apple M4 Pro, shared disk, RF=2 WAL sync, no Linux <code>cgroup v2</code>). Mainline <code>e90f052f</code> failed its 3×2h rotating-ID soak (cold tail <code>86.7 MiB</code> / hot tail <code>154.7 MiB</code> vs. <code>64 MiB</code> budget); the two-stage fix on branch <code>w1b-rotating-rss-20261223</code> brought 144-round paired dev self-tests to hot <code>37.5 MiB</code> / cold <code>40.8 MiB</code>, while formal 3×2h re-runs and independent Linux bare-metal (ext4 / <code>fdatasync</code> / <code>cgroup v2</code>) verification remain ahead.
+      </div>
+      <div class="post-actions">
+        <a class="post-cta" href="/blog/churn-memory/">Read Deep Dive #01 →</a>
+        <a class="post-alt-lang" href="/blog/zh/churn-memory/" hreflang="zh-CN" data-target-lang="zh">阅读中文版</a>
+      </div>
+    </article>
+
     <div class="upcoming-grid">
       <div class="upcoming-card">
-        <span class="badge-soon">Series 02 / 03 · Coming soon</span>
+        <span class="badge-soon">Deep Dive #02 · Planned</span>
         <h3>Fresh Alerts &amp; Strong Durability Under Churn</h3>
         <p>How Hourwing approaches low-latency alert visibility under sustained series churn, storage-side aggregation pushdown alongside RF=2 synchronous WAL durability, and the trade-offs behind a native streaming PromQL executor.</p>
       </div>
       <div class="upcoming-card">
-        <span class="badge-soon">Series 03 / 03 · Coming soon</span>
+        <span class="badge-soon">Deep Dive #03 · Planned</span>
         <h3>Cardinality Governance &amp; the Entity-Centric Roadmap</h3>
         <p>Attributing churn back to the changing label keys and products that caused it, enforcing budgets without blind drops, and how Hourwing thinks about long-term cold storage and entity-level observability.</p>
       </div>
