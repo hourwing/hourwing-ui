@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="/blog/blog.css">
   <script defer src="/blog/blog.js"></script>
 </head>
-<body id="top">
+<body id="top" class="blog-article-page" data-article-slug="churn-memory">
 <header class="site-header">
   <div class="header-inner">
     <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="34" height="34" alt="">Hourwing</a>
@@ -33,23 +33,59 @@
   </div>
 </header>
 
-<div class="wrap">
-<nav class="article-toc" aria-label="章节导航">
-    <small>导读</small>
-    <a href="#problem"><span>01</span>问题与全景导读</a>
-    <a href="#landscape"><span>02</span>三家系统怎么做</a>
-    <small>五项机制</small>
-    <a href="#t1"><span>T1</span>活页名册</a>
-    <a href="#t2"><span>T2</span>旧字典搬盘</a>
-    <a href="#t3"><span>T3</span>编号范围跳过</a>
-    <a href="#t4"><span>T4</span>冷热隔离合并</a>
-    <a href="#t5"><span>T5</span>签收单挪出内存</a>
-    <small>复盘与数据</small>
-    <a href="#revert"><span>03</span>五笔学费</a>
-    <a href="#lesson5"><span>↳</span>轮换长测复盘</a>
-    <a href="#bench"><span>04</span>开发期对照数据</a>
-    <a href="#qa"><span>05</span>同行追问</a>
-  </nav>
+<div class="article-shell">
+  <details class="mobile-blog-nav">
+    <summary><span>合集与文章目录</span><span class="mobile-nav-caret" aria-hidden="true"></span></summary>
+    <div class="mobile-blog-nav-body" data-blog-sidebar-slot>
+      <div class="sidebar-section">
+        <p class="sidebar-section-label">总览</p>
+        <a class="sidebar-overview-link" href="/blog/zh/"><span>全部文章</span><span class="sidebar-count">2</span></a>
+      </div>
+      <div class="sidebar-section">
+        <p class="sidebar-section-label">专题合集</p>
+        <div class="sidebar-group">
+          <a class="sidebar-collection" href="/blog/zh/#engineering-log"><span>工程手记</span><span class="sidebar-count">1</span></a>
+          <ul class="sidebar-tree">
+            <li><a class="sidebar-post" href="/blog/zh/building-hourwing-with-ai/"><span class="sidebar-num">01</span><span class="sidebar-post-title">用 49 天和多代 AI 造时序库</span></a></li>
+            <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">v0.1.0 发版与防死循环复盘</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
+          </ul>
+        </div>
+        <div class="sidebar-group">
+          <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">1</span></a>
+          <ul class="sidebar-tree">
+            <li><a class="sidebar-post is-active" href="/blog/zh/churn-memory/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
+            <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">分布式下推与告警新鲜度</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
+            <li><span class="sidebar-post is-planned"><span class="sidebar-num">03</span><span class="sidebar-post-body"><span class="sidebar-post-title">实体身份与 Churn 治理</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <aside class="blog-sidebar" aria-label="博客导航" data-blog-sidebar-slot>
+    <div class="sidebar-section">
+      <p class="sidebar-section-label">总览</p>
+      <a class="sidebar-overview-link" href="/blog/zh/"><span>全部文章</span><span class="sidebar-count">2</span></a>
+    </div>
+    <div class="sidebar-section">
+      <p class="sidebar-section-label">专题合集</p>
+      <div class="sidebar-group">
+        <a class="sidebar-collection" href="/blog/zh/#engineering-log"><span>工程手记</span><span class="sidebar-count">1</span></a>
+        <ul class="sidebar-tree">
+          <li><a class="sidebar-post" href="/blog/zh/building-hourwing-with-ai/"><span class="sidebar-num">01</span><span class="sidebar-post-title">用 49 天和多代 AI 造时序库</span></a></li>
+          <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">v0.1.0 发版与防死循环复盘</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
+        </ul>
+      </div>
+      <div class="sidebar-group">
+        <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">1</span></a>
+        <ul class="sidebar-tree">
+          <li><a class="sidebar-post is-active" href="/blog/zh/churn-memory/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
+          <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">分布式下推与告警新鲜度</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
+          <li><span class="sidebar-post is-planned"><span class="sidebar-num">03</span><span class="sidebar-post-body"><span class="sidebar-post-title">实体身份与 Churn 治理</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
+        </ul>
+      </div>
+    </div>
+  </aside>
 
   <main class="article-main" data-lang="zh">
     <nav class="series-bar" aria-label="系列上下文">
@@ -57,7 +93,7 @@
         <a href="/blog/zh/">博客</a>
         <span class="sep">/</span>
         <a href="/blog/zh/#storage-internals">存储内核深潜</a>
-        <span class="sep">·</span>
+        <span class="sep">/</span>
         <span class="series-current">专题 01</span>
       </div>
     </nav>
@@ -1651,6 +1687,24 @@
       </a>
     </nav>
   </main>
+
+  <nav class="article-toc" aria-label="本文目录">
+    <p class="toc-heading">本文目录</p>
+    <small>导读</small>
+    <a href="#problem"><span>01</span>问题与全景导读</a>
+    <a href="#landscape"><span>02</span>三家系统怎么做</a>
+    <small>五项机制</small>
+    <a href="#t1"><span>T1</span>活页名册</a>
+    <a href="#t2"><span>T2</span>旧字典搬盘</a>
+    <a href="#t3"><span>T3</span>编号范围跳过</a>
+    <a href="#t4"><span>T4</span>冷热隔离合并</a>
+    <a href="#t5"><span>T5</span>签收单挪出内存</a>
+    <small>复盘与数据</small>
+    <a href="#revert"><span>03</span>五笔学费</a>
+    <a href="#lesson5"><span>↳</span>轮换长测复盘</a>
+    <a href="#bench"><span>04</span>开发期对照数据</a>
+    <a href="#qa"><span>05</span>同行追问</a>
+  </nav>
 </div>
 
 <footer class="site-footer">

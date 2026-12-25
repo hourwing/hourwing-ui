@@ -223,4 +223,9 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.deepEqual(act({ pathname: "/blog/zh/", search: "?lang=zh", hash: "" }, "zh", "en"), { persist: "zh", redirect: null });
   assert.deepEqual(act({ pathname: "/blog/zh/", search: "?lang=en", hash: "#a" }, "zh", "zh"), { persist: "en", redirect: "/blog/#a" });
   assert.deepEqual(act({ pathname: "/blog/zh/churn-memory/", search: "?lang=en", hash: "#bench" }, "zh", "zh"), { persist: "en", redirect: "/blog/churn-memory/#bench" });
+  const cols = blogSandbox.getBlogCatalog("en").collections;
+  assert.equal(blogSandbox.parseCollectionHash("", cols), null);
+  assert.equal(blogSandbox.parseCollectionHash("#engineering-log", cols), "engineering-log");
+  assert.equal(blogSandbox.parseCollectionHash("#collection=storage-internals", cols), "storage-internals");
+  assert.equal(blogSandbox.parseCollectionHash("#unknown-col", cols), null);
 }

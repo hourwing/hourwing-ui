@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="/blog/blog.css">
   <script defer src="/blog/blog.js"></script>
 </head>
-<body id="top">
+<body id="top" class="blog-article-page" data-article-slug="building-hourwing-with-ai">
 <header class="site-header">
   <div class="header-inner">
     <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="34" height="34" alt="">Hourwing</a>
@@ -33,15 +33,59 @@
   </div>
 </header>
 
-<div class="wrap">
-  <nav class="article-toc" aria-label="Table of contents">
-    <small>Sections</small>
-    <a href="#start"><span>01</span>Why I Built It</a>
-    <a href="#models"><span>02</span>Models &amp; Detours</a>
-    <a href="#collide"><span>03</span>Four Pushbacks</a>
-    <a href="#workflow"><span>04</span>Five Habits</a>
-    <a href="#tracks"><span>05</span>What Remains</a>
-  </nav>
+<div class="article-shell">
+  <details class="mobile-blog-nav">
+    <summary><span>Browse collections &amp; articles</span><span class="mobile-nav-caret" aria-hidden="true"></span></summary>
+    <div class="mobile-blog-nav-body" data-blog-sidebar-slot>
+      <div class="sidebar-section">
+        <p class="sidebar-section-label">Overview</p>
+        <a class="sidebar-overview-link" href="/blog/"><span>All Posts</span><span class="sidebar-count">2</span></a>
+      </div>
+      <div class="sidebar-section">
+        <p class="sidebar-section-label">Collections</p>
+        <div class="sidebar-group">
+          <a class="sidebar-collection" href="/blog/#engineering-log"><span>Engineering Log</span><span class="sidebar-count">1</span></a>
+          <ul class="sidebar-tree">
+            <li><a class="sidebar-post is-active" href="/blog/building-hourwing-with-ai/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">Building in 49 Days with AI</span></a></li>
+            <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">v0.1.0 Release &amp; Anti-Loop Review</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
+          </ul>
+        </div>
+        <div class="sidebar-group">
+          <a class="sidebar-collection" href="/blog/#storage-internals"><span>Storage Internals</span><span class="sidebar-count">1</span></a>
+          <ul class="sidebar-tree">
+            <li><a class="sidebar-post" href="/blog/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">Why Churn Blows Up Memory</span></a></li>
+            <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">Pushdown &amp; Alert Freshness</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
+            <li><span class="sidebar-post is-planned"><span class="sidebar-num">03</span><span class="sidebar-post-body"><span class="sidebar-post-title">Churn Governance &amp; Entities</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <aside class="blog-sidebar" aria-label="Blog navigation" data-blog-sidebar-slot>
+    <div class="sidebar-section">
+      <p class="sidebar-section-label">Overview</p>
+      <a class="sidebar-overview-link" href="/blog/"><span>All Posts</span><span class="sidebar-count">2</span></a>
+    </div>
+    <div class="sidebar-section">
+      <p class="sidebar-section-label">Collections</p>
+      <div class="sidebar-group">
+        <a class="sidebar-collection" href="/blog/#engineering-log"><span>Engineering Log</span><span class="sidebar-count">1</span></a>
+        <ul class="sidebar-tree">
+          <li><a class="sidebar-post is-active" href="/blog/building-hourwing-with-ai/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">Building in 49 Days with AI</span></a></li>
+          <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">v0.1.0 Release &amp; Anti-Loop Review</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
+        </ul>
+      </div>
+      <div class="sidebar-group">
+        <a class="sidebar-collection" href="/blog/#storage-internals"><span>Storage Internals</span><span class="sidebar-count">1</span></a>
+        <ul class="sidebar-tree">
+          <li><a class="sidebar-post" href="/blog/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">Why Churn Blows Up Memory</span></a></li>
+          <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">Pushdown &amp; Alert Freshness</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
+          <li><span class="sidebar-post is-planned"><span class="sidebar-num">03</span><span class="sidebar-post-body"><span class="sidebar-post-title">Churn Governance &amp; Entities</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
+        </ul>
+      </div>
+    </div>
+  </aside>
 
   <main class="article-main" data-lang="en">
     <nav class="series-bar is-log" aria-label="Series context">
@@ -49,10 +93,9 @@
         <a href="/blog/">Blog</a>
         <span class="sep">/</span>
         <a href="/blog/#engineering-log">Engineering Log</a>
-        <span class="sep">·</span>
-        <span class="series-current">Issue #01 (Day 1–49)</span>
+        <span class="sep">/</span>
+        <span class="series-current">Issue #01</span>
       </div>
-      <p class="series-note">Snapshot of Days 1–49 ahead of v0.1.0; subsequent milestones continue in Issue #02.</p>
     </nav>
     <div class="eyebrow">Hourwing Engineering Log · Issue #01</div>
     <h1>49 Days Building a Distributed Time-Series Database with Multiple Generations of AI</h1>
@@ -566,6 +609,15 @@
       </a>
     </nav>
   </main>
+
+  <nav class="article-toc" aria-label="On this page">
+    <p class="toc-heading">On this page</p>
+    <a href="#start"><span>01</span>Why I Built It</a>
+    <a href="#models"><span>02</span>Models &amp; Detours</a>
+    <a href="#collide"><span>03</span>Four Pushbacks</a>
+    <a href="#workflow"><span>04</span>Five Habits</a>
+    <a href="#tracks"><span>05</span>What Remains</a>
+  </nav>
 </div>
 
 <footer class="site-footer">

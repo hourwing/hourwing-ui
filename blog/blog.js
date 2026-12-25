@@ -153,6 +153,375 @@ const blogRedirected = initBlogLanguage();
 
 renderSiteFilings(byId("site-filings"), location.hostname);
 
+const BLOG_CATALOG = {
+  en: {
+    indexPath: "/blog/",
+    overviewHeading: "Overview",
+    collectionsHeading: "Collections",
+    allLabel: "All Posts",
+    defaultTitle: "Engineering Blog",
+    defaultDesc: "Milestone engineering logs and storage-engine deep dives from building an open-source Prometheus-native time-series database in Rust.",
+    filterPrefix: "Showing",
+    showAllLabel: "Show all posts",
+    plannedTag: "Planned",
+    collections: [
+      {
+        id: "engineering-log",
+        title: "Engineering Log",
+        desc: "Milestone-based first-person logs on building Hourwing with multiple generations of AI—real trade-offs, detours, and verification boundaries.",
+        items: [
+          {
+            slug: "building-hourwing-with-ai",
+            num: "01",
+            navTitle: "Building in 49 Days with AI",
+            href: "/blog/building-hourwing-with-ai/",
+            status: "published",
+          },
+          {
+            slug: null,
+            num: "02",
+            navTitle: "v0.1.0 Release & Anti-Loop Review",
+            href: null,
+            status: "planned",
+          },
+        ],
+      },
+      {
+        id: "storage-internals",
+        title: "Storage Internals",
+        desc: "Kernel architecture, data-structure trade-offs, and reproducible comparisons against VictoriaMetrics v1.158.0-cluster, Prometheus TSDB, and Grafana Mimir.",
+        items: [
+          {
+            slug: "churn-memory",
+            num: "01",
+            navTitle: "Why Churn Blows Up Memory",
+            href: "/blog/churn-memory/",
+            status: "published",
+          },
+          {
+            slug: null,
+            num: "02",
+            navTitle: "Pushdown & Alert Freshness",
+            href: null,
+            status: "planned",
+          },
+          {
+            slug: null,
+            num: "03",
+            navTitle: "Churn Governance & Entities",
+            href: null,
+            status: "planned",
+          },
+        ],
+      },
+    ],
+  },
+  zh: {
+    indexPath: "/blog/zh/",
+    overviewHeading: "总览",
+    collectionsHeading: "专题合集",
+    allLabel: "全部文章",
+    defaultTitle: "工程博客",
+    defaultDesc: "记录用 Rust 从零打造 Prometheus 原生时序库的阶段性工程手记，以及围绕统一竞品坐标系展开的存储内核深潜。",
+    filterPrefix: "当前筛选：",
+    showAllLabel: "查看全部文章",
+    plannedTag: "筹备中",
+    collections: [
+      {
+        id: "engineering-log",
+        title: "工程手记",
+        desc: "按版本里程碑连载的一线研发记录，如实呈现人机协作演进、关键取舍、踩坑返工与验证边界。",
+        items: [
+          {
+            slug: "building-hourwing-with-ai",
+            num: "01",
+            navTitle: "用 49 天和多代 AI 造时序库",
+            href: "/blog/zh/building-hourwing-with-ai/",
+            status: "published",
+          },
+          {
+            slug: null,
+            num: "02",
+            navTitle: "v0.1.0 发版与防死循环复盘",
+            href: null,
+            status: "planned",
+          },
+        ],
+      },
+      {
+        id: "storage-internals",
+        title: "存储内核深潜",
+        desc: "固定对照 VictoriaMetrics v1.158.0-cluster、Prometheus 单机 TSDB 与 Grafana Mimir 统一坐标系，拆解底层存储机制与真实实测边界。",
+        items: [
+          {
+            slug: "churn-memory",
+            num: "01",
+            navTitle: "高基数 Churn 内存深潜",
+            href: "/blog/zh/churn-memory/",
+            status: "published",
+          },
+          {
+            slug: null,
+            num: "02",
+            navTitle: "分布式下推与告警新鲜度",
+            href: null,
+            status: "planned",
+          },
+          {
+            slug: null,
+            num: "03",
+            navTitle: "实体身份与 Churn 治理",
+            href: null,
+            status: "planned",
+          },
+        ],
+      },
+    ],
+  },
+};
+
+function getBlogCatalog(lang) {
+  return BLOG_CATALOG[lang === "zh" ? "zh" : "en"];
+}
+
+function parseCollectionHash(hash, collections) {
+  const raw = String(hash || "").replace(/^#/, "").trim();
+  if (!raw) return null;
+  const id = raw.startsWith("collection=") ? raw.slice("collection=".length) : raw;
+  return collections.some(c => c.id === id) ? id : null;
+}
+
+function buildSidebarContent(catalog, opts) {
+  const { isIndex, activeCollection, activeSlug, onFilter, pageLang } = opts;
+  const frag = document.createDocumentFragment();
+
+  const totalPublished = catalog.collections.reduce(
+    (sum, col) => sum + col.items.filter(item => item.status === "published").length,
+    0
+  );
+
+  // Overview section
+  const overviewSec = document.createElement("div");
+  overviewSec.className = "sidebar-section";
+  const overviewLabel = document.createElement("p");
+  overviewLabel.className = "sidebar-section-label";
+  overviewLabel.textContent = catalog.overviewHeading;
+  overviewSec.append(overviewLabel);
+
+  const allEl = document.createElement(isIndex ? "button" : "a");
+  allEl.className = "sidebar-overview-link";
+  allEl.dataset.filterCollection = "all";
+  if (isIndex) {
+    allEl.type = "button";
+    if (!activeCollection) {
+      allEl.classList.add("is-active");
+      allEl.setAttribute("aria-current", "true");
+    }
+    allEl.addEventListener("click", () => onFilter(null));
+  } else {
+    allEl.href = catalog.indexPath;
+    if (pageLang === "zh") {
+      allEl.addEventListener("click", () => {
+        try { localStorage.setItem(LANG_STORAGE_KEY, "zh"); } catch {}
+      });
+    }
+  }
+  const allText = document.createElement("span");
+  allText.textContent = catalog.allLabel;
+  const allCount = document.createElement("span");
+  allCount.className = "sidebar-count";
+  allCount.textContent = String(totalPublished);
+  allEl.append(allText, allCount);
+  overviewSec.append(allEl);
+  frag.append(overviewSec);
+
+  // Collections section
+  const colSec = document.createElement("div");
+  colSec.className = "sidebar-section";
+  const colLabel = document.createElement("p");
+  colLabel.className = "sidebar-section-label";
+  colLabel.textContent = catalog.collectionsHeading;
+  colSec.append(colLabel);
+
+  for (const col of catalog.collections) {
+    const group = document.createElement("div");
+    group.className = "sidebar-group";
+    group.dataset.sidebarCollection = col.id;
+
+    const publishedInCol = col.items.filter(item => item.status === "published").length;
+    const headEl = document.createElement(isIndex ? "button" : "a");
+    headEl.className = "sidebar-collection";
+    headEl.dataset.filterCollection = col.id;
+    if (isIndex) {
+      headEl.type = "button";
+      if (activeCollection === col.id) {
+        headEl.classList.add("is-active");
+        headEl.setAttribute("aria-current", "true");
+      }
+      headEl.addEventListener("click", () => onFilter(col.id));
+    } else {
+      headEl.href = catalog.indexPath + "#" + col.id;
+      if (pageLang === "zh") {
+        headEl.addEventListener("click", () => {
+          try { localStorage.setItem(LANG_STORAGE_KEY, "zh"); } catch {}
+        });
+      }
+    }
+    const headName = document.createElement("span");
+    headName.textContent = col.title;
+    const headCount = document.createElement("span");
+    headCount.className = "sidebar-count";
+    headCount.textContent = String(publishedInCol);
+    headEl.append(headName, headCount);
+    group.append(headEl);
+
+    const tree = document.createElement("ul");
+    tree.className = "sidebar-tree";
+    for (const item of col.items) {
+      const li = document.createElement("li");
+      if (item.status === "published" && item.href) {
+        const link = document.createElement("a");
+        link.className = "sidebar-post";
+        link.href = item.href;
+        if (activeSlug && item.slug === activeSlug) {
+          link.classList.add("is-active");
+          link.setAttribute("aria-current", "page");
+        }
+        if (pageLang === "zh") {
+          link.addEventListener("click", () => {
+            try { localStorage.setItem(LANG_STORAGE_KEY, "zh"); } catch {}
+          });
+        }
+        const num = document.createElement("span");
+        num.className = "sidebar-num";
+        num.textContent = item.num;
+        const title = document.createElement("span");
+        title.className = "sidebar-post-title";
+        title.textContent = item.navTitle;
+        link.append(num, title);
+        li.append(link);
+      } else {
+        const span = document.createElement("span");
+        span.className = "sidebar-post is-planned";
+        const num = document.createElement("span");
+        num.className = "sidebar-num";
+        num.textContent = item.num;
+        const body = document.createElement("span");
+        body.className = "sidebar-post-body";
+        const title = document.createElement("span");
+        title.className = "sidebar-post-title";
+        title.textContent = item.navTitle;
+        const tag = document.createElement("span");
+        tag.className = "sidebar-planned-tag";
+        tag.textContent = catalog.plannedTag;
+        body.append(title, tag);
+        span.append(num, body);
+        li.append(span);
+      }
+      tree.append(li);
+    }
+    group.append(tree);
+    colSec.append(group);
+  }
+  frag.append(colSec);
+  return frag;
+}
+
+function initBlogNavigation() {
+  const sidebarContainers = Array.from(document.querySelectorAll("[data-blog-sidebar-slot]"));
+  if (sidebarContainers.length === 0) return;
+
+  const pageLang = document.documentElement?.dataset?.lang === "zh" ? "zh" : "en";
+  const catalog = BLOG_CATALOG[pageLang] || BLOG_CATALOG.en;
+  const isIndex = Boolean(document.querySelector("[data-blog-index]"));
+  const activeSlug = document.body?.dataset?.articleSlug || null;
+  const mobileDetails = document.querySelector("details.mobile-blog-nav");
+
+  const feedTitle = byId("blog-feed-title");
+  const feedDesc = byId("blog-feed-desc");
+  const filterStrip = byId("blog-filter-strip");
+  const filterStripLabel = byId("blog-filter-label");
+  const filterResetBtn = byId("blog-filter-reset");
+  const entryRows = Array.from(document.querySelectorAll(".entry-row[data-collection]"));
+  const plannedRows = Array.from(document.querySelectorAll(".planned-row[data-collection]"));
+  const plannedSection = document.querySelector(".planned-section");
+
+  let activeCollection = isIndex ? parseCollectionHash(location.hash, catalog.collections) : null;
+
+  const renderSidebars = () => {
+    for (const host of sidebarContainers) {
+      host.replaceChildren(buildSidebarContent(catalog, {
+        isIndex,
+        activeCollection,
+        activeSlug,
+        pageLang,
+        onFilter: colId => applyFilter(colId, true),
+      }));
+    }
+  };
+
+  const applyFilter = (colId, syncHistory) => {
+    const col = colId ? catalog.collections.find(c => c.id === colId) : null;
+    activeCollection = col ? col.id : null;
+
+    if (isIndex) {
+      for (const row of entryRows) {
+        row.hidden = Boolean(activeCollection && row.dataset.collection !== activeCollection);
+      }
+      let visiblePlanned = 0;
+      for (const row of plannedRows) {
+        const hide = Boolean(activeCollection && row.dataset.collection !== activeCollection);
+        row.hidden = hide;
+        if (!hide) visiblePlanned++;
+      }
+      if (plannedSection) {
+        plannedSection.hidden = visiblePlanned === 0;
+      }
+      if (feedTitle) {
+        feedTitle.textContent = col ? col.title : catalog.defaultTitle;
+      }
+      if (feedDesc) {
+        feedDesc.textContent = col ? col.desc : catalog.defaultDesc;
+      }
+      if (filterStrip && filterStripLabel) {
+        filterStrip.hidden = !col;
+        if (col) {
+          filterStripLabel.textContent = catalog.filterPrefix + " " + col.title;
+        }
+      }
+      if (syncHistory && typeof history !== "undefined" && typeof history.replaceState === "function") {
+        const nextUrl = activeCollection ? catalog.indexPath + "#" + activeCollection : catalog.indexPath;
+        history.replaceState(null, "", nextUrl);
+      }
+      if (mobileDetails && mobileDetails.open) {
+        mobileDetails.open = false;
+      }
+    }
+
+    renderSidebars();
+  };
+
+  if (filterResetBtn) {
+    filterResetBtn.addEventListener("click", () => applyFilter(null, true));
+  }
+
+  if (isIndex) {
+    window.addEventListener("hashchange", () => {
+      const next = parseCollectionHash(location.hash, catalog.collections);
+      if (next !== activeCollection) {
+        applyFilter(next, false);
+      }
+    });
+    applyFilter(activeCollection, false);
+  } else {
+    renderSidebars();
+  }
+}
+
+if (!blogRedirected) {
+  initBlogNavigation();
+}
+
 const CHART_DATA = {
   zh: {
     same: {

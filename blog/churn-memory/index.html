@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="/blog/blog.css">
   <script defer src="/blog/blog.js"></script>
 </head>
-<body id="top">
+<body id="top" class="blog-article-page" data-article-slug="churn-memory">
 <header class="site-header">
   <div class="header-inner">
     <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="34" height="34" alt="">Hourwing</a>
@@ -33,23 +33,59 @@
   </div>
 </header>
 
-<div class="wrap">
-  <nav class="article-toc" aria-label="Table of contents">
-    <small>Overview</small>
-    <a href="#problem"><span>01</span>The Churn Problem</a>
-    <a href="#landscape"><span>02</span>Existing Systems</a>
-    <small>Five Mechanisms</small>
-    <a href="#t1"><span>T1</span>Block Roster</a>
-    <a href="#t2"><span>T2</span>Paged Index Runs</a>
-    <a href="#t3"><span>T3</span>ID-Range Pruning</a>
-    <a href="#t4"><span>T4</span>Overlap Compaction</a>
-    <a href="#t5"><span>T5</span>Spillable Receipts</a>
-    <small>Postmortems &amp; Data</small>
-    <a href="#revert"><span>03</span>Five Lessons</a>
-    <a href="#lesson5"><span>↳</span>6h Rotating Soak</a>
-    <a href="#bench"><span>04</span>Dev Benchmarks</a>
-    <a href="#qa"><span>05</span>Peer Q&amp;A</a>
-  </nav>
+<div class="article-shell">
+  <details class="mobile-blog-nav">
+    <summary><span>Browse collections &amp; articles</span><span class="mobile-nav-caret" aria-hidden="true"></span></summary>
+    <div class="mobile-blog-nav-body" data-blog-sidebar-slot>
+      <div class="sidebar-section">
+        <p class="sidebar-section-label">Overview</p>
+        <a class="sidebar-overview-link" href="/blog/"><span>All Posts</span><span class="sidebar-count">2</span></a>
+      </div>
+      <div class="sidebar-section">
+        <p class="sidebar-section-label">Collections</p>
+        <div class="sidebar-group">
+          <a class="sidebar-collection" href="/blog/#engineering-log"><span>Engineering Log</span><span class="sidebar-count">1</span></a>
+          <ul class="sidebar-tree">
+            <li><a class="sidebar-post" href="/blog/building-hourwing-with-ai/"><span class="sidebar-num">01</span><span class="sidebar-post-title">Building in 49 Days with AI</span></a></li>
+            <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">v0.1.0 Release &amp; Anti-Loop Review</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
+          </ul>
+        </div>
+        <div class="sidebar-group">
+          <a class="sidebar-collection" href="/blog/#storage-internals"><span>Storage Internals</span><span class="sidebar-count">1</span></a>
+          <ul class="sidebar-tree">
+            <li><a class="sidebar-post is-active" href="/blog/churn-memory/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">Why Churn Blows Up Memory</span></a></li>
+            <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">Pushdown &amp; Alert Freshness</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
+            <li><span class="sidebar-post is-planned"><span class="sidebar-num">03</span><span class="sidebar-post-body"><span class="sidebar-post-title">Churn Governance &amp; Entities</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <aside class="blog-sidebar" aria-label="Blog navigation" data-blog-sidebar-slot>
+    <div class="sidebar-section">
+      <p class="sidebar-section-label">Overview</p>
+      <a class="sidebar-overview-link" href="/blog/"><span>All Posts</span><span class="sidebar-count">2</span></a>
+    </div>
+    <div class="sidebar-section">
+      <p class="sidebar-section-label">Collections</p>
+      <div class="sidebar-group">
+        <a class="sidebar-collection" href="/blog/#engineering-log"><span>Engineering Log</span><span class="sidebar-count">1</span></a>
+        <ul class="sidebar-tree">
+          <li><a class="sidebar-post" href="/blog/building-hourwing-with-ai/"><span class="sidebar-num">01</span><span class="sidebar-post-title">Building in 49 Days with AI</span></a></li>
+          <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">v0.1.0 Release &amp; Anti-Loop Review</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
+        </ul>
+      </div>
+      <div class="sidebar-group">
+        <a class="sidebar-collection" href="/blog/#storage-internals"><span>Storage Internals</span><span class="sidebar-count">1</span></a>
+        <ul class="sidebar-tree">
+          <li><a class="sidebar-post is-active" href="/blog/churn-memory/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">Why Churn Blows Up Memory</span></a></li>
+          <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">Pushdown &amp; Alert Freshness</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
+          <li><span class="sidebar-post is-planned"><span class="sidebar-num">03</span><span class="sidebar-post-body"><span class="sidebar-post-title">Churn Governance &amp; Entities</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
+        </ul>
+      </div>
+    </div>
+  </aside>
 
   <main class="article-main" data-lang="en">
     <nav class="series-bar" aria-label="Series context">
@@ -57,7 +93,7 @@
         <a href="/blog/">Blog</a>
         <span class="sep">/</span>
         <a href="/blog/#storage-internals">Storage Internals</a>
-        <span class="sep">·</span>
+        <span class="sep">/</span>
         <span class="series-current">Deep Dive #01</span>
       </div>
     </nav>
@@ -1649,6 +1685,24 @@
       </a>
     </nav>
   </main>
+
+  <nav class="article-toc" aria-label="On this page">
+    <p class="toc-heading">On this page</p>
+    <small>Overview</small>
+    <a href="#problem"><span>01</span>The Churn Problem</a>
+    <a href="#landscape"><span>02</span>Existing Systems</a>
+    <small>Five Mechanisms</small>
+    <a href="#t1"><span>T1</span>Block Roster</a>
+    <a href="#t2"><span>T2</span>Paged Index Runs</a>
+    <a href="#t3"><span>T3</span>ID-Range Pruning</a>
+    <a href="#t4"><span>T4</span>Overlap Compaction</a>
+    <a href="#t5"><span>T5</span>Spillable Receipts</a>
+    <small>Postmortems &amp; Data</small>
+    <a href="#revert"><span>03</span>Five Lessons</a>
+    <a href="#lesson5"><span>↳</span>6h Rotating Soak</a>
+    <a href="#bench"><span>04</span>Dev Benchmarks</a>
+    <a href="#qa"><span>05</span>Peer Q&amp;A</a>
+  </nav>
 </div>
 
 <footer class="site-footer">

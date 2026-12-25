@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="/blog/blog.css">
   <script defer src="/blog/blog.js"></script>
 </head>
-<body id="top">
+<body id="top" class="blog-article-page" data-article-slug="building-hourwing-with-ai">
 <header class="site-header">
   <div class="header-inner">
     <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="34" height="34" alt="">Hourwing</a>
@@ -33,15 +33,59 @@
   </div>
 </header>
 
-<div class="wrap">
-  <nav class="article-toc" aria-label="章节导航">
-    <small>目录</small>
-    <a href="#start"><span>01</span>为什么写它</a>
-    <a href="#models"><span>02</span>模型与弯路</a>
-    <a href="#collide"><span>03</span>四次来回拉锯</a>
-    <a href="#workflow"><span>04</span>留下的五点笔记</a>
-    <a href="#tracks"><span>05</span>还没做完的事</a>
-  </nav>
+<div class="article-shell">
+  <details class="mobile-blog-nav">
+    <summary><span>合集与文章目录</span><span class="mobile-nav-caret" aria-hidden="true"></span></summary>
+    <div class="mobile-blog-nav-body" data-blog-sidebar-slot>
+      <div class="sidebar-section">
+        <p class="sidebar-section-label">总览</p>
+        <a class="sidebar-overview-link" href="/blog/zh/"><span>全部文章</span><span class="sidebar-count">2</span></a>
+      </div>
+      <div class="sidebar-section">
+        <p class="sidebar-section-label">专题合集</p>
+        <div class="sidebar-group">
+          <a class="sidebar-collection" href="/blog/zh/#engineering-log"><span>工程手记</span><span class="sidebar-count">1</span></a>
+          <ul class="sidebar-tree">
+            <li><a class="sidebar-post is-active" href="/blog/zh/building-hourwing-with-ai/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">用 49 天和多代 AI 造时序库</span></a></li>
+            <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">v0.1.0 发版与防死循环复盘</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
+          </ul>
+        </div>
+        <div class="sidebar-group">
+          <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">1</span></a>
+          <ul class="sidebar-tree">
+            <li><a class="sidebar-post" href="/blog/zh/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
+            <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">分布式下推与告警新鲜度</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
+            <li><span class="sidebar-post is-planned"><span class="sidebar-num">03</span><span class="sidebar-post-body"><span class="sidebar-post-title">实体身份与 Churn 治理</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <aside class="blog-sidebar" aria-label="博客导航" data-blog-sidebar-slot>
+    <div class="sidebar-section">
+      <p class="sidebar-section-label">总览</p>
+      <a class="sidebar-overview-link" href="/blog/zh/"><span>全部文章</span><span class="sidebar-count">2</span></a>
+    </div>
+    <div class="sidebar-section">
+      <p class="sidebar-section-label">专题合集</p>
+      <div class="sidebar-group">
+        <a class="sidebar-collection" href="/blog/zh/#engineering-log"><span>工程手记</span><span class="sidebar-count">1</span></a>
+        <ul class="sidebar-tree">
+          <li><a class="sidebar-post is-active" href="/blog/zh/building-hourwing-with-ai/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">用 49 天和多代 AI 造时序库</span></a></li>
+          <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">v0.1.0 发版与防死循环复盘</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
+        </ul>
+      </div>
+      <div class="sidebar-group">
+        <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">1</span></a>
+        <ul class="sidebar-tree">
+          <li><a class="sidebar-post" href="/blog/zh/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
+          <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">分布式下推与告警新鲜度</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
+          <li><span class="sidebar-post is-planned"><span class="sidebar-num">03</span><span class="sidebar-post-body"><span class="sidebar-post-title">实体身份与 Churn 治理</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
+        </ul>
+      </div>
+    </div>
+  </aside>
 
   <main class="article-main" data-lang="zh">
     <nav class="series-bar is-log" aria-label="系列上下文">
@@ -49,10 +93,9 @@
         <a href="/blog/zh/">博客</a>
         <span class="sep">/</span>
         <a href="/blog/zh/#engineering-log">工程手记</a>
-        <span class="sep">·</span>
-        <span class="series-current">第 1 期（Day 1–49）</span>
+        <span class="sep">/</span>
+        <span class="series-current">第 1 期</span>
       </div>
-      <p class="series-note">本文定格在 v0.1.0 冲刺前夜的第 1–49 天；后续里程碑将按期连载于第 2 期。</p>
     </nav>
     <div class="eyebrow">Hourwing 工程手记 · 第 1 期</div>
     <h1>用 49 天和多代 AI 一起做一个分布式时序库</h1>
@@ -563,6 +606,15 @@
       </a>
     </nav>
   </main>
+
+  <nav class="article-toc" aria-label="本文目录">
+    <p class="toc-heading">本文目录</p>
+    <a href="#start"><span>01</span>为什么写它</a>
+    <a href="#models"><span>02</span>模型与弯路</a>
+    <a href="#collide"><span>03</span>四次来回拉锯</a>
+    <a href="#workflow"><span>04</span>留下的五点笔记</a>
+    <a href="#tracks"><span>05</span>还没做完的事</a>
+  </nav>
 </div>
 
 <footer class="site-footer">
