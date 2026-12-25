@@ -253,7 +253,7 @@
         <p>后来两周，我们把这些老经验一项项放到实测里过了一遍，有赚到的，也有必须认账的代价：</p>
         <ul>
           <li><strong>攒批不是白捡的</strong>：12 月初在固定 Linux 机上做跨请求合批，4 并发下确认吞吐涨得很明显、503 降到了 0，但单并发冷/热吞吐分别掉了 5.4% 和 3.3%——并发赚到的，单路得用一点等待延迟去换。</li>
-          <li><strong>减少热路径拷贝和系统调用确实有效</strong>：12 月中旬把 WAL 改成紧凑浮点帧、去掉写路径上的按批物化和按记录堆分配后，WAL 体积从约 28.5 B/样本压到约 11.1 B/样本；12 月 20 日又让热身份页省掉反复 <code>pread()</code>，开发期 macOS 摸底中身份解析中位耗时掉了约 75%（正式数据仍等 Linux 真机复测）。</li>
+          <li><strong>减少热路径拷贝和系统调用确实有效</strong>：12 月中旬把 WAL 改成紧凑浮点帧、去掉写路径上的按批物化和按记录堆分配后，WAL 体积从约 28.5 B/样本压到约 11.1 B/样本；12 月 20 日又让热身份页省掉反复 <code>pread()</code>，开发期 macOS 摸底中身份解析三轮均值的中位数掉了约 75%（正式数据仍等 Linux 真机复测）。</li>
           <li><strong>压缩上我们自己也拍脑袋踩了坑</strong>：样本页按列自适应编码（整数走常量/差值/差值的差值，浮点在精确十进制与按字节 XOR 里择小）；但目录层一开始把自适应叶阈值定成了 24 KiB，结果原本 31 KiB 的真实多标签分片被硬切成了两千多片小叶，体积反倒不好看。后来不改盘上格式，把阈值调回 64 KiB、目录数据包 Zstd 提档到 ≥3，这才顺下来。</li>
         </ul>
 
@@ -264,9 +264,10 @@
         <details class="tech-detail">
           <summary><span class="td-sum-left"><span class="td-chevron"></span>本节对应的提交与证据报告</span><span class="td-sum-hint">可溯源明细</span></summary>
           <div class="td-body">
+            <p>注：下方引用的提交含开发期历史或候选提交，并非全部位于当前公开 <code>main</code> 分支。</p>
             <ul>
               <li>攒批：<code>19469e9e</code>、<code>9203c53e</code>、<code>29792cbd</code>；跨请求合批固定 Linux 实测（4 并发冷 27,421→36,894、热 33,308→63,472 点/秒，单并发 −5.4% / −3.3%）见 <code>docs/evidence/2026-12-04-m1-g7-cross-request-batching.md</code>。</li>
-              <li>WAL 与零拷贝：就地成帧 <code>237b7095</code>、稀疏身份追加 <code>45e65f27</code>、零拷贝写路径与紧凑浮点帧 <code>d1e062c4</code>、热页免 <code>pread()</code> <code>7120f02e</code>（macOS 摸底 <code>primary_resolve</code> 5.69→1.44 ms，写 P50 −13.83%，RSS +2.1%，见 <code>docs/evidence/2026-12-15-engine-performance-and-catalog.md</code> §8，外发须换 Linux 真机复测）。</li>
+              <li>WAL 与零拷贝：就地成帧 <code>237b7095</code>、稀疏身份追加 <code>45e65f27</code>、零拷贝写路径与紧凑浮点帧 <code>d1e062c4</code>、热页免 <code>pread()</code> <code>7120f02e</code>（macOS 摸底 <code>primary_resolve</code> 三轮均值的中位数 5.69→1.44 ms，写 P50 −13.83%，运行期 RSS +2.17% / 重启后 RSS +2.04%，见 <code>docs/evidence/2026-12-15-engine-performance-and-catalog.md</code> §8，外发须换 Linux 真机复测）。</li>
               <li>目录与编码：<code>ba9e6e24</code>（24 KiB 碎叶）→ <code>23990f58</code>（零格式改动调回 64 KiB + Zstd ≥3），对照见 <code>docs/evidence/2026-12-13-product-path-disk-bytes.md</code> §6（其中 4 小时有一段为压缩到 194 秒的逻辑时间，真实 4 小时墙钟体积仍待独立验收）；样本页 part v2 编码见 <code>CHANGELOG.md</code> 与 <code>engine/README.md</code>。</li>
             </ul>
           </div>
@@ -298,10 +299,11 @@
         <details class="tech-detail">
           <summary><span class="td-sum-left"><span class="td-chevron"></span>T0.1 撤回明细与停车场规则</span><span class="td-sum-hint">提交与证据</span></summary>
           <div class="td-body">
+            <p>注：下方引用的提交含开发期历史或候选提交，并非全部位于当前公开 <code>main</code> 分支。</p>
             <ul>
-              <li>T0.1 分拣提交 <code>ea303817</code>（2026-12-17）：保留存储端窗口聚合、选路反馈与同节点批量；撤回共享存储槽位（<code>read_turns.rs</code>，共用网关持续点查 P99 +5.9%、分开网关突发宽查 P99 +9.7%，见 <code>docs/evidence/2026-12-16-storage-turns.md</code>）与网关 1 ms 预留（隔离持续点查 −3.4% 但宽查 +8.3%、合并分开网关突发点查 +12.5% 且复用为 0，见 <code>docs/evidence/2026-12-17-gateway-turns.md</code>）。</li>
+              <li>T0.1 分拣提交 <code>ea303817</code>（2026-12-17）：保留存储端窗口聚合、选路反馈与同节点批量；撤回共享存储槽位（已撤回的 <code>read_turns.rs</code> 已不在当前 <code>main</code> 中；共用网关持续点查 P99 +5.9%、分开网关突发宽查 P99 +9.7%，见 <code>docs/evidence/2026-12-16-storage-turns.md</code>）与网关 1 ms 预留（隔离持续点查 −3.4% 但宽查 +8.3%、合并分开网关突发点查 +12.5% 且复用为 0，见 <code>docs/evidence/2026-12-17-gateway-turns.md</code>）。</li>
               <li><code>WalIo</code> 晚到合批撤回见引擎性能报告 §8.2（32_wal / 1_tablet 比值由 0.927 跌至 0.801 / 0.667）。</li>
-              <li>kind 6 超级帧：<code>240885db</code> 引入，<code>84977c5f</code> 停写；RC3 独立验收仅确认代码侧停写与旧数据读兼容，不代表 W2(a)/M1-G3 性能通过。</li>
+              <li>kind 6 超级帧（候选/历史提交）：<code>240885db</code> 引入，<code>84977c5f</code> 停写；RC3 独立验收仅确认代码侧停写与旧数据读兼容，不代表 W2(a)/M1-G3 性能通过。</li>
               <li>停车场（项目总计划）：点查尾延迟微调、通用查询算子、完整实体模型等，不满足进入条件绝不拉回。</li>
             </ul>
           </div>
@@ -345,7 +347,7 @@
 
       <article class="story-card" id="case-cluster">
         <span class="story-tag">第四件事 · 从本机搬进真实集群</span>
-        <h3>本机刚全绿通过，一进真实 K8s 集群立刻露了三处短板</h3>
+        <h3>本机刚过迁移与备份专项，一进真实 K8s 集群立刻露了三处短板</h3>
         <p>其实在搬上真实集群之前，我自己心里也一直打鼓。12 月 14 日晚上，我越琢磨两副本强持久的代价越觉得别扭，就去问模型——好在它也没藏着掖着，直接把取舍摊开了说。</p>
 
         <div class="quote-slice">
@@ -359,14 +361,14 @@
           <p class="qs-note">那天我也就把首页原本突出“单次写入双份落盘”的说法收了下来。做系统本来就没有白拿的好处，与其把某个优点吹大，不如把换来了什么、舍弃了什么如实写明白。</p>
         </div>
 
-        <p>更让人清醒的，是把本机全绿的 RC6 候选原版镜像丢进共享托管 Kubernetes 测试集群的那一刻。明明在 Mac 本机上，三进程节点迁移、排空移除和在线备份 V2 刚刚全部通过独立验收；结果一上真实多节点集群，三个在单机回环里永远测不出来的问题马上就冒了出来：</p>
+        <p>更让人清醒的，是把刚在本机通过节点迁移、排空移除与在线备份 V2 独立验收的 RC6 候选原版镜像，丢进共享托管 Kubernetes 测试集群的那一刻。在 Mac 本机的三进程回环里这几项明明刚顺顺当当验完；结果一上真实多节点集群，三个在单机回环里永远测不出来的问题马上就冒了出来：</p>
         <ul>
           <li><strong>节点根本选不出主</strong>：节点互访校验写死了只放行常见私网段（RFC 1918），集群里 Pod 分到的非 RFC-1918 VPC 内网地址直接被拒连。</li>
           <li><strong>从网关触发 V2 备份必报 503</strong>：文档写着任意节点和网关都能触发备份，但无状态网关本来就没有本地存储，代码里却去读了本地空状态。</li>
           <li><strong>只要扩过容或重启过，后面就再也备不了份</strong>：副本追平后回填标记忘了清零，把后续备份预检永久卡死了。</li>
         </ul>
 
-        <p>说实话，看到这三个问题时虽然有点挫败，但更多的是庆幸——还好没拿单机全绿就急着发版。把三处补完后，RC7 原版镜像回到同一集群复验：3 节点到 6 节点、跨 6 台主机在线扩容跑通了，追平后两次走网关触发的 V2 备份六盘一致、32 个分片对齐、6,644 个样本点全部读回。但也不是毫无瑕疵：在同镜像有序滚动重启测试中，持续写入的 262 批里成了 261 批，还是有 1 批返回了 503（已确认的 2,088 个点全读回，失败窗口 3.94 秒，目前仍在按恢复门禁核查）。所以现在还远不能说“零拒写、无中断”，这个共享测试集群也绝不当性能跑分来用。</p>
+        <p>说实话，看到这三个问题时虽然有点挫败，但更多的是庆幸——还好没凭单机专项通过就急着发版。把三处补完后，RC7 原版镜像回到同一集群复验：3 节点到 6 节点、跨 6 台主机在线扩容跑通了，追平后两次走网关触发的 V2 备份六盘一致、32 个分片对齐、6,644 个样本点全部读回。但也不是毫无瑕疵：在同镜像有序滚动重启测试中，持续写入的 262 批里成了 261 批，还是有 1 批返回了 503（已确认的 2,088 个点全读回，失败窗口 3.94 秒，目前仍在按恢复门禁核查）。所以现在还远不能说“零拒写、无中断”，这个共享测试集群也绝不当性能跑分来用。</p>
 
         <p class="aside-note">单机跑得再顺，终究只是自己跟自己对账。真放到多台机器的真实网络里跑一圈，那些平时想不到的边界才会老老实实浮出来。</p>
 
@@ -374,8 +376,8 @@
           <summary><span class="td-sum-left"><span class="td-chevron"></span>托管 Kubernetes 功能验证与口径红线</span><span class="td-sum-hint">RC6 → RC7 证据</span></summary>
           <div class="td-body">
             <ul>
-              <li>RC6 本机功能验收：记录在项目内部独立验收基线中（须保留创始元数据严格多数限制，不得外推跨机故障或性能）。</li>
-              <li>RC7 原版镜像（<code>4fae6e2d + ec09d6cb</code>）托管 Kubernetes 跨机功能复验：记录在项目内部多节点功能复验报告中。</li>
+              <li>RC6 本机节点迁移、排空移除与在线备份 V2 专项独立验收：记录在项目内部独立验收基线中（须保留创始元数据严格多数限制，不得外推跨机故障或性能）。</li>
+              <li>RC7 候选原版镜像（候选提交 <code>4fae6e2d + ec09d6cb</code>，非公开 <code>main</code>）托管 Kubernetes 跨机功能复验：记录在项目内部多节点功能复验报告中。</li>
               <li>严格限制：本次为同镜像有序滚动重启，非跨版本升级；扩容在途拒绝未在该集群捕获；该共享托管 Kubernetes 测试集群为 cgroup v1 + Burstable + 共享云盘，严禁作为性能标杆；不可宣称零拒写、无中断、W6 已通过或全版发布。</li>
               <li>RC7 本机同时通过了 W8(a)–(c) 治理功能与独立真值验证，但标签来源榜去重为估算、429 仅代表本节点、开启治理的写入吞吐降幅（≤3%）尚未测，记录在项目内部独立验收报告中。</li>
             </ul>

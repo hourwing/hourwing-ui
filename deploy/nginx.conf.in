@@ -98,7 +98,7 @@ server {
         alias "@REPORT_ROOT@/console.js";
     }
 
-    location = /blog { return 308 /blog/; }
+    location = /blog { return 308 /blog/$is_args$args; }
     location = /blog/ {
         if ($request_method !~ ^(GET|HEAD)$) { return 405; }
         types { text/html html; }
@@ -110,7 +110,7 @@ server {
         try_files /blog/index.html =404;
     }
 
-    location = /blog/zh { return 308 /blog/zh/; }
+    location = /blog/zh { return 308 /blog/zh/$is_args$args; }
     location = /blog/zh/ {
         if ($request_method !~ ^(GET|HEAD)$) { return 405; }
         types { text/html html; }
@@ -122,7 +122,7 @@ server {
         try_files /blog/zh/index.html =404;
     }
 
-    location = /blog/building-hourwing-with-ai { return 308 /blog/building-hourwing-with-ai/; }
+    location = /blog/building-hourwing-with-ai { return 308 /blog/building-hourwing-with-ai/$is_args$args; }
     location = /blog/building-hourwing-with-ai/ {
         if ($request_method !~ ^(GET|HEAD)$) { return 405; }
         types { text/html html; }
@@ -134,7 +134,7 @@ server {
         try_files /blog/building-hourwing-with-ai/index.html =404;
     }
 
-    location = /blog/zh/building-hourwing-with-ai { return 308 /blog/zh/building-hourwing-with-ai/; }
+    location = /blog/zh/building-hourwing-with-ai { return 308 /blog/zh/building-hourwing-with-ai/$is_args$args; }
     location = /blog/zh/building-hourwing-with-ai/ {
         if ($request_method !~ ^(GET|HEAD)$) { return 405; }
         types { text/html html; }
@@ -146,7 +146,7 @@ server {
         try_files /blog/zh/building-hourwing-with-ai/index.html =404;
     }
 
-    location = /blog/churn-memory { return 308 /blog/churn-memory/; }
+    location = /blog/churn-memory { return 308 /blog/churn-memory/$is_args$args; }
     location = /blog/churn-memory/ {
         if ($request_method !~ ^(GET|HEAD)$) { return 405; }
         types { text/html html; }
@@ -158,7 +158,7 @@ server {
         try_files /blog/churn-memory/index.html =404;
     }
 
-    location = /blog/zh/churn-memory { return 308 /blog/zh/churn-memory/; }
+    location = /blog/zh/churn-memory { return 308 /blog/zh/churn-memory/$is_args$args; }
     location = /blog/zh/churn-memory/ {
         if ($request_method !~ ^(GET|HEAD)$) { return 405; }
         types { text/html html; }

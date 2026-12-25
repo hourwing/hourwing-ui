@@ -88,16 +88,19 @@ STRICT_CSP = (
     "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 )
 CONSOLE_ROUTES = {"/console/": "console.html", "/console/console.css": "console.css", "/console/console.js": "console.js"}
-BLOG_ROUTES = {
+BLOG_CORE_ROUTES = {
     "/blog/": "blog/index.html",
     "/blog/zh/": "blog/zh/index.html",
-    "/blog/building-hourwing-with-ai/": "blog/building-hourwing-with-ai/index.html",
-    "/blog/zh/building-hourwing-with-ai/": "blog/zh/building-hourwing-with-ai/index.html",
     "/blog/churn-memory/": "blog/churn-memory/index.html",
     "/blog/zh/churn-memory/": "blog/zh/churn-memory/index.html",
     "/blog/blog.css": "blog/blog.css",
     "/blog/blog.js": "blog/blog.js",
 }
+BLOG_POST00_ROUTES = {
+    "/blog/building-hourwing-with-ai/": "blog/building-hourwing-with-ai/index.html",
+    "/blog/zh/building-hourwing-with-ai/": "blog/zh/building-hourwing-with-ai/index.html",
+}
+BLOG_ROUTES = {**BLOG_CORE_ROUTES, **BLOG_POST00_ROUTES}
 
 
 def verify_static(http):
@@ -121,6 +124,7 @@ def verify_static(http):
             "/blog/churn-memory", "/blog/zh/churn-memory",
         ):
             redirect(http, short, short + "/", 308)
+            redirect(http, short + "?lang=zh", short + "/?lang=zh", 308)
         for route, name in BLOG_ROUTES.items():
             content, headers = http.request(route)
             require(content == (SOURCE / name).read_bytes(), f"Published blog asset differs: {name}")
@@ -404,7 +408,9 @@ def verify_rollback_routes(release, http, legacy_proxy):
     if (release / "console.html").is_file():
         files.update(CONSOLE_ROUTES)
     if (release / "blog/index.html").is_file():
-        files.update({route: rel for route, rel in BLOG_ROUTES.items() if (release / rel).is_file()})
+        files.update(BLOG_CORE_ROUTES)
+        if b'/blog/building-hourwing-with-ai/' in (release / "blog/index.html").read_bytes():
+            files.update(BLOG_POST00_ROUTES)
     dated = "report-2026-11-24.html"
     if (release / dated).is_file():
         files["/bench/" + dated] = dated

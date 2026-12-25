@@ -115,7 +115,8 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             "/blog/building-hourwing-with-ai", "/blog/zh/building-hourwing-with-ai",
             "/blog/churn-memory", "/blog/zh/churn-memory",
         ):
-            return self._redirect(path + "/", 308)
+            target = f"{path}/?{parsed.query}" if parsed.query else f"{path}/"
+            return self._redirect(target, 308)
         if path in STATIC_ROUTES:
             rel, mime = STATIC_ROUTES[path]
             file_path = HERE / rel

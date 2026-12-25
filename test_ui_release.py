@@ -146,7 +146,7 @@ class HttpScopeTest(unittest.TestCase):
             ("/blog/churn-memory", "/blog/churn-memory/index.html"),
             ("/blog/zh/churn-memory", "/blog/zh/churn-memory/index.html"),
         ):
-            self.assertIn(f"location = {route} {{ return 308 {route}/; }}", preview)
+            self.assertIn(f"location = {route} {{ return 308 {route}/$is_args$args; }}", preview)
             self.assertIn(f'root "{ROOT}";\n        try_files {rel} =404;', preview)
         for asset in ("blog.css", "blog.js"):
             self.assertIn(f"location = /blog/{asset} {{", preview)

@@ -256,7 +256,7 @@
         <p>Over the next two weeks, we tested those storage reflexes one by one against real measurements. Some paid off, and every single one came with a bill:</p>
         <ul>
           <li><strong>Batching isn’t free</strong>: In early December, cross-request batching on a fixed Linux host lifted 4-concurrency confirmed throughput dramatically and drove HTTP 503s to zero, yet single-concurrency cold and warm throughput dropped by 5.4% and 3.3%—you pay a small wait tax on a single stream to gain under concurrency.</li>
-          <li><strong>Cutting hot-path copies and syscalls genuinely helped</strong>: Mid-December, switching WAL records to compact float frames and eliminating per-batch materialization and per-record heap allocations shrank WAL footprint from ~28.5 B/sample to ~11.1 B/sample. On December 20, keeping hot identity pages from repeatedly calling <code>pread()</code> cut median identity-resolve time by ~75% in our macOS dev baseline (still awaiting Linux bare-metal re-measurement).</li>
+          <li><strong>Cutting hot-path copies and syscalls genuinely helped</strong>: Mid-December, switching WAL records to compact float frames and eliminating per-batch materialization and per-record heap allocations shrank WAL footprint from ~28.5 B/sample to ~11.1 B/sample. On December 20, keeping hot identity pages from repeatedly calling <code>pread()</code> cut the median of 3-run mean identity-resolve times by ~75% in our macOS dev baseline (still awaiting Linux bare-metal re-measurement).</li>
           <li><strong>We also guessed wrong on compression</strong>: Sample pages use adaptive columnar encoding (constant/delta/delta-of-delta for integers; picking the smaller of exact decimal vs. byte-wise XOR for floats). On the catalog side, though, we initially set the adaptive leaf threshold to 24 KiB, which shredded a real 31 KiB multi-label shard into over two thousand tiny leaves and hurt disk size. Without changing the on-disk format, restoring the threshold to 64 KiB and bumping catalog Zstd level to ≥3 fixed it cleanly.</li>
         </ul>
 
@@ -267,9 +267,10 @@
         <details class="tech-detail">
           <summary><span class="td-sum-left"><span class="td-chevron"></span>Commits &amp; Evidence Reports for This Section</span><span class="td-sum-hint">Traceable references</span></summary>
           <div class="td-body">
+            <p>Note: Referenced SHAs include historical and candidate commits—not all live on the current public <code>main</code> branch.</p>
             <ul>
               <li>Batching: commits <code>19469e9e</code>, <code>9203c53e</code>, <code>29792cbd</code>; fixed Linux cross-request batching runs (4-concurrency cold 27,421→36,894 and warm 33,308→63,472 pts/s; 1-concurrency −5.4% / −3.3%) in <code>docs/evidence/2026-12-04-m1-g7-cross-request-batching.md</code>.</li>
-              <li>WAL &amp; zero-copy: in-place framing <code>237b7095</code>, sparse identity append <code>45e65f27</code>, zero-copy write path and compact float frames <code>d1e062c4</code>, hot-page <code>pread()</code> avoidance <code>7120f02e</code> (macOS dev baseline: <code>primary_resolve</code> 5.69→1.44 ms, write P50 −13.83%, RSS +2.1%; see <code>docs/evidence/2026-12-15-engine-performance-and-catalog.md</code> §8, awaiting Linux bare-metal re-measurement).</li>
+              <li>WAL &amp; zero-copy: in-place framing <code>237b7095</code>, sparse identity append <code>45e65f27</code>, zero-copy write path and compact float frames <code>d1e062c4</code>, hot-page <code>pread()</code> avoidance <code>7120f02e</code> (macOS dev baseline: <code>primary_resolve</code> median of 3-run means 5.69→1.44 ms, write P50 −13.83%, active RSS +2.17% / post-restart RSS +2.04%; see <code>docs/evidence/2026-12-15-engine-performance-and-catalog.md</code> §8, awaiting Linux bare-metal re-measurement).</li>
               <li>Catalog &amp; encoding: <code>ba9e6e24</code> (24 KiB leaf fragmentation) → <code>23990f58</code> (zero-format-change revert to 64 KiB + Zstd ≥3), comparison in <code>docs/evidence/2026-12-13-product-path-disk-bytes.md</code> §6 (note that one 4-hour segment used logical time compressed to 194 seconds; real 4-hour wall-clock size still awaits independent acceptance). Sample-page part v2 encoding is documented in <code>CHANGELOG.md</code> and <code>engine/README.md</code>.</li>
             </ul>
           </div>
@@ -301,10 +302,11 @@
         <details class="tech-detail">
           <summary><span class="td-sum-left"><span class="td-chevron"></span>T0.1 Reverts &amp; Parking-Lot Rules</span><span class="td-sum-hint">Commits &amp; evidence</span></summary>
           <div class="td-body">
+            <p>Note: Referenced SHAs include historical and candidate commits—not all live on the current public <code>main</code> branch.</p>
             <ul>
-              <li>T0.1 triage commit <code>ea303817</code> (2026-12-17): kept storage-side windowed aggregation, routing feedback, and same-node batching; reverted shared storage slots (<code>read_turns.rs</code>, shared-gateway continuous point P99 +5.9%, split-gateway burst wide scan P99 +9.7%; see <code>docs/evidence/2026-12-16-storage-turns.md</code>) and 1 ms gateway reservation (isolated continuous point −3.4%, but wide scan +8.3%, combined split-gateway burst point +12.5% with 0 reuse; see <code>docs/evidence/2026-12-17-gateway-turns.md</code>).</li>
+              <li>T0.1 triage commit <code>ea303817</code> (2026-12-17): kept storage-side windowed aggregation, routing feedback, and same-node batching; reverted shared storage slots (the reverted <code>read_turns.rs</code> is no longer on <code>main</code>; shared-gateway continuous point P99 +5.9%, split-gateway burst wide scan P99 +9.7%; see <code>docs/evidence/2026-12-16-storage-turns.md</code>) and 1 ms gateway reservation (isolated continuous point −3.4%, but wide scan +8.3%, combined split-gateway burst point +12.5% with 0 reuse; see <code>docs/evidence/2026-12-17-gateway-turns.md</code>).</li>
               <li><code>WalIo</code> late-batching revert documented in <code>docs/evidence/2026-12-15-engine-performance-and-catalog.md</code> §8.2 (32_wal / 1_tablet ratio fell from 0.927 to 0.801 / 0.667).</li>
-              <li>Kind-6 superframe: introduced in <code>240885db</code>, write path disabled in <code>84977c5f</code>; RC3 independent acceptance confirmed write-stop and legacy read compatibility at the code level only (not W2(a)/M1-G3 performance sign-off).</li>
+              <li>Kind-6 superframe (candidate/historical commits): introduced in <code>240885db</code>, write path disabled in <code>84977c5f</code>; RC3 independent acceptance confirmed write-stop and legacy read compatibility at the code level only (not W2(a)/M1-G3 performance sign-off).</li>
               <li>Parking lot (in the project plan): point-query tail micro-tuning, generic query operators, full entity modeling, and similar scope—never pulled back in unless explicit entry criteria are met.</li>
             </ul>
           </div>
@@ -348,7 +350,7 @@
 
       <article class="story-card" id="case-cluster">
         <span class="story-tag">Case 4 · Moving Off Localhost</span>
-        <h3>All Green on My Laptop—Then a Real Kubernetes Cluster Exposed Three Bugs Right Away</h3>
+        <h3>Passed Local Migration &amp; Backup Checks—Then a Real Kubernetes Cluster Exposed Three Bugs Right Away</h3>
         <p>Even before touching a real cluster, I was already uneasy about the trade-offs of our durability model. On the evening of December 14, the more I thought about synchronous two-replica writes, the more uncomfortable a contradiction felt, so I put it straight to the model—and to its credit, it didn’t sugarcoat the answer.</p>
 
         <div class="quote-slice">
@@ -362,14 +364,14 @@
           <p class="qs-note">That same day I toned down the homepage line that boasted about dual-replica durable writes. In systems engineering nothing is free; it is much better to spell out what you gained and what you gave up.</p>
         </div>
 
-        <p>What sobered me up even more was deploying the clean RC6 candidate image—which had just passed every local check—onto a real shared managed Kubernetes test cluster. On my Mac, three-process node migration, drain-and-remove, and online backup V2 had all just passed independent acceptance. The moment we put it on real multi-node networking, three bugs that loopback tests could never see surfaced immediately:</p>
+        <p>What sobered me up even more was deploying the clean RC6 candidate image—which had just passed local independent verification for node migration, drain/removal, and online backup V2—onto a real shared managed Kubernetes test cluster. On my Mac’s three-process loopback setup, those checks had all cleared cleanly. The moment we put it on real multi-node networking, three bugs that loopback tests could never see surfaced immediately:</p>
         <ul>
           <li><strong>Nodes couldn’t elect a leader at all</strong>: The peer-address check hardcoded only RFC 1918 private ranges, rejecting valid non-RFC-1918 VPC pod IPs assigned by the cluster.</li>
           <li><strong>Triggering V2 backup from the gateway always returned HTTP 503</strong>: The docs said any node or gateway could initiate a backup, but the stateless gateway had no local storage and tried to read an empty local state.</li>
           <li><strong>Once a cluster expanded or restarted, backups could never run again</strong>: After a replica finished catching up, its backfill flag was never cleared, permanently tripping the backup pre-check.</li>
         </ul>
 
-        <p>Honestly, hitting all three at once stung a little, yet mostly I felt relieved—thank goodness I didn’t ship off a green laptop run. After fixing all three, the clean RC7 image went back onto the same cluster: 3-to-6 online scale-out across 6 hosts succeeded, and after catch-up, two gateway-triggered V2 backups completed cleanly with all 6 disks consistent, 32/32 shards aligned, and 6,644/6,644 points read back verbatim. Even so, it wasn’t spotless: during an ordered same-image rolling restart under continuous writes, 261 of 262 batches succeeded and 1 batch still returned HTTP 503 (all 2,088 acknowledged points read back cleanly; the failure window was 3.94 s and is still under recovery-gate review). So we are nowhere near claiming “zero write rejection” or “zero disruption,” and this shared cluster is never used as a performance benchmark.</p>
+        <p>Honestly, hitting all three at once stung a little, yet mostly I felt relieved—thank goodness I didn’t ship off those passing local checks. After fixing all three, the clean RC7 image went back onto the same cluster: 3-to-6 online scale-out across 6 hosts succeeded, and after catch-up, two gateway-triggered V2 backups completed cleanly with all 6 disks consistent, 32/32 shards aligned, and 6,644/6,644 points read back verbatim. Even so, it wasn’t spotless: during an ordered same-image rolling restart under continuous writes, 261 of 262 batches succeeded and 1 batch still returned HTTP 503 (all 2,088 acknowledged points read back cleanly; the failure window was 3.94 s and is still under recovery-gate review). So we are nowhere near claiming “zero write rejection” or “zero disruption,” and this shared cluster is never used as a performance benchmark.</p>
 
         <p class="aside-note">A clean localhost run is just reconciling books with yourself. Put the binary across real machines and a real network, and the edges you didn’t think of will show up honestly.</p>
 
@@ -377,8 +379,8 @@
           <summary><span class="td-sum-left"><span class="td-chevron"></span>Managed Kubernetes Verification &amp; Caveat Redlines</span><span class="td-sum-hint">RC6 → RC7 evidence</span></summary>
           <div class="td-body">
             <ul>
-              <li>RC6 local functional acceptance: recorded in our internal independent acceptance baseline (subject to the bootstrap metadata strict-majority requirement; cannot be extrapolated to multi-host faults or performance).</li>
-              <li>RC7 clean-image (<code>4fae6e2d + ec09d6cb</code>) multi-node functional verification on the managed Kubernetes test cluster: recorded in our internal multi-node verification report.</li>
+              <li>RC6 local functional acceptance (node migration, drain/removal, and online backup V2): recorded in our internal independent acceptance baseline (subject to the bootstrap metadata strict-majority requirement; cannot be extrapolated to multi-host faults or performance).</li>
+              <li>RC7 candidate clean-image (candidate commits <code>4fae6e2d + ec09d6cb</code>, not on public <code>main</code>) multi-node functional verification on the managed Kubernetes test cluster: recorded in our internal multi-node verification report.</li>
               <li>Strict caveats: this was an ordered same-image rolling restart, not a cross-version upgrade; in-flight expansion rejection was not captured on this cluster; the shared managed Kubernetes cluster uses cgroup v1, Burstable QoS, and shared cloud disks, so it must never be used as a performance benchmark; we cannot claim zero write rejections, zero disruption, W6 sign-off, or a final release.</li>
               <li>RC7 also passed local W8(a)–(c) governance functional and independent ground-truth checks, with caveats: label-source distinct counts are estimated, HTTP 429 applies per node, and the ≤3% governance write-throughput overhead has not been measured yet (recorded in our internal audit notes).</li>
             </ul>
