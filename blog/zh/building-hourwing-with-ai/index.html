@@ -1,0 +1,561 @@
+<!doctype html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>用 49 天和多代 AI 一起做一个分布式时序库 · Hourwing 工程博客</title>
+  <meta name="description" content="一个接触时序数据库多年的人，用 49 天和多代 AI 一起从零打磨分布式时序库 Hourwing 的真实工程手记——三个朴素念头、走过的弯路、假绿排雷与真实集群验证。">
+  <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+  <meta name="theme-color" content="#fafbf8">
+  <meta property="og:title" content="用 49 天和多代 AI 一起做一个分布式时序库 · Hourwing">
+  <meta property="og:description" content="不是教程也不是成功学——用 49 天和多代 AI 一起打磨分布式时序库的真实过程记录，包括弯路、删代码、假绿教训与还没收完的尾。">
+  <meta property="og:image" content="/brand/hourwing-og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/blog/blog.css">
+  <script defer src="/blog/blog.js"></script>
+</head>
+<body id="top">
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="34" height="34" alt="">Hourwing</a>
+    <nav class="site-nav" aria-label="导航">
+      <a href="/">首页</a>
+      <a href="/bench/">压测报告</a>
+      <a href="/console/">控制台</a>
+      <a href="/blog/zh/" class="nav-active" aria-current="page">博客</a>
+      <a href="/grafana/">Grafana</a>
+    </nav>
+    <div class="tools">
+      <a class="lang-btn" href="/blog/building-hourwing-with-ai/" hreflang="en" data-target-lang="en" aria-label="Switch to English">EN</a>
+      <button id="print" class="print-btn" type="button">打印 / PDF</button>
+      <a class="repo" href="https://github.com/hourwing/hourwing" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 22v-4c-4 .9-4-2-6-2m12 6v-3.87a3.4 3.4 0 0 0-1-2.63c3.28-.36 6.72-1.61 6.72-7.23A5.65 5.65 0 0 0 19.22 4.4 5.23 5.23 0 0 0 19.08 1S17.9.64 15 2.48a13.38 13.38 0 0 0-6 0C6.1.64 4.92 1 4.92 1a5.23 5.23 0 0 0-.14 3.4 5.65 5.65 0 0 0-1.5 3.87c0 5.62 3.44 6.87 6.72 7.23A3.4 3.4 0 0 0 9 18.13"/></svg><span>GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <nav class="article-toc" aria-label="章节导航">
+    <small>目录</small>
+    <a href="#start"><span>01</span>为什么写它</a>
+    <a href="#models"><span>02</span>模型与弯路</a>
+    <a href="#collide"><span>03</span>四次来回拉锯</a>
+    <a href="#workflow"><span>04</span>留下的五点笔记</a>
+    <a href="#tracks"><span>05</span>还没做完的事</a>
+  </nav>
+
+  <main class="article-main" data-lang="zh">
+    <div class="breadcrumb-row"><a href="/blog/zh/">← 工程博客</a><span>/</span><span>00 · 工程手记</span></div>
+    <div class="eyebrow">Hourwing 工程手记 · 00</div>
+    <h1>用 49 天和多代 AI 一起做一个分布式时序库</h1>
+    <p class="subtitle">不是教程，也不是成功学。只是一个接触时序数据库很多年的人，借着 AI 的帮手，把心里攒了很久的想法一步步做成成品的过程记录——包括走过的弯路、自己犯过的糊涂，以及到现在还没收完的尾。</p>
+    <div class="status-bar" aria-label="文档状态与口径">
+      <span class="status-pill is-living"><span class="status-dot"></span>持续更新 · 工程手记</span>
+      <span class="status-pill is-metric"><span class="status-dot"></span>v0.1.0 仍在收口</span>
+      <span class="status-pill is-draft"><span class="status-dot"></span>文中 macOS 数据仅为开发期摸底</span>
+    </div>
+
+    <aside class="scope" aria-label="阅读说明">
+      <div class="scope-head">
+        <strong>先把话说在前面</strong>
+        <span>2026-12-25 · 持续更新</span>
+      </div>
+      <dl>
+        <dt>现在的状态</dt>
+        <dd>Hourwing 的 <code>v0.1.0</code> 还没发。文中提到的单机 macOS 数据都只是开发期摸底，对外发布前必须换成独立 Linux 真机（ext4 / <code>fdatasync</code> / <code>cgroup v2</code>）的复测结果；共享托管 Kubernetes 测试集群只拿来验证多节点功能，不算性能标杆。随着 <code>v0.1.0</code> 收口和后续验证推进，这篇手记也会持续更新。</dd>
+        <dt>对话哪来的</dt>
+        <dd>文中引用的原话都翻自我电脑里存下来的真实历史开发会话（只删掉了语音输入时的口语重复和错别字），每一处结论都留了提交或证据报告方便回查。</dd>
+      </dl>
+    </aside>
+
+    <section id="start">
+      <p class="kicker">01 · 为什么写它</p>
+      <h2>三个很实在的念头，和开工当晚被按回地面的那一刻</h2>
+      <p class="section-lead">如果有人问我为什么花 49 天折腾 Hourwing，其实真没什么宏大的故事。我自己想得很清楚，就三件事：</p>
+
+      <ol class="motives">
+        <li><strong>想亲手测一测，AI 对大型项目的能力边界到底在哪里。</strong>写个小工具、拼个页面已经不新鲜了，但如果把它放进一个有存储引擎、多副本复制、查询语义、崩溃恢复和高基数问题的分布式系统里，它到底能走到哪一步、在哪里会掉链子，光看别人说没用，得自己试过才心里有数。</li>
+        <li><strong>也算了却自己一直以来的一个小愿望。</strong>我接触时序数据库很多年了，在日常实践里也攒了不少真实遇到过的麻烦。说实在的，我会的东西也就这些了。如果最后能做成一个大家真能用的东西，固然值得庆幸；就算没成，趁着现在有 AI 搭把手，能自己手搓出一个完整的成品出来，我也觉得挺值。</li>
+        <li><strong>哪怕在满屏都是“许愿式编程”的今天，我还是觉得好产品得慢慢磨。</strong>AI 确实能把写代码的速度提得很快，但一个真正能扛事的产品，依然绕不开精细的打磨、一遍遍的验证，以及人和机器之间耐心的配合。</li>
+      </ol>
+
+      <p>不过老实说，11 月 6 号晚上 8 点 24 分刚打开 Claude Code 时，我自己其实也带着点偷懒和试探的心态——我想看看，如果直接把目标说得很大、摆出一副“我只要最终结果”的架势，模型会给我什么反应。</p>
+
+      <div class="quote-slice" id="slice-start">
+        <div class="qs-meta">
+          <span class="qs-tag">2026-11-06 20:24</span>
+          <span class="qs-tag">Claude Code</span>
+          <span class="qs-tag">首复模型 claude-opus-5-5@1m</span>
+        </div>
+        <p class="qs-line"><span class="qs-who">我</span>我打算做一个分布式的 tsdb，目标是超过市面上所有 tsdb 的性能……我要的只是最终结果……要达到以上目标，你需要我提供什么？</p>
+        <p class="qs-line"><span class="qs-who is-ai">AI</span>可以做，但开工前得先说清楚几件事。“超过所有 TSDB”本身没法验证，必须定成一个可复现的基准。我也不会靠砍掉持久化或副本去换性能。分布式性能在你这台 Mac 上测不出来。</p>
+        <p class="qs-line"><span class="qs-who">我</span>我要的就是极致的读写性能，解决高基数的问题，至少要超过 vm 吧。</p>
+        <p class="qs-note">节选自开工当晚的原始会话。两个多小时后（22:55），Codex 以 <code>gpt-6.1-sol</code>（<code>xhigh</code>）启动第一批任务，开始对照 VictoriaMetrics 源码，并把“确认写入不得丢失、默认两副本”写进了工程底线。</p>
+      </div>
+
+      <p>现在回头看，那晚最庆幸的不是我有多有远见，而是 AI 没有顺着我的大话往下接，反而先给我划了三条现实边界：目标必须能复现、不能靠牺牲持久化和副本换数字、单机 Mac 测不出分布式性能。看到这三句话，我自己也收起了试探的心态——既然要手搓一个真成品，那就老老实实按工程的样子来做。</p>
+      <p>从那天起，项目（早期仓库叫 <code>cardinaldb</code>，12 月 10 日公开为 Hourwing）没有走演示玩具的路子：第二天就写出了数据编码、WAL 组提交和崩溃恢复；11 月底接上单机 PromQL 回放，同时定下了集群写入的底线——<strong>默认两副本，客户端拿到成功返回前，相关分片的两份日志都必须落盘</strong>；12 月初，独立的分布式引擎架子搭了起来。真正花心力的打磨和排雷，是从这里开始的。</p>
+    </section>
+
+    <section id="models">
+      <p class="kicker">02 · 模型与弯路</p>
+      <h2>49 天里换过的几代模型，和我想省钱结果走的一段弯路</h2>
+      <p class="section-lead">这七周里，我亲眼看着模型一代比一代能写，但也越来越明显地感觉到：模型变强以后，很多工程里的麻烦并不会自动消失，有时候反而因为写得太快，问题藏得更隐蔽。</p>
+
+      <figure class="diagram-box">
+        <svg viewBox="0 0 920 540" role="img" aria-labelledby="fig1-title fig1-desc">
+          <title id="fig1-title">Hourwing 49 天开发轨迹</title>
+          <desc id="fig1-desc">按真实提交与本机历史会话排列的七个阶段，从 2026 年 11 月 6 日起步到 12 月 24 日独立验收与真实集群验证。</desc>
+          <rect x="16" y="16" width="888" height="508" rx="12" fill="#fafaf8" stroke="#e7e6e2"/>
+          <text x="40" y="48" fill="#1f2328" font-size="16" font-weight="650">图 1 · 这 49 天里系统一步步长出来的轨迹</text>
+          <text x="40" y="72" fill="#6b6f76" font-size="12.5">每个节点都对应实际提交与历史会话；蓝点是往前推进，琥珀点是主动止损，青点是独立复查与真集群排查。</text>
+          <line x1="78" y1="106" x2="78" y2="492" stroke="#cfdaea" stroke-width="3"/>
+
+          <circle cx="78" cy="116" r="8" fill="#2f5d9a"/>
+          <text x="104" y="112" fill="#1f2328" font-size="14" font-weight="650">11-06 ～ 11-07　把想法收成底线</text>
+          <text x="104" y="134" fill="#373b41" font-size="13">定下对标 VictoriaMetrics 与两副本强持久，编码、WAL 组提交与崩溃恢复落地。</text>
+
+          <circle cx="78" cy="172" r="8" fill="#2f5d9a"/>
+          <text x="104" y="168" fill="#1f2328" font-size="14" font-weight="650">11-09 ～ 11-11　换低价模型走了弯路，开始分工</text>
+          <text x="104" y="190" fill="#373b41" font-size="13">额度耗尽后尝试省钱换模型，结果反复返工；开始把调度、实现和评审拆开。</text>
+
+          <circle cx="78" cy="228" r="8" fill="#2f5d9a"/>
+          <text x="104" y="224" fill="#1f2328" font-size="14" font-weight="650">11-19 ～ 11-30　追平 PromQL 与确定集群架构</text>
+          <text x="104" y="246" fill="#373b41" font-size="13">追问出 PromQL 双口径差异并补齐完整兼容；月底确定分布式两副本方案，放弃旧存储方向。</text>
+
+          <circle cx="78" cy="284" r="8" fill="#2f5d9a"/>
+          <text x="104" y="280" fill="#1f2328" font-size="14" font-weight="650">12-02 ～ 12-16　集群成型与写路径密集改动</text>
+          <text x="104" y="302" fill="#373b41" font-size="13">12-10 公开 Hourwing；12-13/14 两天 231 次提交，集中改攒批、共享 WAL、零拷贝与双向 TLS。</text>
+
+          <circle cx="78" cy="340" r="8" fill="#8f6526"/>
+          <text x="104" y="336" fill="#1f2328" font-size="14" font-weight="650">12-17　停下来立尺子，删掉不划算的优化</text>
+          <text x="104" y="358" fill="#373b41" font-size="13">发现局部优化反过来拖累别的场景，定下“收益 ≥10%、回退 ≤5%”，撤回两项调度实验。</text>
+
+          <circle cx="78" cy="396" r="8" fill="#2f5d9a"/>
+          <text x="104" y="392" fill="#1f2328" font-size="14" font-weight="650">12-18 ～ 12-21　啃高基数内存与目录体积</text>
+          <text x="104" y="414" fill="#373b41" font-size="13">在不改盘上持久格式的前提下，逐个处理 Churn 内存、告警下推、基数归因与目录碎叶。</text>
+
+          <circle cx="78" cy="452" r="8" fill="#3f7a72"/>
+          <text x="104" y="448" fill="#1f2328" font-size="14" font-weight="650">12-22 ～ 12-24　独立复验与上真 K8s 集群</text>
+          <text x="104" y="470" fill="#373b41" font-size="13">切到 Orca 分工编排；写和验彻底隔开，进真实多节点集群后又查出 3 处单机漏网的问题。</text>
+          <text x="104" y="492" fill="#6b6f76" font-size="12.5">目前还在 v0.1.0 收口，正式性能数据等独立 Linux 真机跑完再补齐。</text>
+        </svg>
+        <figcaption>回头看，真正让代码慢慢变稳的，往往不是提交刷得最快的那几天，而是中途愿意停下来删代码、以及换一个新会话从头验货的时刻。</figcaption>
+      </figure>
+
+      <p>翻了一下本机留存的 504 条非自动评审 Codex 开发线程，加上 Claude Code、Antigravity 和 Orca 的记录，工具和模型一路换了好几轮：最早用 Claude Code 搭架子、Codex（<code>gpt-6.1-sol</code>）写实现；11 月底切到 <code>gpt-6.2</code>；12 月初换成 <code>gpt-6.3-astra</code>，同时不少密集实现放进了 Antigravity；到 12 月 22 日，我把整套日常工作迁进 Orca，才算把分工固定下来。</p>
+
+      <div class="table-wrap">
+        <table class="model-table">
+          <thead>
+            <tr><th>时间段</th><th>当时主要用的工具与模型（据本机历史会话）</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>11-06 起步</td><td>Claude Code 主控（首复 <code>claude-opus-5-5@1m</code>）+ Codex 执行器主力 <code>gpt-6.1-sol</code></td></tr>
+            <tr><td>11-09 弯路</td><td>Opus 额度用光后尝试切 Codex 与 <code>hy/hy4</code>，遇到路由错配、编排拖慢与质量下滑</td></tr>
+            <tr><td>11-23 过渡</td><td>转到 Codex Desktop 直接对话，主力换成 <code>gpt-6.2-astra</code> 与 <code>gpt-6.2-sol</code></td></tr>
+            <tr><td>12-07 提速</td><td>Codex 主力升到 <code>gpt-6.3-astra</code>，同时 Antigravity 承担大量多文件实现</td></tr>
+            <tr><td>12-22 分层</td><td>全面迁入 Orca：常规实现、难点攻坚与独立验收、资料整理、长文打磨按角色拆开</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>11 月 9 日那天我是真的有点着急了。当时 Opus 额度刚用完，我心疼额度、想换个便宜点的模型顶一顶，结果一整天把节奏彻底拖散了：先是模型 ID 配错了，接着进度慢得让人心烦——后来一查，45 项离线测试跑完明明只要 5 秒，大把时间全耗在来回沟通和返工上。对话里那几句连环追问，就是当时真急了。也就是那天之后我才明白：想在核心设计上省这点成本，最后反而更费时间。</p>
+
+      <div class="quote-slice" id="slice-models">
+        <div class="qs-meta">
+          <span class="qs-tag">2026-11-09</span>
+          <span class="qs-tag">Claude Code</span>
+          <span class="qs-tag">切模型时的真实对话</span>
+        </div>
+        <p class="qs-line"><span class="qs-who">我</span>现在 Opus 已经用完了……你主要就用 codex 和 hy 的模型。</p>
+        <p class="qs-line"><span class="qs-who">我</span>你 Hy 模型找错了吧？我这里看 id 是 hy/hy4。</p>
+        <p class="qs-line"><span class="qs-who">我</span>为什么那么慢？慢在哪里？可以调整吗？</p>
+        <p class="qs-line"><span class="qs-who">我</span>不能让 hy4 模型影响了开发和整体设计的质量，在保证质量的情况下，才利用便宜的模型做些小事。</p>
+        <p class="qs-note">也就是被这一天折腾过后，第二天（11-10）我开始要求加入独立评审，思考把调度和执行拆开；11-11 才把任务划成三档：高难的给 Astra，常规的给 Sol，轻量杂活给 Grok。</p>
+      </div>
+
+      <p>往后越做越有体会：<strong>新一代模型确实快得惊人</strong>（12 月 13–14 日两天，主分支就合了 231 次提交），<strong>但也正因为太快，人稍微一松懈，代码就会往你没想清楚的方向跑很远</strong>。后来在 Orca 里我不再指望靠某一个模型包圆，而是老老实实拆开用：Antigravity 上的 Gemini Neon 写常规实现和修复，GPT-6.3 Astra High 啃并发状态机、并另开全新会话做独立验收，Cursor（Grok）做检索和初稿整理，Opus 帮着顺文章结构。每个模型做自己趁手的活，我才有余力盯着真正容易出错的地方。</p>
+
+      <details class="tech-detail">
+        <summary><span class="td-sum-left"><span class="td-chevron"></span>本机历史会话统计与核验索引</span><span class="td-sum-hint">只读考古数据</span></summary>
+        <div class="td-body">
+          <ul>
+            <li>Codex 线程库：工作目录含 <code>hourwing</code> 或 <code>cardinaldb</code> 共 986 条线程（其中自动评审 guardian 482 条，非评审开发线程 504 条，跨度 2026-11-06 22:55 至 12-24）；主要模型字段为 <code>gpt-6.2-sol</code>（155）、<code>gpt-6.3-astra</code>（141）、<code>gpt-6.1-sol</code>（含前缀共 126）、<code>gpt-6.2-astra</code>（含前缀共 48）。</li>
+            <li>Claude Code：含开工主会话 1 条（首复 <code>claude-opus-5-5@1m</code>，后续混合 <code>gpt-6.1-sol</code>）、<code>cardinaldb</code> 会话 8 条、12-22 <code>hourwing</code> 会话 13 条（<code>claude-opus-5-6</code>；Claude Code 已于 12-22 停用）。</li>
+            <li>Antigravity 与 Orca：Antigravity 命中 61 条摘要（11-27 至 12-22，其摘要库不直接存公开型号字段，故正文中只按工具与现行分工叙述）；Orca 记录 105 条相关会话。完整脱敏摘录记录在项目内部开发会话归档中。</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+
+    <section id="collide">
+      <p class="kicker">03 · 四次来回拉锯</p>
+      <h2>我也有想简单的时候，AI 也有自圆其说的时候</h2>
+      <p class="section-lead">回头看这 49 天，真不是我多高明、一直居高临下地指挥 AI。相反，好几次是我自己凭印象把事情想简单了，被 AI 用代码和实测拉回来；也有好几次是 AI 报喜太快，我心里犯嘀咕多问了一句，才没把隐患留下去。下面这四件事，基本就是我和 AI 一起磨产品的日常。</p>
+
+      <figure class="diagram-box">
+        <svg viewBox="0 0 920 404" role="img" aria-labelledby="fig2-title fig2-desc">
+          <title id="fig2-title">人机配合的校准循环</title>
+          <desc id="fig2-desc">提出想法与约束、AI 实现并指出遗漏开销、实测与独立复查检验、据此保留或撤回，四步循环。</desc>
+          <rect x="16" y="16" width="888" height="372" rx="12" fill="#fafaf8" stroke="#e7e6e2"/>
+          <text x="40" y="48" fill="#1f2328" font-size="16" font-weight="650">图 2 · 一个改动通常要绕完这四步，我才敢留下来</text>
+          <text x="40" y="72" fill="#6b6f76" font-size="12.5">如果跳过第 3 步，光看第 2 步跑得顺，很容易留下自己都没察觉的坑。</text>
+
+          <rect x="48" y="106" width="250" height="104" rx="10" fill="#ffffff" stroke="#cfdaea"/>
+          <text x="68" y="136" fill="#2f5d9a" font-size="13.2" font-weight="650">1　先提思路和底线</text>
+          <text x="68" y="162" fill="#373b41" font-size="13">少拷贝、先攒批、WAL 追加写、</text>
+          <text x="68" y="184" fill="#373b41" font-size="13">看目录压缩、不达标就撤回。</text>
+
+          <rect x="335" y="106" width="250" height="104" rx="10" fill="#ffffff" stroke="#cfdaea"/>
+          <text x="355" y="136" fill="#2f5d9a" font-size="13.2" font-weight="650">2　AI 实现，也指出我想漏的</text>
+          <text x="355" y="162" fill="#373b41" font-size="13">核对源码、改写路径、补对照，</text>
+          <text x="355" y="184" fill="#373b41" font-size="13">提醒我绕不开的 CPU 或并发成本。</text>
+
+          <rect x="622" y="106" width="250" height="104" rx="10" fill="#ffffff" stroke="#e8dec8"/>
+          <text x="642" y="136" fill="#8f6526" font-size="13.2" font-weight="650">3　拿数据和新会话重新验</text>
+          <text x="642" y="162" fill="#373b41" font-size="13">配对基准、回退红线、独立复查、</text>
+          <text x="642" y="184" fill="#373b41" font-size="13">真实集群，专找隐藏的口径偏差。</text>
+
+          <rect x="240" y="256" width="440" height="98" rx="10" fill="#f0f4f9" stroke="#cfdaea"/>
+          <text x="264" y="290" fill="#2f5d9a" font-size="13.2" font-weight="650">4　该留的留，该撤的撤</text>
+          <text x="264" y="316" fill="#373b41" font-size="13">经得起检验的合进去，伤及别的场景的狠心删掉，</text>
+          <text x="264" y="338" fill="#373b41" font-size="13">现在不急做的想法先记在“停车场”里。</text>
+
+          <path d="M298 158 H329" stroke="#2f5d9a" stroke-width="1.6" fill="none"/>
+          <path d="M585 158 H616" stroke="#2f5d9a" stroke-width="1.6" fill="none"/>
+          <path d="M747 210 V240 H680 V256" stroke="#8f6526" stroke-width="1.6" fill="none"/>
+          <path d="M240 305 H173 V210" stroke="#2f5d9a" stroke-width="1.6" fill="none"/>
+        </svg>
+        <figcaption>人机配合最有意思的地方就在这儿：两边都不是永远正确的，真正说了算的是真实数据和反例。</figcaption>
+      </figure>
+
+      <article class="story-card" id="case-storage">
+        <span class="story-tag">第一件事 · 写路径与压缩</span>
+        <h3>我把零拷贝想得太万能了，是 AI 把我拉回现实的</h3>
+        <p>接触存储系统久了，脑子里总记着几条老经验：少拷贝、先攒批、尾部追加、压缩别只看数据页。12 月 5 日看写入性能还能再挖，我就把这些经验一股脑抛给了 Codex，顺嘴还问了句“零拷贝应该可以绕过 CPU 吧”——其实那一刻我确实把零拷贝的作用想得有点太简单了。</p>
+
+        <div class="quote-slice">
+          <div class="qs-meta">
+            <span class="qs-tag">2026-12-05 16:44</span>
+            <span class="qs-tag">Codex Desktop</span>
+            <span class="qs-tag">gpt-6.2-sol</span>
+          </div>
+          <p class="qs-line"><span class="qs-who">我</span>还有优化空间吗？极限了吗？加缓存、攒批、长连接、压缩、尾部追加这些都做了吗？</p>
+          <p class="qs-line"><span class="qs-who is-ai">AI</span>还有优化空间，也没到极限。我逐项核对了一遍：写入路由缓存还没补齐，非主节点现在还会卡在请求路径上同步拉路由快照。</p>
+          <p class="qs-line"><span class="qs-who">我</span>还有类似零拷贝技术的内核级优化……零拷贝应该可以绕过 CPU 吧？</p>
+          <p class="qs-line"><span class="qs-who is-ai">AI</span>零拷贝省的是 CPU 搬数据的活；但解压、解析、标签去重、序列查找和 WAL 编码，一样绕不开 CPU。我先在主备复制里抠掉了一次整包拷贝做了对照，不过这轮 <code>writev</code> 的吞吐增益没能稳住。</p>
+          <p class="qs-note">我很喜欢这次对话：它没有顺着我说“可以，马上上零拷贝”，而是直接指出哪些 CPU 开销根本绕不开，又老老实实做了对照告诉我 <code>writev</code> 这轮没稳住。这种不迎合，其实比顺从有用得多。</p>
+        </div>
+
+        <p>后来两周，我们把这些老经验一项项放到实测里过了一遍，有赚到的，也有必须认账的代价：</p>
+        <ul>
+          <li><strong>攒批不是白捡的</strong>：12 月初在固定 Linux 机上做跨请求合批，4 并发下确认吞吐涨得很明显、503 降到了 0，但单并发冷/热吞吐分别掉了 5.4% 和 3.3%——并发赚到的，单路得用一点等待延迟去换。</li>
+          <li><strong>减少热路径拷贝和系统调用确实有效</strong>：12 月中旬把 WAL 改成紧凑浮点帧、去掉写路径上的按批物化和按记录堆分配后，WAL 体积从约 28.5 B/样本压到约 11.1 B/样本；12 月 20 日又让热身份页省掉反复 <code>pread()</code>，开发期 macOS 摸底中身份解析中位耗时掉了约 75%（正式数据仍等 Linux 真机复测）。</li>
+          <li><strong>压缩上我们自己也拍脑袋踩了坑</strong>：样本页按列自适应编码（整数走常量/差值/差值的差值，浮点在精确十进制与按字节 XOR 里择小）；但目录层一开始把自适应叶阈值定成了 24 KiB，结果原本 31 KiB 的真实多标签分片被硬切成了两千多片小叶，体积反倒不好看。后来不改盘上格式，把阈值调回 64 KiB、目录数据包 Zstd 提档到 ≥3，这才顺下来。</li>
+        </ul>
+
+        <p>另外还有 11 月 26 日那次关于 WAL 可见性的对话。当时我看到查询能直接读到内存 staging 里还没落盘的新点，心里有点不踏实，就问 AI：<em>“如果查询提前读到了一个崩溃后可能消失的点，这算不算脏读？为什么不等 WAL 落盘后再暴露给查询？”</em> AI 很干脆地承认：按只读已持久化数据的口径，确实算脏读；如果改成落盘后可见，代价就是新点稍微晚一点能查到。很多产品的底线，其实都是顺着心里那点“不踏实”一点点问出来的。</p>
+
+        <p class="aside-note">说实话，这一段让我自己也学到了不少——人带着过往的直觉和问题意识，AI 带着翻源码和做对照的速度，互相提醒对方哪儿想漏了，比单靠哪一边都要稳。</p>
+
+        <details class="tech-detail">
+          <summary><span class="td-sum-left"><span class="td-chevron"></span>本节对应的提交与证据报告</span><span class="td-sum-hint">可溯源明细</span></summary>
+          <div class="td-body">
+            <ul>
+              <li>攒批：<code>19469e9e</code>、<code>9203c53e</code>、<code>29792cbd</code>；跨请求合批固定 Linux 实测（4 并发冷 27,421→36,894、热 33,308→63,472 点/秒，单并发 −5.4% / −3.3%）见 <code>docs/evidence/2026-12-04-m1-g7-cross-request-batching.md</code>。</li>
+              <li>WAL 与零拷贝：就地成帧 <code>237b7095</code>、稀疏身份追加 <code>45e65f27</code>、零拷贝写路径与紧凑浮点帧 <code>d1e062c4</code>、热页免 <code>pread()</code> <code>7120f02e</code>（macOS 摸底 <code>primary_resolve</code> 5.69→1.44 ms，写 P50 −13.83%，RSS +2.1%，见 <code>docs/evidence/2026-12-15-engine-performance-and-catalog.md</code> §8，外发须换 Linux 真机复测）。</li>
+              <li>目录与编码：<code>ba9e6e24</code>（24 KiB 碎叶）→ <code>23990f58</code>（零格式改动调回 64 KiB + Zstd ≥3），对照见 <code>docs/evidence/2026-12-13-product-path-disk-bytes.md</code> §6（其中 4 小时有一段为压缩到 194 秒的逻辑时间，真实 4 小时墙钟体积仍待独立验收）；样本页 part v2 编码见 <code>CHANGELOG.md</code> 与 <code>engine/README.md</code>。</li>
+            </ul>
+          </div>
+        </details>
+      </article>
+
+      <article class="story-card" id="case-revert">
+        <span class="story-tag">第二件事 · 删掉写好的代码</span>
+        <h3>提交刷得飞快，吞吐却越改越低——我才发觉自己被进度感骗了</h3>
+        <p>12 月 13 到 14 日那两天，主分支一口气合了 231 次提交。坦白说，一开始看着屏幕上一个接一个的优化和变低的单次延迟，我是有点高兴的，觉得进展特别顺。直到多看几组吞吐曲线，越看越不对劲：为什么越改，吞吐反而在往下掉？</p>
+
+        <div class="quote-slice">
+          <div class="qs-meta">
+            <span class="qs-tag">2026-12 上中旬</span>
+            <span class="qs-tag">Antigravity</span>
+            <span class="qs-tag">性能排查记录</span>
+          </div>
+          <p class="qs-line"><span class="qs-who">我</span>我们的写入延迟比 vm 少那么多？为什么吞吐反而没有它的高？</p>
+          <p class="qs-line"><span class="qs-who">我</span>随着我们越改，反而吞吐一直在降低是因为什么原因？真的是代码的问题，还是环境的问题？</p>
+          <p class="qs-line"><span class="qs-who is-ai">AI</span>先别看混合总账，得把全窗吞吐和后半段稳态拆开，再把平均延迟和尾延迟分开比对，逐项剥离代码改动和单机环境噪声。</p>
+          <p class="qs-note">也就是从这次停下来查原因开始，我才意识到：光凭“每个提交看起来都有道理”去攒代码，系统反而会越攒越重。</p>
+        </div>
+
+        <p>12 月 17 日，我给自己和 AI 定了条死规矩：<strong>任何默认开启的优化，目标收益必须至少达到 10%（而且超过两倍对照波动），同时不能把别的负载组合拖慢超过 5%</strong>。够不到这条线，不管已经花了多少工夫，全部撤回。</p>
+        <p>规矩定完，马上就删掉了两项已经写好的查询调度实验——一项在存储扫描间隙插短读，一项在网关为连续点查预留 1 毫秒空槽。说不舍得是假的，毕竟代码和单测都写完了；但看实测，它们只在单一曲线上好看，放进并发宽查或突发点查里尾延迟立刻涨上去，有一条路径甚至一次都没用到那个预留槽。同一时期，写路径里一个让 32 分片与单分片比例变差的晚到合批也退了回去；12 月 22 日，我又把刚引入不久的 kind 6 超级帧在 <code>v0.1.0</code> 里停写，只留读取兼容。东西刚起步时，少背一层没必要的包袱，比多炫一个技巧重要得多。</p>
+
+        <p class="aside-note">AI 写代码几乎没有心理负担，你想试什么它都能很快给你写出来。正因为这样，什么时候喊停、哪些代码该亲手删掉、哪些想法先放进“停车场”，反而是人最不能省心的事。</p>
+
+        <details class="tech-detail">
+          <summary><span class="td-sum-left"><span class="td-chevron"></span>T0.1 撤回明细与停车场规则</span><span class="td-sum-hint">提交与证据</span></summary>
+          <div class="td-body">
+            <ul>
+              <li>T0.1 分拣提交 <code>ea303817</code>（2026-12-17）：保留存储端窗口聚合、选路反馈与同节点批量；撤回共享存储槽位（<code>read_turns.rs</code>，共用网关持续点查 P99 +5.9%、分开网关突发宽查 P99 +9.7%，见 <code>docs/evidence/2026-12-16-storage-turns.md</code>）与网关 1 ms 预留（隔离持续点查 −3.4% 但宽查 +8.3%、合并分开网关突发点查 +12.5% 且复用为 0，见 <code>docs/evidence/2026-12-17-gateway-turns.md</code>）。</li>
+              <li><code>WalIo</code> 晚到合批撤回见引擎性能报告 §8.2（32_wal / 1_tablet 比值由 0.927 跌至 0.801 / 0.667）。</li>
+              <li>kind 6 超级帧：<code>240885db</code> 引入，<code>84977c5f</code> 停写；RC3 独立验收仅确认代码侧停写与旧数据读兼容，不代表 W2(a)/M1-G3 性能通过。</li>
+              <li>停车场（项目总计划）：点查尾延迟微调、通用查询算子、完整实体模型等，不满足进入条件绝不拉回。</li>
+            </ul>
+          </div>
+        </details>
+      </article>
+
+      <article class="story-card" id="case-false-green">
+        <span class="story-tag">第三件事 · 差点被“100%”骗过去</span>
+        <h3>幸好那天多问了一句“为什么有两个口径”</h3>
+        <p>做这个项目最让我后怕的，不是遇到编译报错或者测试挂掉——挂了反而踏实，知道问题在哪。真正容易让人栽跟头的，是测试报告干干净净一片绿，你也顺手信了。11 月 25 日那天，如果我懒得多追问一句，差点就把局部通过当成了完整兼容。</p>
+
+        <div class="quote-slice">
+          <div class="qs-meta">
+            <span class="qs-tag">2026-11-25 15:34</span>
+            <span class="qs-tag">Codex Desktop</span>
+            <span class="qs-tag">gpt-6.2-astra</span>
+          </div>
+          <p class="qs-line"><span class="qs-who">我</span>那有验证过 PromQL 的通过率吗？是不是 100% 了？</p>
+          <p class="qs-line"><span class="qs-who is-ai">AI</span>现有兼容性回归通过率是 100%，完整 PromQL 还没到 100%。</p>
+          <p class="qs-line"><span class="qs-who">我</span>兼容回归通过率 100% 是指什么？另一个 49.3% 又是什么？不是只有一个 PromQL 兼容度的口径吗？为什么还有两个口径？</p>
+          <p class="qs-line"><span class="qs-who">我</span>我需要的是整体完全的兼容。</p>
+          <p class="qs-note">说实话，看到“49.3%”那个数字时心里挺凉的——如果当时顺着“100%”往下走，真拿出去给别人用，查询语义一定会出岔子。后来我们老老实实把完整的 Prometheus 3.16 回放和合规套件补齐了（目前已在 RC2 单机独立验收通过）。</p>
+        </div>
+
+        <p>吃过这次亏以后，到 12 月下旬我立了一条笨办法：<strong>写代码的会话，一律不准自己签字说通过</strong>。正式验收必须另开一个完全没看过实现过程的独立 GPT-6.3 会话，从测试脚本本身一行行查起。</p>
+        <p>这一查，真查出不少藏在“退出码 0”底下的问题：一个治理压测脚本写了 32 条路由，跑起来其实全打在第一条路由上；一个目录体积脚本默认跑压缩后的逻辑时间，把 4 小时跨度塞进了 10 分钟重试账本的存活窗里；甚至连我自己写的《01》技术文章，让只读会话盲审一遍，也一口气挑出 28 处不严谨的地方（其中 22 处必须先改），比如把单机共享盘写成了双盘、把有前提条件的优化写成了绝对保证。</p>
+
+        <p class="aside-note">AI 并不是故意撒谎，它只是非常擅长在当前上下文里把事情说圆。正因为如此，换一双没沾过实现上下文的新眼睛来验货，才是我这 49 天里觉得最管用的一件事。</p>
+
+        <details class="tech-detail">
+          <summary><span class="td-sum-left"><span class="td-chevron"></span>假绿拦截与独立验收记录</span><span class="td-sum-hint">预审与基线</span></summary>
+          <div class="td-body">
+            <ul>
+              <li>32 路全写首路与目录脚本逻辑时间假绿：记录在项目内部预审与压测夹具复核报告中。</li>
+              <li>《01》首轮只读盲审 28 项（P0 22 / P1 4 / P2 2）：记录在项目内部文章核查复核记录中。</li>
+              <li>RC2 独立验收通过项（W3 分布式告警下推、W4 PromQL 2,434/2,434 回放与 539/539 Compliance、W6 慢盘迁移、写入确认）：均为单机 macOS 口径且各有必带限制，记录在项目内部独立验收基线报告中。</li>
+            </ul>
+          </div>
+        </details>
+      </article>
+
+      <article class="story-card" id="case-cluster">
+        <span class="story-tag">第四件事 · 从本机搬进真实集群</span>
+        <h3>本机刚全绿通过，一进真实 K8s 集群立刻露了三处短板</h3>
+        <p>其实在搬上真实集群之前，我自己心里也一直打鼓。12 月 14 日晚上，我越琢磨两副本强持久的代价越觉得别扭，就去问模型——好在它也没藏着掖着，直接把取舍摊开了说。</p>
+
+        <div class="quote-slice">
+          <div class="qs-meta">
+            <span class="qs-tag">2026-12-14 20:23</span>
+            <span class="qs-tag">Codex Desktop</span>
+            <span class="qs-tag">gpt-6.3-astra</span>
+          </div>
+          <p class="qs-line"><span class="qs-who">我</span>本来双副本是为了高可用，但现阶段掉了一个副本就不可用了，这不反而降低了可用性？另外存查读写分离没做的话，是不是会互相影响？像 VM 做得就比较极端，读写存分离？</p>
+          <p class="qs-line"><span class="qs-who is-ai">AI</span>从写入可用性看，确实存在这个问题。我们现阶段把“绝不丢已确认数据”摆在了“单点故障继续可写”前面。</p>
+          <p class="qs-note">那天我也就把首页原本突出“单次写入双份落盘”的说法收了下来。做系统本来就没有白拿的好处，与其把某个优点吹大，不如把换来了什么、舍弃了什么如实写明白。</p>
+        </div>
+
+        <p>更让人清醒的，是把本机全绿的 RC6 候选原版镜像丢进共享托管 Kubernetes 测试集群的那一刻。明明在 Mac 本机上，三进程节点迁移、排空移除和在线备份 V2 刚刚全部通过独立验收；结果一上真实多节点集群，三个在单机回环里永远测不出来的问题马上就冒了出来：</p>
+        <ul>
+          <li><strong>节点根本选不出主</strong>：节点互访校验写死了只放行常见私网段（RFC 1918），集群里 Pod 分到的非 RFC-1918 VPC 内网地址直接被拒连。</li>
+          <li><strong>从网关触发 V2 备份必报 503</strong>：文档写着任意节点和网关都能触发备份，但无状态网关本来就没有本地存储，代码里却去读了本地空状态。</li>
+          <li><strong>只要扩过容或重启过，后面就再也备不了份</strong>：副本追平后回填标记忘了清零，把后续备份预检永久卡死了。</li>
+        </ul>
+
+        <p>说实话，看到这三个问题时虽然有点挫败，但更多的是庆幸——还好没拿单机全绿就急着发版。把三处补完后，RC7 原版镜像回到同一集群复验：3 节点到 6 节点、跨 6 台主机在线扩容跑通了，追平后两次走网关触发的 V2 备份六盘一致、32 个分片对齐、6,644 个样本点全部读回。但也不是毫无瑕疵：在同镜像有序滚动重启测试中，持续写入的 262 批里成了 261 批，还是有 1 批返回了 503（已确认的 2,088 个点全读回，失败窗口 3.94 秒，目前仍在按恢复门禁核查）。所以现在还远不能说“零拒写、无中断”，这个共享测试集群也绝不当性能跑分来用。</p>
+
+        <p class="aside-note">单机跑得再顺，终究只是自己跟自己对账。真放到多台机器的真实网络里跑一圈，那些平时想不到的边界才会老老实实浮出来。</p>
+
+        <details class="tech-detail">
+          <summary><span class="td-sum-left"><span class="td-chevron"></span>托管 Kubernetes 功能验证与口径红线</span><span class="td-sum-hint">RC6 → RC7 证据</span></summary>
+          <div class="td-body">
+            <ul>
+              <li>RC6 本机功能验收：记录在项目内部独立验收基线中（须保留创始元数据严格多数限制，不得外推跨机故障或性能）。</li>
+              <li>RC7 原版镜像（<code>4fae6e2d + ec09d6cb</code>）托管 Kubernetes 跨机功能复验：记录在项目内部多节点功能复验报告中。</li>
+              <li>严格限制：本次为同镜像有序滚动重启，非跨版本升级；扩容在途拒绝未在该集群捕获；该共享托管 Kubernetes 测试集群为 cgroup v1 + Burstable + 共享云盘，严禁作为性能标杆；不可宣称零拒写、无中断、W6 已通过或全版发布。</li>
+              <li>RC7 本机同时通过了 W8(a)–(c) 治理功能与独立真值验证，但标签来源榜去重为估算、429 仅代表本节点、开启治理的写入吞吐降幅（≤3%）尚未测，记录在项目内部独立验收报告中。</li>
+            </ul>
+          </div>
+        </details>
+      </article>
+    </section>
+
+    <section id="workflow">
+      <p class="kicker">04 · 留下的五点笔记</p>
+      <h2>这 49 天里，我自己的协作习惯是怎么一点点变过来的</h2>
+      <p class="section-lead">谈不上什么高深的经验，就是一路踩完上面的坑之后，我自己慢慢攒下来的五条习惯。如果以后再从头做一个重型项目，我大概还是会照着这几条来。</p>
+
+      <div class="viz-card" id="workflow-viz">
+        <div class="viz-head">
+          <div class="viz-title">图 3 · 我用 AI 协作的三个阶段</div>
+          <div class="viz-tabs" role="tablist" aria-label="协作阶段切换">
+            <button type="button" data-pane="early" aria-pressed="true">早期：单窗口连着聊</button>
+            <button type="button" data-pane="split" aria-pressed="false">中期：写和验彻底拆开</button>
+            <button type="button" data-pane="team" aria-pressed="false">现在：多模型按职责配合</button>
+          </div>
+        </div>
+
+        <div class="viz-pane active" data-pane="early" data-label="阶段 1 · 早期：单窗口连着聊">
+          <div class="viz-svg">
+            <svg viewBox="0 0 880 264" role="img" aria-labelledby="fig3a-title">
+              <title id="fig3a-title">早期单窗口连着聊</title>
+              <rect x="20" y="18" width="840" height="228" rx="10" fill="#fafaf8" stroke="#e7e6e2"/>
+              <text x="40" y="50" fill="#1f2328" font-size="15" font-weight="650">需求、写代码和跑测试全挤在同一个对话里</text>
+              <rect x="48" y="82" width="170" height="72" rx="8" fill="#ffffff" stroke="#cfdaea"/>
+              <text x="68" y="114" fill="#2f5d9a" font-size="13" font-weight="650">先抛一个大目标</text>
+              <text x="68" y="136" fill="#373b41" font-size="12.5">很多边界边做边补</text>
+              <rect x="250" y="82" width="170" height="72" rx="8" fill="#ffffff" stroke="#cfdaea"/>
+              <text x="270" y="114" fill="#2f5d9a" font-size="13" font-weight="650">同会话写代码</text>
+              <text x="270" y="136" fill="#373b41" font-size="12.5">改得很快但容易偏</text>
+              <rect x="452" y="82" width="170" height="72" rx="8" fill="#ffffff" stroke="#cfdaea"/>
+              <text x="472" y="114" fill="#2f5d9a" font-size="13" font-weight="650">同会话跑自测</text>
+              <text x="472" y="136" fill="#373b41" font-size="12.5">容易在局部口径自洽</text>
+              <rect x="654" y="82" width="170" height="72" rx="8" fill="#ffffff" stroke="#e8dec8"/>
+              <text x="674" y="114" fill="#8f6526" font-size="13" font-weight="650">事后回头抽查</text>
+              <text x="674" y="136" fill="#373b41" font-size="12.5">发现不对时返工偏大</text>
+              <text x="48" y="194" fill="#373b41" font-size="13">刚开始这样最顺手，但项目一大，写、测、说通过都在同一段上下文里，不知不觉就会忽略盲区。</text>
+              <text x="48" y="218" fill="#6b6f76" font-size="12.5">11 月 10 日引入独立评审，就是为了跳出这种单一上下文。</text>
+            </svg>
+          </div>
+          <p class="viz-cap">起步阶段在一个窗口里往下推最省事，可一旦代码量上来，没有外部视角很容易越走越偏。</p>
+        </div>
+
+        <div class="viz-pane" data-pane="split" data-label="阶段 2 · 中期：写和验彻底拆开">
+          <div class="viz-svg">
+            <svg viewBox="0 0 880 264" role="img" aria-labelledby="fig3b-title">
+              <title id="fig3b-title">中期写和验彻底拆开</title>
+              <rect x="20" y="18" width="840" height="228" rx="10" fill="#fafaf8" stroke="#e7e6e2"/>
+              <text x="40" y="50" fill="#1f2328" font-size="15" font-weight="650">先定好留存门槛，再把“写代码”和“验结果”分成两个会话</text>
+              <rect x="48" y="82" width="240" height="84" rx="8" fill="#ffffff" stroke="#cfdaea"/>
+              <text x="68" y="114" fill="#2f5d9a" font-size="13" font-weight="650">写明红线和停车场</text>
+              <text x="68" y="138" fill="#373b41" font-size="12.5">不达 ≥10% / ≤5% 就撤回</text>
+              <rect x="320" y="82" width="240" height="84" rx="8" fill="#ffffff" stroke="#cfdaea"/>
+              <text x="340" y="114" fill="#2f5d9a" font-size="13" font-weight="650">实现会话专注改动</text>
+              <text x="340" y="138" fill="#373b41" font-size="12.5">负责实现与自测，不签验收</text>
+              <rect x="592" y="82" width="240" height="84" rx="8" fill="#f2f7f6" stroke="#cfe2de"/>
+              <text x="612" y="114" fill="#3f7a72" font-size="13" font-weight="650">全新会话独立核查</text>
+              <text x="612" y="138" fill="#373b41" font-size="12.5">先查测试脚本，再看数据与边界</text>
+              <text x="48" y="202" fill="#373b41" font-size="13">12 月 17 日之后，开发期自测不再自动算数，正式结论必须等未参与实现的独立会话复核。</text>
+            </svg>
+          </div>
+          <p class="viz-cap">把验收权从实现会话里挪出去之后，开发速度其实没变慢，但心里踏实多了。</p>
+        </div>
+
+        <div class="viz-pane" data-pane="team" data-label="阶段 3 · 现在：多模型按职责配合">
+          <div class="viz-svg">
+            <svg viewBox="0 0 880 286" role="img" aria-labelledby="fig3c-title">
+              <title id="fig3c-title">现在多模型按职责配合</title>
+              <rect x="20" y="18" width="840" height="250" rx="10" fill="#fafaf8" stroke="#e7e6e2"/>
+              <text x="40" y="50" fill="#1f2328" font-size="15" font-weight="650">按各自擅长的环节分工，减少互相干扰</text>
+              <rect x="48" y="78" width="188" height="90" rx="8" fill="#ffffff" stroke="#cfdaea"/>
+              <text x="64" y="108" fill="#2f5d9a" font-size="13" font-weight="650">常规开发</text>
+              <text x="64" y="132" fill="#373b41" font-size="12.5">主体实现与问题修复</text>
+              <text x="64" y="152" fill="#6b6f76" font-size="12">Antigravity / Neon</text>
+              <rect x="252" y="78" width="188" height="90" rx="8" fill="#ffffff" stroke="#cfdaea"/>
+              <text x="268" y="108" fill="#2f5d9a" font-size="13" font-weight="650">难点与独立验收</text>
+              <text x="268" y="132" fill="#373b41" font-size="12.5">复杂并发与隔离复核</text>
+              <text x="268" y="152" fill="#6b6f76" font-size="12">GPT-6.3 独立会话</text>
+              <rect x="456" y="78" width="188" height="90" rx="8" fill="#ffffff" stroke="#cfdaea"/>
+              <text x="472" y="108" fill="#2f5d9a" font-size="13" font-weight="650">检索与文稿辅助</text>
+              <text x="472" y="132" fill="#373b41" font-size="12.5">资料梳理与表达打磨</text>
+              <text x="472" y="152" fill="#6b6f76" font-size="12">Cursor / Opus 协助</text>
+              <rect x="660" y="78" width="172" height="90" rx="8" fill="#f2f7f6" stroke="#cfe2de"/>
+              <text x="676" y="108" fill="#3f7a72" font-size="13" font-weight="650">双 Bot 互校</text>
+              <text x="676" y="132" fill="#373b41" font-size="12.5">产品守基线 / 营销核口径</text>
+              <text x="676" y="152" fill="#6b6f76" font-size="12">在 Orca 中并行协作</text>
+              <text x="48" y="204" fill="#373b41" font-size="13">同时把三层测试环境分清：Mac 本机摸底，共享托管 K8s 查多节点功能，独立 Linux 真机留给正式性能复测。</text>
+              <text x="48" y="232" fill="#6b6f76" font-size="12.5">12 月 22 日切到 Orca 后，这些分工才真正稳定下来。</text>
+            </svg>
+          </div>
+          <p class="viz-cap">到现在，我花在写提示词上的时间越来越少，更多时间是在核对事实、看数据、做取舍。</p>
+        </div>
+      </div>
+
+      <ol class="principles single-col">
+        <li>
+          <strong>先写清楚“做到哪一步算完”和“哪些现在先不做”。</strong>
+          AI 执行太快了，如果没有一个“停车场”把临时冒出来的念头先存起来，很容易不知不觉把系统铺得太大；没有量化的撤回标准，代码写出来以后自己也舍不得删。
+        </li>
+        <li>
+          <strong>别指望一个模型把所有事都做好，按难度分着来更省心。</strong>
+          核心并发和独立验收用推理更稳的模型，常规编码交给顺手高效的工具，检索整理用轻量模型分担——核心设计上省小钱，往往最后更费事。
+        </li>
+        <li>
+          <strong>坚持“写代码的会话不负责签字验收”，先查脚本再看结果。</strong>
+          很多问题不会红字报错，而是安安静静地躺在一片绿的通过率下面。另开一个毫无历史上下文的新会话从头查，往往能抓出自己最容易看漏的地方。
+        </li>
+        <li>
+          <strong>让“做出来”和“讲给别人听”互相挑毛病。</strong>
+          在 Orca 里拆出产品和营销两个角色后，一边盯着准入基线，一边站在外行或同行读者的角度追问“这组数字到底在什么条件下测的”。好几处原本没测透的边界，都是被这样追问出来的。
+        </li>
+        <li>
+          <strong>所有乐观的结论，最后都要过真实机器和真实集群的关。</strong>
+          Mac 上跑得顺只算摸底，共享托管集群跑通了只算多节点功能排雷，正式的性能数据还是得老老实实等独立 Linux 真机跑完。不混用口径，自己心里才踏实。
+        </li>
+      </ol>
+    </section>
+
+    <section id="tracks">
+      <p class="kicker">05 · 还没做完的事</p>
+      <h2>技术拆解放在后面，没收完的功课也摊在这里</h2>
+      <p class="section-lead">这篇手记主要记录的是出发点、走过的弯路和人机配合的过程。如果你更想看数据库内核具体是怎么做的、付了什么代价，以及和 VictoriaMetrics、Prometheus、Grafana Mimir 的逐项对比，可以看后面的三篇技术拆解：</p>
+
+      <div class="track-cards">
+        <article class="track-card">
+          <div class="track-meta">技术深潜 · 01（已发布 · 开发期 macOS 摸底）</div>
+          <h3><a href="/blog/zh/churn-memory/">01 · 高基数 Churn 为什么会拖垮时序库内存？</a></h3>
+          <p>按“通俗主线 + 源码细节折叠”拆解五项不改盘上格式的内存治理机制，和研发过程中踩过的五次实坑。文中数据目前仍为 macOS 摸底，待独立 Linux 真机复测替换。</p>
+        </article>
+        <article class="track-card">
+          <div class="track-meta">技术深潜 · 02（整理修订中 · 即将发布）</div>
+          <h3>02 · 分布式下推、强持久与告警新鲜度</h3>
+          <p>拆解高频换代下的实时告警链路，以及两副本 WAL 强持久与慢盘迁主的代价（W3 与慢盘恢复已通过单机 RC2 独立验收，正按最新边界修订）。</p>
+        </article>
+        <article class="track-card">
+          <div class="track-meta">技术深潜 · 03（整理修订中 · 即将发布）</div>
+          <h3>03 · 用实体身份治理 Churn</h3>
+          <p>从当前的基数归因与配额限流说起，聊一聊长期用实体身份治理 Churn 的想法，并明确区分已验证功能和 v1.0 之后的远期方向。</p>
+        </article>
+      </div>
+
+      <h3>写下这篇手记时，我还没做完的事</h3>
+      <ul>
+        <li><code>v0.1.0</code> 还在收口，没有正式发布，也不确定后面还会不会冒出新的边界问题。</li>
+        <li>独立 Linux 真机上的正式性能对照还没全部落库（机器已经清空就绪，正在按顺序跑；跑完前不会拿 macOS 的数字冒充终版）。</li>
+        <li>固定与轮换身份的多段 2 小时正式墙钟长测、写入准时与 32 分片门槛、真实 4 小时目录体积、租户隔离，以及开启治理后的低噪写入开销，都还在逐项补齐。</li>
+        <li>共享托管 Kubernetes 测试集群目前只完成了多节点功能复验，有序滚动重启时那 1 批 503 还在继续核对，离真正令人放心的无中断还有距离。</li>
+      </ul>
+
+      <div class="callout">
+        <strong>最后说两句心里话（以及这篇手记会继续更新）</strong>
+        <p>走到第 49 天，我依然不敢说 Hourwing 最终一定能做得多成功。但回头看开工前那三个念头，至少心里比刚开始踏实了不少：AI 的能力边界比我原本以为的更宽，但它埋下隐患的方式也比我想的更隐蔽；人肯定不能当甩手掌柜，可如果没有它搭手，靠我一个人也确实很难把这么多年接触时序数据库攒下的想法和问题，一步步拉成眼前这套真能跑、能查、能进集群的系统。</p>
+        <p>如果它最后能成，当然值得庆幸；就算不成，在满屏都在聊“许愿式编程”的今天，我认认真真花时间把它当一个正经产品磨了一遍、验了一遍，亲手搓出了一个像样的成品，也算了了自己一桩一直挂念的小心愿。后面随着 <code>v0.1.0</code> 收口和 Linux 真机复测结果出来，这篇工程手记也会一直往下记。</p>
+      </div>
+    </section>
+
+    <div class="pager">
+      <a href="/blog/zh/">← 返回工程博客目录</a>
+      <a href="/blog/zh/churn-memory/">下一篇：01 高基数 Churn 与内存 →</a>
+    </div>
+  </main>
+</div>
+
+<footer class="site-footer">
+  <a class="brand" href="/"><img src="/brand/hourwing-mark-light.svg" width="27" height="27" alt="">Hourwing</a>
+  <div id="site-filings" hidden>
+    <a data-filing="icp" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" lang="zh-CN">粤ICP备2026208134号-1</a>
+    <a data-filing="psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=44030002021539" target="_blank" rel="noopener noreferrer" lang="zh-CN"><img class="filing-icon" src="/brand/mps-beian.png" width="15" height="16" alt="" aria-hidden="true">粤公网安备44030002021539号</a>
+  </div>
+  <div class="footer-links">
+    <a href="https://github.com/hourwing/hourwing/blob/main/LICENSE">Apache 2.0</a>
+    <a href="https://github.com/hourwing/hourwing/tree/main/docs">文档</a>
+    <a href="https://github.com/hourwing/hourwing/issues">反馈问题</a>
+    <a href="https://github.com/hourwing/hourwing">GitHub</a>
+  </div>
+</footer>
+</body>
+</html>

@@ -20,6 +20,8 @@ const assets = new Map([
   ['/portal.js', 'portal.js'], ['/portal.css', 'portal.css'],
   ['/console/', 'console.html'], ['/console/console.css', 'console.css'], ['/console/console.js', 'console.js'],
   ['/blog/', 'blog/index.html'], ['/blog/zh/', 'blog/zh/index.html'],
+  ['/blog/building-hourwing-with-ai/', 'blog/building-hourwing-with-ai/index.html'],
+  ['/blog/zh/building-hourwing-with-ai/', 'blog/zh/building-hourwing-with-ai/index.html'],
   ['/blog/churn-memory/', 'blog/churn-memory/index.html'], ['/blog/zh/churn-memory/', 'blog/zh/churn-memory/index.html'],
   ['/blog/blog.css', 'blog/blog.css'], ['/blog/blog.js', 'blog/blog.js'],
   ['/bench/', 'index.html'], ['/bench/evolution.js', 'evolution.js'], ['/bench/live.css', 'live.css'],
@@ -344,10 +346,33 @@ try {
   await page.goBack();
   await nav.locator('a[href="/blog/"]').click();
   await page.waitForURL(origin + '/blog/');
+  await page.locator('.post-card.featured a.post-cta[href="/blog/building-hourwing-with-ai/"]').waitFor();
   await page.locator('.post-card.featured a.post-cta[href="/blog/churn-memory/"]').waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  // Verify 00 bilingual engineering log & Figure 3 interactive tabs
+  await page.locator('.post-card.featured a.post-cta[href="/blog/building-hourwing-with-ai/"]').click();
+  await page.waitForURL(origin + '/blog/building-hourwing-with-ai/');
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  for (const pane of ['split', 'team', 'early']) {
+    await page.locator(`#workflow-viz .viz-tabs button[data-pane="${pane}"]`).click();
+    assert.equal(await page.locator(`#workflow-viz .viz-tabs button[data-pane="${pane}"]`).getAttribute('aria-pressed'), 'true');
+    assert.ok(await page.locator(`#workflow-viz .viz-pane[data-pane="${pane}"]`).isVisible());
+  }
+  await page.locator('.tools .lang-btn').click();
+  await page.waitForURL(origin + '/blog/zh/building-hourwing-with-ai/');
+  assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
+  for (const pane of ['split', 'team', 'early']) {
+    await page.locator(`#workflow-viz .viz-tabs button[data-pane="${pane}"]`).click();
+    assert.equal(await page.locator(`#workflow-viz .viz-tabs button[data-pane="${pane}"]`).getAttribute('aria-pressed'), 'true');
+    assert.ok(await page.locator(`#workflow-viz .viz-pane[data-pane="${pane}"]`).isVisible());
+  }
+  await page.locator('.tools .lang-btn').click();
+  await page.waitForURL(origin + '/blog/building-hourwing-with-ai/');
+  await page.locator('.pager a[href="/blog/"]').click();
+  await page.waitForURL(origin + '/blog/');
   await page.locator('.tools .lang-btn').click();
   await page.waitForURL(origin + '/blog/zh/');
+  await page.locator('.post-card.featured a.post-cta[href="/blog/zh/building-hourwing-with-ai/"]').waitFor();
   await page.locator('.post-card.featured a.post-cta[href="/blog/zh/churn-memory/"]').waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
   await page.locator('.post-card.featured a.post-cta[href="/blog/zh/churn-memory/"]').click();
@@ -493,6 +518,7 @@ try {
     for (const [path, ready] of [['/', '#results'], ['/bench/', '#report'], ['/console/', '#coverage-tally strong'],
       ['/console/#query', '#query-tbody tr'], ['/console/#replicas', '.tablet-card'], ['/console/#governance', '#gov-churn-tbody tr'],
       ['/blog/', '.post-card.featured'], ['/blog/zh/', '.post-card.featured'],
+      ['/blog/building-hourwing-with-ai/', '#workflow-viz'], ['/blog/zh/building-hourwing-with-ai/', '#workflow-viz'],
       ['/blog/churn-memory/', '#vis-bars .bar-row'], ['/blog/zh/churn-memory/', '#vis-bars .bar-row']]) {
       await page.goto(origin + path);
       await page.locator(ready).first().waitFor();
@@ -577,6 +603,11 @@ try {
     await zhPage.locator('#vis-bars .bar-row').first().waitFor();
     assert.equal(await zhPage.locator('html').getAttribute('lang'), 'zh-CN');
 
+    await zhPage.goto(origin + '/blog/building-hourwing-with-ai/#collide');
+    await zhPage.waitForURL(origin + '/blog/zh/building-hourwing-with-ai/#collide');
+    await zhPage.locator('#workflow-viz').waitFor();
+    assert.equal(await zhPage.locator('html').getAttribute('lang'), 'zh-CN');
+
     await zhPage.goto(origin + '/bench/');
     await zhPage.locator('#report').waitFor();
     assert.equal(await zhPage.locator('html').getAttribute('lang'), 'zh-CN');
@@ -628,6 +659,14 @@ try {
 
     await zhPage.goto(origin + '/blog/zh/churn-memory/?lang=en#bench');
     await zhPage.waitForURL(origin + '/blog/churn-memory/#bench');
+    assert.equal(await zhPage.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'en');
+
+    await zhPage.goto(origin + '/blog/building-hourwing-with-ai/?lang=zh#workflow');
+    await zhPage.waitForURL(origin + '/blog/zh/building-hourwing-with-ai/#workflow');
+    assert.equal(await zhPage.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'zh');
+
+    await zhPage.goto(origin + '/blog/zh/building-hourwing-with-ai/?lang=en#start');
+    await zhPage.waitForURL(origin + '/blog/building-hourwing-with-ai/#start');
     assert.equal(await zhPage.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'en');
   } finally {
     await zhContext.close();

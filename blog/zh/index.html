@@ -44,6 +44,23 @@
 
   <article class="post-card featured">
     <div class="post-meta">
+      <span class="status-pill is-metric">工程手记 · 00</span>
+      <span class="status-pill is-living"><span class="status-dot"></span>持续更新 · 工程手记</span>
+      <span>2026-12-25</span>
+    </div>
+    <h2><a href="/blog/zh/building-hourwing-with-ai/">用 49 天和多代 AI 一起做一个分布式时序库</a></h2>
+    <p class="post-summary">不是教程，也不是成功学。一个接触时序数据库很多年的人，借着 AI 的帮手，记录从三个朴素念头出发、一步步手搓分布式时序库的过程——包括换便宜模型走的弯路、狠心删掉写好的代码、差点被“100% 通过”骗过去，以及一上真实多节点 Kubernetes 集群立刻露出的三处短板。</p>
+    <div class="post-caveat">
+      <strong>状态与口径说明：</strong>Hourwing <code>v0.1.0</code> 仍在收口。文中提到的单机 macOS 数据仅为开发期摸底，对外正式数据需等独立 Linux 真机（ext4 / <code>fdatasync</code> / <code>cgroup v2</code>）复测；共享托管 Kubernetes 测试集群仅用于多节点功能复验（同镜像有序滚动重启 262 批中 1 批 503 仍在按恢复门禁核查），不作为性能标杆。本篇将随版本收口持续更新。
+    </div>
+    <div class="post-actions">
+      <a class="post-cta" href="/blog/zh/building-hourwing-with-ai/">阅读全文 →</a>
+      <a class="post-alt-lang" href="/blog/building-hourwing-with-ai/" hreflang="en" data-target-lang="en">Read in English</a>
+    </div>
+  </article>
+
+  <article class="post-card featured">
+    <div class="post-meta">
       <span class="status-pill is-metric">技术系列 01 / 03</span>
       <span class="status-pill is-draft"><span class="status-dot"></span>开发期 macOS 摸底 · 待 Linux 真机复测</span>
       <span>2026-12-23</span>

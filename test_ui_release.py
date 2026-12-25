@@ -57,8 +57,10 @@ class ReleaseTest(unittest.TestCase):
             for name in ("console.css", "console.html", "console.js"):
                 self.assertEqual((self.stage / name).read_bytes(), (root / name).read_bytes())
         if b'href="/blog/"' in (root / "portal.html").read_bytes():
-            for name in ("blog/index.html", "blog/zh/index.html", "blog/churn-memory/index.html",
-                         "blog/zh/churn-memory/index.html", "blog/blog.css", "blog/blog.js"):
+            for name in ("blog/index.html", "blog/zh/index.html",
+                         "blog/building-hourwing-with-ai/index.html", "blog/zh/building-hourwing-with-ai/index.html",
+                         "blog/churn-memory/index.html", "blog/zh/churn-memory/index.html",
+                         "blog/blog.css", "blog/blog.js"):
                 self.assertEqual((self.stage / name).read_bytes(), (root / name).read_bytes())
         for path in self.stage.rglob("*"):
             if path.is_file():
@@ -139,6 +141,8 @@ class HttpScopeTest(unittest.TestCase):
         for route, rel in (
             ("/blog", "/blog/index.html"),
             ("/blog/zh", "/blog/zh/index.html"),
+            ("/blog/building-hourwing-with-ai", "/blog/building-hourwing-with-ai/index.html"),
+            ("/blog/zh/building-hourwing-with-ai", "/blog/zh/building-hourwing-with-ai/index.html"),
             ("/blog/churn-memory", "/blog/churn-memory/index.html"),
             ("/blog/zh/churn-memory", "/blog/zh/churn-memory/index.html"),
         ):

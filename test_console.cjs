@@ -210,6 +210,11 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.deepEqual(act({ pathname: "/blog/", search: "", hash: "" }, "en", "en"), { persist: null, redirect: null });
   assert.deepEqual(act({ pathname: "/blog/", search: "", hash: "#top" }, "en", "zh"), { persist: null, redirect: "/blog/zh/#top" });
   assert.deepEqual(act({ pathname: "/blog/churn-memory/", search: "", hash: "#lesson5" }, "en", "zh"), { persist: null, redirect: "/blog/zh/churn-memory/#lesson5" });
+  assert.deepEqual(act({ pathname: "/blog/building-hourwing-with-ai/", search: "", hash: "#collide" }, "en", "zh"), { persist: null, redirect: "/blog/zh/building-hourwing-with-ai/#collide" });
+  assert.deepEqual(act({ pathname: "/blog/building-hourwing-with-ai/", search: "", hash: "" }, "en", "en"), { persist: null, redirect: null });
+  assert.deepEqual(act({ pathname: "/blog/building-hourwing-with-ai/", search: "?lang=zh", hash: "#workflow" }, "en", null), { persist: "zh", redirect: "/blog/zh/building-hourwing-with-ai/#workflow" });
+  assert.deepEqual(act({ pathname: "/blog/zh/building-hourwing-with-ai/", search: "", hash: "" }, "zh", "en"), { persist: null, redirect: null });
+  assert.deepEqual(act({ pathname: "/blog/zh/building-hourwing-with-ai/", search: "?lang=en", hash: "#start" }, "zh", "zh"), { persist: "en", redirect: "/blog/building-hourwing-with-ai/#start" });
   assert.deepEqual(act({ pathname: "/blog/", search: "?lang=en", hash: "" }, "en", "zh"), { persist: "en", redirect: null });
   assert.deepEqual(act({ pathname: "/blog/", search: "?lang=zh", hash: "#t1" }, "en", null), { persist: "zh", redirect: "/blog/zh/#t1" });
   assert.deepEqual(act({ pathname: "/blog/zh/", search: "", hash: "" }, "zh", null), { persist: null, redirect: null });

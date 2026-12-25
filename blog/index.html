@@ -44,6 +44,23 @@
 
   <article class="post-card featured">
     <div class="post-meta">
+      <span class="status-pill is-metric">Engineering Log · 00</span>
+      <span class="status-pill is-living"><span class="status-dot"></span>Living Log · Updated as v0.1.0 progresses</span>
+      <span>2026-12-25</span>
+    </div>
+    <h2><a href="/blog/building-hourwing-with-ai/">49 Days Building a Distributed Time-Series Database with Multiple Generations of AI</a></h2>
+    <p class="post-summary">Not a tutorial or a hype piece—an honest first-person log of testing AI’s real boundary on a large stateful project, fulfilling a long-held wish after years of working with TSDBs, and grinding through detours, reverted optimizations, false-green test suites, and three bugs that only surfaced on a real Kubernetes cluster.</p>
+    <div class="post-caveat">
+      <strong>Status &amp; scope:</strong> Hourwing <code>v0.1.0</code> is still wrapping up. Single-host macOS numbers cited in the log are development baselines only pending dedicated Linux bare-metal (ext4 / <code>fdatasync</code> / <code>cgroup v2</code>) re-tests; the shared managed Kubernetes test cluster is used strictly for multi-node functional verification (1 of 262 rolling-restart write batches returned HTTP 503 and remains under recovery-gate review), never as a performance benchmark.
+    </div>
+    <div class="post-actions">
+      <a class="post-cta" href="/blog/building-hourwing-with-ai/">Read the engineering log →</a>
+      <a class="post-alt-lang" href="/blog/zh/building-hourwing-with-ai/" hreflang="zh-CN" data-target-lang="zh">阅读中文版</a>
+    </div>
+  </article>
+
+  <article class="post-card featured">
+    <div class="post-meta">
       <span class="status-pill is-metric">Series 01 / 03</span>
       <span class="status-pill is-draft"><span class="status-dot"></span>Dev macOS Baseline · Linux Re-Test Pending</span>
       <span>2026-12-23</span>

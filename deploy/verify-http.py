@@ -91,6 +91,8 @@ CONSOLE_ROUTES = {"/console/": "console.html", "/console/console.css": "console.
 BLOG_ROUTES = {
     "/blog/": "blog/index.html",
     "/blog/zh/": "blog/zh/index.html",
+    "/blog/building-hourwing-with-ai/": "blog/building-hourwing-with-ai/index.html",
+    "/blog/zh/building-hourwing-with-ai/": "blog/zh/building-hourwing-with-ai/index.html",
     "/blog/churn-memory/": "blog/churn-memory/index.html",
     "/blog/zh/churn-memory/": "blog/zh/churn-memory/index.html",
     "/blog/blog.css": "blog/blog.css",
@@ -113,7 +115,11 @@ def verify_static(http):
         if name == "console.html":
             require(headers.get("Content-Security-Policy") == STRICT_CSP, "Console CSP mismatch")
     if (SOURCE / "blog/index.html").is_file():
-        for short in ("/blog", "/blog/zh", "/blog/churn-memory", "/blog/zh/churn-memory"):
+        for short in (
+            "/blog", "/blog/zh",
+            "/blog/building-hourwing-with-ai", "/blog/zh/building-hourwing-with-ai",
+            "/blog/churn-memory", "/blog/zh/churn-memory",
+        ):
             redirect(http, short, short + "/", 308)
         for route, name in BLOG_ROUTES.items():
             content, headers = http.request(route)
@@ -398,7 +404,7 @@ def verify_rollback_routes(release, http, legacy_proxy):
     if (release / "console.html").is_file():
         files.update(CONSOLE_ROUTES)
     if (release / "blog/index.html").is_file():
-        files.update(BLOG_ROUTES)
+        files.update({route: rel for route, rel in BLOG_ROUTES.items() if (release / rel).is_file()})
     dated = "report-2026-11-24.html"
     if (release / dated).is_file():
         files["/bench/" + dated] = dated

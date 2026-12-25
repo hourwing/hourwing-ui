@@ -17,6 +17,7 @@ COMMIT_FILE = ".hourwing-commit"
 CONSOLE = {"console.html", "console.css", "console.js"}
 BLOG = {
     "blog/index.html", "blog/zh/index.html",
+    "blog/building-hourwing-with-ai/index.html", "blog/zh/building-hourwing-with-ai/index.html",
     "blog/churn-memory/index.html", "blog/zh/churn-memory/index.html",
     "blog/blog.css", "blog/blog.js",
 }

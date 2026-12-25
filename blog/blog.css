@@ -441,6 +441,11 @@ nav.article-toc a[aria-current] span { color: var(--accent); }
   background: var(--amber-soft);
   border-color: var(--amber-line);
 }
+.status-pill.is-living {
+  color: var(--teal);
+  background: var(--teal-soft);
+  border-color: var(--teal-line);
+}
 .status-pill.is-metric { color: var(--ink); }
 .status-dot {
   width: 6px;
@@ -497,18 +502,21 @@ strong { color: var(--ink); font-weight: 620; }
 
 .article-main > ul,
 .article-main section > ul,
+.story-card > ul,
 .lesson5-box > ul {
   margin: 16px 0 24px;
   padding-left: 1.3em;
 }
 .article-main > ul li,
 .article-main section > ul li,
+.story-card > ul li,
 .lesson5-box > ul li {
   margin: 12px 0;
   line-height: 1.85;
 }
 .article-main > ul li::marker,
 .article-main section > ul li::marker,
+.story-card > ul li::marker,
 .lesson5-box > ul li::marker {
   color: var(--faint);
 }
@@ -746,7 +754,203 @@ body:lang(zh-CN) .principles li::before {
   content: "原则 " counter(pr);
   text-transform: none;
 }
+.principles.single-col {
+  grid-template-columns: 1fr;
+}
+.principles.single-col li::before,
+body:lang(zh-CN) .principles.single-col li::before {
+  content: "0" counter(pr);
+  text-transform: none;
+}
 .principles li strong { display: block; font-size: 15.6px; margin-bottom: 6px; }
+
+/* Engineering log components (00 series) */
+.motives {
+  list-style: none;
+  counter-reset: mt;
+  margin: 22px 0 28px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+.motives li {
+  counter-increment: mt;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  padding: 18px 22px;
+  font-size: 15.4px;
+  line-height: 1.88;
+  color: var(--text);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.motives li::before {
+  content: "0" counter(mt);
+  display: inline-block;
+  font: 600 12px/1.4 var(--mono);
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  border-radius: 5px;
+  padding: 1px 7px;
+  margin-right: 10px;
+  vertical-align: 1px;
+}
+.motives li strong { color: var(--ink); font-weight: 630; }
+
+.quote-slice {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 11px;
+  padding: 18px 22px 16px;
+  margin: 26px 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.qs-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+  margin: 0 0 12px;
+}
+.qs-tag {
+  font: 500 11.4px/1.45 var(--mono);
+  color: var(--muted);
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 9px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.qs-line {
+  margin: 9px 0;
+  font-size: 15px;
+  line-height: 1.84;
+  color: var(--text);
+}
+.qs-line:last-of-type { margin-bottom: 0; }
+.qs-who {
+  display: inline-block;
+  font: 650 12.2px/1.5 var(--mono);
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  border-radius: 5px;
+  padding: 0 7px;
+  margin-right: 9px;
+  vertical-align: baseline;
+}
+.qs-who.is-ai {
+  color: var(--teal);
+  background: var(--teal-soft);
+  border-color: var(--teal-line);
+}
+.qs-note {
+  margin: 13px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  font-size: 13.6px;
+  line-height: 1.78;
+  color: var(--muted);
+}
+
+.table-wrap {
+  margin: 24px 0;
+  overflow-x: auto;
+  max-width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.model-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.2px;
+  line-height: 1.76;
+  min-width: 0;
+}
+.model-table th,
+.model-table td {
+  padding: 12px 16px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line-soft);
+  overflow-wrap: anywhere;
+}
+.model-table th {
+  font-size: 12.6px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-subtle);
+}
+.model-table tbody tr:last-child td { border-bottom: 0; }
+.model-table td:first-child {
+  white-space: nowrap;
+  font: 600 12.6px/1.6 var(--mono);
+  color: var(--ink);
+}
+
+.story-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 28px 30px 24px;
+  margin: 30px 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.story-card h3 { margin: 0 0 12px; }
+.story-tag {
+  display: inline-block;
+  font: 600 12px/1.5 var(--mono);
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  border-radius: 999px;
+  padding: 2px 10px;
+  margin-bottom: 12px;
+}
+.aside-note {
+  margin: 18px 0 6px;
+  padding: 13px 18px;
+  background: var(--surface-subtle);
+  border-left: 2.5px solid var(--line-strong);
+  border-radius: 0 8px 8px 0;
+  font-size: 14.8px;
+  line-height: 1.84;
+  color: #464a52;
+}
+
+.track-cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  margin: 24px 0;
+}
+.track-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 22px 24px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.track-card h3 { margin: 0 0 8px; font-size: 17.5px; }
+.track-card h3 a { color: var(--ink); text-decoration: none; }
+.track-card h3 a:hover { color: var(--accent); text-decoration: underline; }
+.track-card p { margin: 0; font-size: 14.8px; line-height: 1.8; }
+.track-meta {
+  font: 500 12px/1.5 var(--mono);
+  color: var(--muted);
+  margin-bottom: 8px;
+}
 
 .callout {
   background: var(--surface);
@@ -1301,10 +1505,12 @@ details.qa p { margin: 14px 0 4px; font-size: 15px; line-height: 1.84; color: va
   nav.article-toc { margin: 0 -14px; padding-left: 14px; padding-right: 14px; }
   .article-main { padding: 36px 0 84px; }
   .post-card { padding: 22px 18px; }
-  .scope, .pod-story, .glossary, .hw-card, .viz-card, .lab, .lesson5-box, .callout, .diagram-box, details.qa {
+  .scope, .pod-story, .glossary, .hw-card, .viz-card, .lab, .lesson5-box, .callout, .diagram-box, details.qa,
+  .story-card, .quote-slice, .track-card, .motives li {
     padding-left: 16px;
     padding-right: 16px;
   }
+  .model-table td:first-child { white-space: normal; }
   details.tech-detail summary { padding: 12px 14px; flex-wrap: wrap; }
   .td-body { padding: 14px 16px 18px; }
   .td-sum-hint { display: none; }
@@ -1315,12 +1521,12 @@ details.qa p { margin: 14px 0 4px; font-size: 15px; line-height: 1.84; color: va
   body { background: #fff; font-size: 13px; line-height: 1.65; }
   .site-header, nav.article-toc, .chooser, .viz-tabs, .pager, .td-sum-hint, .site-footer { display: none; }
   .wrap, .article-main { display: block; padding: 0; max-width: none; width: 100%; }
-  .scroll { overflow: visible !important; border-radius: 6px; }
+  .scroll, .table-wrap { overflow: visible !important; border-radius: 6px; }
   table { min-width: 0 !important; width: 100% !important; table-layout: auto; font-size: 11px; line-height: 1.5; }
   th, td { padding: 7px 8px; overflow-wrap: anywhere; word-break: break-word; }
   .diagram-box, .viz-svg { overflow: visible !important; padding: 10px 8px; }
   .diagram-box svg, .viz-svg svg { min-width: 0 !important; width: 100% !important; max-width: 100% !important; height: auto !important; }
-  .compare-matrix, .hw-pair, .viz-card, .viz-pane, .lesson, .scope, .pod-story, .glossary { break-inside: avoid; }
+  .compare-matrix, .hw-pair, .viz-card, .viz-pane, .lesson, .scope, .pod-story, .glossary, .quote-slice, .track-card { break-inside: avoid; }
   .lesson5-box { padding: 18px 16px; }
   details.tech-detail { background: #fff; border-color: var(--line); }
   .viz-pane { display: block; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
