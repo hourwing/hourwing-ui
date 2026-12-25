@@ -160,28 +160,29 @@ const BLOG_CATALOG = {
     collectionsHeading: "Collections",
     allLabel: "All Posts",
     defaultTitle: "Engineering Blog",
-    defaultDesc: "Milestone engineering logs and storage-engine deep dives from building an open-source Prometheus-native time-series database in Rust.",
+    defaultDesc: "Notes from building Hourwing, an open-source, Prometheus-compatible time series database in Rust. Milestone logs on how the work actually went, and storage-engine deep dives that keep the numbers and their caveats together.",
     filterPrefix: "Showing",
-    showAllLabel: "Show all posts",
+    countLabel: n => n + (n === 1 ? " post" : " posts"),
+    showAllLabel: "Clear filter",
     plannedTag: "Planned",
     collections: [
       {
         id: "engineering-log",
         title: "Engineering Log",
-        shortDesc: "Milestone logs & AI engineering",
-        desc: "Milestone-based first-person logs on building Hourwing with multiple generations of AI—real trade-offs, detours, and verification boundaries.",
+        shortDesc: "Milestone logs from building with AI",
+        desc: "First-person logs, one per milestone, on building Hourwing with several generations of AI models: the trade-offs, the detours, and where verification stops.",
         items: [
           {
             slug: "building-hourwing-with-ai",
             num: "01",
-            navTitle: "Building in 49 Days with AI",
+            navTitle: "The First 49 Days with AI",
             href: "/blog/building-hourwing-with-ai/",
             status: "published",
           },
           {
             slug: null,
             num: "02",
-            navTitle: "v0.1.0 Release & Anti-Loop Review",
+            navTitle: "Shipping v0.1.0",
             href: null,
             status: "planned",
           },
@@ -190,8 +191,8 @@ const BLOG_CATALOG = {
       {
         id: "storage-internals",
         title: "Storage Internals",
-        shortDesc: "TSDB kernel & churn deep dives",
-        desc: "Kernel architecture, data-structure trade-offs, and reproducible comparisons against VictoriaMetrics v1.158.0-cluster, Prometheus TSDB, and Grafana Mimir.",
+        shortDesc: "Storage engine & churn deep dives",
+        desc: "How the storage engine works and what each design costs, compared against VictoriaMetrics v1.158.0-cluster, Prometheus TSDB, and Grafana Mimir.",
         items: [
           {
             slug: "churn-memory",
@@ -224,16 +225,17 @@ const BLOG_CATALOG = {
     collectionsHeading: "专题合集",
     allLabel: "全部文章",
     defaultTitle: "工程博客",
-    defaultDesc: "记录用 Rust 从零打造 Prometheus 原生时序库的阶段性工程手记，以及围绕统一竞品坐标系展开的存储内核深潜。",
+    defaultDesc: "记录用 Rust 打造开源、兼容 Prometheus 的时序数据库 Hourwing 的过程：按里程碑写的工程手记，如实交代做法与弯路；存储内核深潜，数据与适用边界一并给出。",
     filterPrefix: "当前筛选：",
-    showAllLabel: "查看全部文章",
+    countLabel: n => n + " 篇",
+    showAllLabel: "显示全部",
     plannedTag: "筹备中",
     collections: [
       {
         id: "engineering-log",
         title: "工程手记",
-        shortDesc: "阶段里程碑与人机协作记录",
-        desc: "按版本里程碑连载的一线研发记录，如实呈现人机协作演进、关键取舍、踩坑返工与验证边界。",
+        shortDesc: "里程碑手记与人机协作",
+        desc: "每个里程碑一篇的一线研发记录：和多代 AI 协作的方式怎么变、做了哪些取舍、绕了哪些弯路、验证做到了哪一步。",
         items: [
           {
             slug: "building-hourwing-with-ai",
@@ -245,7 +247,7 @@ const BLOG_CATALOG = {
           {
             slug: null,
             num: "02",
-            navTitle: "v0.1.0 发版与防死循环复盘",
+            navTitle: "v0.1.0 发版复盘",
             href: null,
             status: "planned",
           },
@@ -254,8 +256,8 @@ const BLOG_CATALOG = {
       {
         id: "storage-internals",
         title: "存储内核深潜",
-        shortDesc: "存储引擎与高基数内核拆解",
-        desc: "固定对照 VictoriaMetrics v1.158.0-cluster、Prometheus 单机 TSDB 与 Grafana Mimir 统一坐标系，拆解底层存储机制与真实实测边界。",
+        shortDesc: "存储引擎与高基数机制拆解",
+        desc: "拆解存储引擎的底层机制与代价，固定对照 VictoriaMetrics v1.158.0-cluster、Prometheus 单机 TSDB 与 Grafana Mimir，并标明实测边界。",
         items: [
           {
             slug: "churn-memory",
@@ -502,8 +504,24 @@ function initBlogNavigation() {
       if (filterStrip && filterStripLabel) {
         filterStrip.hidden = !col;
         if (col) {
-          filterStripLabel.textContent = catalog.filterPrefix + " " + col.title;
+          const visible = entryRows.filter(row => !row.hidden).length;
+          const prefix = document.createElement("span");
+          prefix.className = "filter-strip-prefix";
+          prefix.textContent = catalog.filterPrefix;
+          const name = document.createElement("strong");
+          name.className = "filter-strip-name";
+          name.textContent = col.title;
+          const count = document.createElement("span");
+          count.className = "filter-strip-count";
+          count.textContent = "· " + catalog.countLabel(visible);
+          filterStripLabel.replaceChildren(prefix, name, count);
+        } else {
+          filterStripLabel.replaceChildren();
         }
+      }
+      if (filterResetBtn) {
+        const resetText = filterResetBtn.querySelector(".filter-reset-text");
+        if (resetText) resetText.textContent = catalog.showAllLabel;
       }
       if (syncHistory && typeof history !== "undefined" && typeof history.replaceState === "function") {
         const nextUrl = activeCollection ? catalog.indexPath + "#" + activeCollection : catalog.indexPath;
@@ -808,19 +826,124 @@ document.querySelectorAll(".viz-card").forEach(card => {
   }));
 });
 
-const tocLinks = Array.from(document.querySelectorAll("nav.article-toc a"));
-if (tocLinks.length > 0) {
-  const syncNav = () => {
-    const cur = tocLinks.filter(a => {
-      const target = document.getElementById(a.hash.slice(1));
-      return target && target.getBoundingClientRect().top < 140;
-    }).pop() || tocLinks[0];
-    tocLinks.forEach(a => a.removeAttribute("aria-current"));
-    if (cur) cur.setAttribute("aria-current", "location");
-  };
-  window.addEventListener("scroll", syncNav, { passive: true });
-  syncNav();
+// Arrow-key movement inside segmented controls (Figure tabs, chart chooser).
+// Each group keeps aria-pressed buttons; arrows move focus and activate.
+document.querySelectorAll(".viz-tabs, .chooser").forEach(group => {
+  group.addEventListener("keydown", event => {
+    const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+    const buttons = Array.from(group.querySelectorAll("button"));
+    const index = buttons.indexOf(document.activeElement);
+    if (index < 0) return;
+    let next = null;
+    if (event.key in keys) next = (index + keys[event.key] + buttons.length) % buttons.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = buttons.length - 1;
+    if (next === null) return;
+    event.preventDefault();
+    buttons[next].focus();
+    buttons[next].click();
+  });
+});
+
+const reduceMotion = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const articleLang = document.documentElement.dataset.lang === "zh" ? "zh" : "en";
+
+// Shareable section anchors. The "#" glyph is drawn by CSS, so headings keep
+// their text content; copy feedback is a data attribute plus a live region.
+function initHeadingAnchors() {
+  const main = document.querySelector("main.article-main");
+  if (!main) return;
+  const zh = articleLang === "zh";
+  const status = document.createElement("p");
+  status.className = "sr-only";
+  status.setAttribute("role", "status");
+  status.id = "anchor-status";
+  document.body.append(status);
+  main.querySelectorAll("section[id] > h2, article.story-card[id] > h3").forEach(heading => {
+    const host = heading.parentElement;
+    const id = host.id;
+    if (!id || heading.querySelector(".heading-anchor")) return;
+    const anchor = document.createElement("a");
+    anchor.className = "heading-anchor";
+    anchor.href = "#" + id;
+    anchor.setAttribute("aria-label", zh ? "复制本节链接" : "Copy link to this section");
+    anchor.dataset.tip = zh ? "链接已复制" : "Link copied";
+    anchor.addEventListener("click", async event => {
+      event.preventDefault();
+      history.replaceState(null, "", "#" + id);
+      host.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+      const url = location.origin + location.pathname + "#" + id;
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      } catch {}
+      clearTimeout(anchor.resetCopied);
+      anchor.dataset.copied = copied ? "true" : "false";
+      status.textContent = copied ? anchor.dataset.tip : "";
+      anchor.resetCopied = setTimeout(() => {
+        delete anchor.dataset.copied;
+        status.textContent = "";
+      }, 1800);
+    });
+    heading.append(anchor);
+  });
 }
+
+// Right-hand TOC scroll-spy: an IntersectionObserver wakes a rAF-throttled
+// position check, so the highlight follows the section whose heading most
+// recently crossed the reading line. Only classes and aria-current change.
+function initScrollSpy() {
+  const entries = Array.from(document.querySelectorAll("nav.article-toc a[href^='#']"), link => ({
+    link,
+    target: document.getElementById(decodeURIComponent(link.hash.slice(1))),
+  })).filter(entry => entry.target);
+  if (entries.length === 0) return;
+  const readingLine = 140;
+  let current = null;
+  const setActive = link => {
+    if (link === current) return;
+    current = link;
+    for (const entry of entries) {
+      const on = entry.link === link;
+      entry.link.classList.toggle("is-active", on);
+      if (on) entry.link.setAttribute("aria-current", "location");
+      else entry.link.removeAttribute("aria-current");
+    }
+  };
+  const compute = () => {
+    const doc = document.documentElement;
+    if (window.scrollY > 0 && window.innerHeight + window.scrollY >= doc.scrollHeight - 4) {
+      setActive(entries[entries.length - 1].link);
+      return;
+    }
+    let active = entries[0];
+    for (const entry of entries) {
+      if (entry.target.getBoundingClientRect().top - readingLine <= 0) active = entry;
+      else break;
+    }
+    setActive(active.link);
+  };
+  let queued = false;
+  const schedule = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      compute();
+    });
+  };
+  if ("IntersectionObserver" in window) {
+    const observer = new IntersectionObserver(schedule, { rootMargin: "-" + readingLine + "px 0px -40% 0px" });
+    entries.forEach(entry => observer.observe(entry.target));
+  }
+  window.addEventListener("scroll", schedule, { passive: true });
+  window.addEventListener("resize", schedule, { passive: true });
+  compute();
+}
+
+initHeadingAnchors();
+initScrollSpy();
 
 let openedForPrint = [];
 window.addEventListener("beforeprint", () => {

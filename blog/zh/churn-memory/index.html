@@ -92,13 +92,13 @@
       </div>
     </nav>
     <h1>高基数 Churn 为什么会拖垮时序库内存？</h1>
-    <p class="subtitle">活跃序列不变、退役历史涨到 10 倍时，怎样让常驻内存尽量只跟活跃集走——五项内核机制与五次工程复盘</p>
-    <p class="article-byline">2026-12-23 · 专题 01 · 开发期 macOS 摸底 · 单机共享盘 RF=2 WAL 同步确认</p>
+    <p class="subtitle">活跃序列不变、退役历史涨到 10 倍时，怎样让常驻内存尽量只跟着活跃集走？五项内核机制，加上五次先做错、再改对的工程复盘。</p>
+    <p class="article-byline">2026-12-23 · 专题 01 · 约 40 分钟阅读 · 开发期 macOS 摸底 · 单机共享盘 RF=2 WAL 同步确认</p>
 
     <details class="scope-disclosure" aria-label="阅读口径">
       <summary>
         <span class="scope-summary-text">口径说明：当前数据为单机 macOS 开发期摸底，主仓轮换 ID 3×2h 长测未过（冷 86.7 / 热 154.7 MiB），对外终版待 Linux 真机复测。</span>
-        <span class="scope-summary-cue">展开口径说明 ▾</span>
+        <span class="scope-summary-cue"><span class="cue-closed">展开口径说明</span><span class="cue-open">收起</span></span>
       </summary>
       <div class="scope-body">
         <dl>
@@ -116,7 +116,7 @@
         <p class="scope-foot">正文不再逐句重复这些限定。凡标有 <span class="data-tag">macOS 摸底</span> 的数字、以及第四节全部数据，均适用本框口径；每节末尾的「工程实现与源码核验细节」默认折叠，可按需展开核对。</p>
       </div>
     </details>
-    <p class="lead">在频繁发版的 Kubernetes 集群里，在线干活的 Pod 数量一直没怎么变，却容易不断推高监控系统内存与扫描压力的，是那些早已下线、却还留在索引与缓存里的历史 Pod 身份。这篇文章先用通俗主线讲清 Hourwing 破局的五步设计，再把每一步的源码常量与竞品对照收进折叠卡，方便按需深查；后半篇如实记录我们踩过的五次坑、开发期单机摸底数据，以及目前还没补齐的短板。</p>
+    <p class="lead">在频繁发版的 Kubernetes 集群里，在线干活的 Pod 数量几乎不变；真正把监控系统的内存和扫描压力一点点推高的，是那些早已下线、却还留在索引与缓存里的历史 Pod 身份。这篇文章先用通俗主线讲清 Hourwing 破局的五步设计，再把每一步的源码常量与竞品对照收进折叠卡，方便按需深查；后半篇如实记录我们踩过的五次坑、开发期单机摸底数据，以及目前还没补齐的短板。</p>
 
     <section id="problem">
       <div class="kicker">01 · 问题与全景导读</div>
@@ -1629,7 +1629,7 @@
     <section id="qa">
       <div class="kicker">05 · 追问</div>
       <h2>同行会怎么追问</h2>
-      <p class="section-lead">最后，把同行工程师最容易追问的七个尖锐问题和我们的直白回答放在这里，点开即可查看。</p>
+      <p class="section-lead">最后，把同行工程师最可能追问的七个尖锐问题和我们的直白回答放在这里，点开即可查看。</p>
       <details class="qa">
         <summary>Q1：你们和 VictoriaMetrics v1.158.0-cluster 的按天索引相比，核心差异是什么？</summary>
         <p>VM 在月分区内默认按 UTC 天组织倒排（同分区次日由 <code>updatePerDateData</code> 末小时渐进预填、跨月切换由 <code>prefillNextIndexDB</code> 提前 1h 预热，也可用 <code>-disablePerDayIndex</code> 关闭日索引预填切全局索引），跨日查询剪枝很强，但同日高频发版产生的死序列仍挤在当日倒排中。Hourwing 不按天重复写倒排，而是用 <code>SlotLocalBounds</code> 编号范围裁剪 + 15m 窗口 L1 重合度守卫，仅安全排除与当前查询窗不相交的封存镜像（每 tablet 至多 6 个封存镜像，探测镜像数有界），且只要老 ID 在查询窗口内存在可见样本，其所在的所选分片或 <code>staging</code> 就会使槽界包含该 ID，保证不漏查回流老 ID——代价是遇到宽时间窗、老 ID 回流（若原槽界尚未包含该 ID，可能拉宽范围）或混代重叠时跳过率可能下降，单镜像扫描仍随倒排长度变化。</p>
@@ -1670,11 +1670,11 @@
         </a>
         <div class="pager-card is-upcoming">
           <span class="pager-kicker">下一篇预告</span>
-          <span class="pager-title">专题 02：分布式下推、强持久与告警新鲜度（筹备中）</span>
+          <span class="pager-title">专题 02 · 分布式下推、强持久与告警新鲜度</span>
         </div>
       </div>
       <a class="pager-companion" href="/blog/zh/building-hourwing-with-ai/">
-        <span class="pager-companion-label">同站另一主线 · 工程手记</span>
+        <span class="pager-companion-label">另见 · 工程手记</span>
         <span class="pager-companion-title">第 1 期 · 用 49 天和多代 AI 一起做一个分布式时序库</span>
         <span class="pager-companion-arrow">→</span>
       </a>

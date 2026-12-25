@@ -152,9 +152,13 @@ try {
   }
   assert.equal(await page.locator('.faq a[href="https://github.com/hourwing/hourwing/blob/main/ROADMAP.md"]').count(), 2);
   assert.equal(await page.locator('#ack-code').textContent(), 'HTTP 204');
+  assert.equal(await page.locator('.pillars .pillar').count(), 3, 'Homepage must explain Hourwing in three pillars');
+  assert.equal(await page.locator('a[data-blog-post="churn-memory"]').getAttribute('href'), '/blog/churn-memory/');
   await page.locator('#simulate').click();
   assert.equal(await page.locator('#ack-code').textContent(), 'HTTP 503');
+  assert.equal(await page.locator('#architecture').getAttribute('data-state'), 'refused');
   await page.locator('#lang-toggle').click();
+  assert.equal(await page.locator('a[data-blog-post="churn-memory"]').getAttribute('href'), '/blog/zh/churn-memory/');
   assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), ['/', '/blog/zh/']);
   assert.equal(await heroBlogCta.getAttribute('href'), '/blog/zh/');
   assert.equal(await heroBlogCta.textContent(), '阅读博客');
@@ -291,11 +295,14 @@ try {
   assert.equal(await page.locator('.planned-row:not([hidden])').count(), 3);
   assert.equal(await page.locator('.entry-row[data-collection="engineering-log"] a.post-cta[href="/blog/building-hourwing-with-ai/"]').count(), 1);
   assert.equal(await page.locator('.entry-row[data-collection="storage-internals"] a.post-cta[href="/blog/churn-memory/"]').count(), 1);
+  assert.deepEqual(await page.locator('.entry-row .entry-readtime').allTextContents(), ['18 min read', '40 min read']);
   // Test interactive collection filtering on EN /blog/
   await page.locator('aside.blog-sidebar button[data-filter-collection="engineering-log"]').click();
   assert.equal(new URL(page.url()).hash, '#engineering-log');
   assert.equal(await page.locator('#blog-feed-title').textContent(), 'Engineering Log');
   assert.ok(await page.locator('#blog-filter-strip').isVisible());
+  assert.match(await page.locator('#blog-filter-label').textContent(), /^Showing.*Engineering Log.*1 post$/);
+  assert.equal((await page.locator('#blog-filter-reset').textContent()).trim().startsWith('Clear filter'), true);
   assert.equal(await page.locator('.entry-row:not([hidden])').count(), 1);
   assert.equal(await page.locator('.planned-row:not([hidden])').count(), 1);
   await page.locator('aside.blog-sidebar button[data-filter-collection="storage-internals"]').click();
@@ -314,6 +321,14 @@ try {
   await page.locator('.entry-row[data-collection="engineering-log"]').waitFor();
   assert.equal(await page.locator('#blog-feed-title').textContent(), 'Engineering Log');
   assert.equal(await page.locator('.entry-row:not([hidden])').count(), 1);
+  await page.locator('#blog-filter-reset').click();
+  assert.equal(await page.locator('.entry-row:not([hidden])').count(), 2);
+  // Collection pills in entry metadata double as filter links
+  await page.locator('.entry-row[data-collection="storage-internals"] a.entry-collection-pill').click();
+  await page.waitForURL(origin + '/blog/#storage-internals');
+  await page.locator('#blog-filter-strip:not([hidden])').waitFor();
+  assert.equal(await page.locator('.entry-row:not([hidden])').count(), 1);
+  assert.equal(await page.locator('#blog-feed-title').textContent(), 'Storage Internals');
   await page.locator('#blog-filter-reset').click();
   assert.equal(await page.locator('.entry-row:not([hidden])').count(), 2);
 
@@ -372,6 +387,9 @@ try {
   assert.equal(await page.locator('.entry-row:not([hidden])').count(), 2);
   await page.locator('aside.blog-sidebar button[data-filter-collection="engineering-log"]').click();
   assert.equal(await page.locator('#blog-feed-title').textContent(), '工程手记');
+  assert.match(await page.locator('#blog-filter-label').textContent(), /^当前筛选：.*工程手记.*1 篇$/);
+  assert.equal((await page.locator('#blog-filter-reset').textContent()).trim().startsWith('显示全部'), true);
+  assert.deepEqual(await page.locator('.entry-row .entry-readtime').allTextContents(), ['约 18 分钟阅读', '约 40 分钟阅读']);
   assert.equal(await page.locator('.entry-row:not([hidden])').count(), 1);
   assert.equal(await page.locator('.planned-row:not([hidden])').count(), 1);
   await page.locator('aside.blog-sidebar button[data-filter-collection="storage-internals"]').click();
@@ -509,6 +527,26 @@ try {
       );
       assert.ok(firstH2Top < 780,
         `First article section heading must appear above fold (<780px) on ${spec.path}, got ${firstH2Top}`);
+      assert.match(await page.locator('.article-byline').textContent(), spec.path.includes('/zh/') ? /约 \d+ 分钟阅读/ : /\d+ min read/,
+        'Article byline must show reading time on ' + spec.path);
+      // Shareable section anchors on every numbered section heading
+      const sectionHeadings = await page.locator('main.article-main section[id] > h2').count();
+      assert.ok(sectionHeadings >= 5, 'Expected numbered sections on ' + spec.path);
+      assert.equal(await page.locator('main.article-main section[id] > h2 > a.heading-anchor').count(), sectionHeadings,
+        'Every section h2 needs a heading anchor on ' + spec.path);
+      assert.deepEqual(await page.locator('main.article-main section[id] > h2 > a.heading-anchor').evaluateAll(
+        links => links.map(a => a.getAttribute('href') === '#' + a.closest('section').id)), Array(sectionHeadings).fill(true));
+      // TOC scroll-spy follows the reading position with class + aria-current only
+      const tocHashes = await page.locator('nav.article-toc a').evaluateAll(links => links.map(a => a.hash));
+      assert.equal(await page.locator('nav.article-toc a.is-active[aria-current="location"]').count(), 1);
+      assert.equal(await page.locator('nav.article-toc a.is-active').getAttribute('href'), tocHashes[0]);
+      for (const hash of [tocHashes[2], tocHashes[tocHashes.length - 2]]) {
+        await page.locator(hash).evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+        await page.waitForFunction(h => document.querySelector('nav.article-toc a.is-active')?.hash === h, hash);
+        assert.equal(await page.locator('nav.article-toc a[aria-current]').count(), 1);
+      }
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      await page.waitForFunction(h => document.querySelector('nav.article-toc a.is-active')?.hash === h, tocHashes[0]);
       const disclosure = page.locator('details.scope-disclosure');
       assert.equal(await disclosure.count(), 1, 'Expected single .scope-disclosure on ' + spec.path);
       assert.equal(await disclosure.evaluate(el => el.open), false,

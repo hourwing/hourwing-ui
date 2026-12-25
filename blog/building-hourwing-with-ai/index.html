@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>49 Days Building a Distributed Time-Series Database with Multiple Generations of AI · Hourwing Engineering Blog</title>
-  <meta name="description" content="A first-person engineering log on building Hourwing over 49 days with multiple generations of AI models—three honest motives, real detours, false greens, real Kubernetes bugs, and what is still unfinished.">
+  <title>Building a Distributed Time-Series Database with AI: The First 49 Days · Hourwing Engineering Blog</title>
+  <meta name="description" content="A first-person engineering log of building Hourwing over 49 days with several generations of AI models: three honest motives, real detours, false greens, Kubernetes bugs, and what is still unfinished.">
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
   <meta name="theme-color" content="#fafbf8">
-  <meta property="og:title" content="49 Days Building a Distributed Time-Series Database with Multiple Generations of AI · Hourwing">
-  <meta property="og:description" content="Not a tutorial or a hype story—an honest first-person log of building a distributed TSDB with AI, including detours, reverted code, false greens, and real cluster bugs.">
+  <meta property="og:title" content="Building a Distributed Time-Series Database with AI: The First 49 Days · Hourwing">
+  <meta property="og:description" content="Not a tutorial and not a victory lap: an honest log of building a distributed TSDB with AI, including detours, reverted code, false greens, and real cluster bugs.">
   <meta property="og:image" content="/brand/hourwing-og.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="/blog/blog.css">
@@ -46,7 +46,7 @@
         <div class="sidebar-group">
           <a class="sidebar-collection" href="/blog/#engineering-log"><span>Engineering Log</span><span class="sidebar-count">1</span></a>
           <ul class="sidebar-tree">
-            <li><a class="sidebar-post is-active" href="/blog/building-hourwing-with-ai/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">Building in 49 Days with AI</span></a></li>
+            <li><a class="sidebar-post is-active" href="/blog/building-hourwing-with-ai/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">The First 49 Days with AI</span></a></li>
           </ul>
         </div>
         <div class="sidebar-group">
@@ -69,7 +69,7 @@
       <div class="sidebar-group">
         <a class="sidebar-collection" href="/blog/#engineering-log"><span>Engineering Log</span><span class="sidebar-count">1</span></a>
         <ul class="sidebar-tree">
-          <li><a class="sidebar-post is-active" href="/blog/building-hourwing-with-ai/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">Building in 49 Days with AI</span></a></li>
+          <li><a class="sidebar-post is-active" href="/blog/building-hourwing-with-ai/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">The First 49 Days with AI</span></a></li>
         </ul>
       </div>
       <div class="sidebar-group">
@@ -91,37 +91,37 @@
         <span class="series-current">Issue #01</span>
       </div>
     </nav>
-    <h1>49 Days Building a Distributed Time-Series Database with Multiple Generations of AI</h1>
-    <p class="subtitle">This is not a tutorial, and it is not a victory lap. It is a plain record from someone who has worked around time-series databases for years, trying with AI’s help to turn a long-held pile of practical questions into a real system—including the detours, my own blind spots, and the loose ends that are still open.</p>
-    <p class="article-byline">2026-12-25 · Issue #01 (Day 1–49) · Pre-release dev notes</p>
+    <h1>Building a Distributed Time-Series Database with AI: The First 49 Days</h1>
+    <p class="subtitle">Not a tutorial, and not a victory lap. I’ve worked around time-series databases for years, and I wanted to see whether AI could help me turn a long list of practical grievances into a real system. This is the record: the detours, my own blind spots, and the parts that still aren’t done.</p>
+    <p class="article-byline">Dec 25, 2026 · Issue #01 · Days 1–49 · 18 min read · Pre-release notes</p>
 
     <details class="scope-disclosure" aria-label="Before you read">
       <summary>
-        <span class="scope-summary-text">Scope note: v0.1.0 is still closing; macOS numbers are dev-stage baselines pending Linux bare-metal re-tests. All quotes come from real dev sessions.</span>
-        <span class="scope-summary-cue">Details ▾</span>
+        <span class="scope-summary-text">Scope: v0.1.0 isn’t released yet. macOS numbers are development baselines until they’re re-run on Linux bare metal. Every quote comes from a real session.</span>
+        <span class="scope-summary-cue"><span class="cue-closed">Details</span><span class="cue-open">Hide</span></span>
       </summary>
       <div class="scope-body">
         <dl>
-          <dt>Current Status</dt>
-          <dd>Hourwing <code>v0.1.0</code> has not been released yet. Every single-host macOS figure mentioned here is a development-phase baseline only; before release sign-off, all performance numbers will be re-measured on dedicated Linux bare metal (ext4 / <code>fdatasync</code> / <code>cgroup v2</code>). Our shared managed Kubernetes test cluster is used strictly for multi-node functional verification, never as a performance benchmark. This issue freezes Days 1–49; subsequent <code>v0.1.0</code> wrap-up and verification milestones continue in Issue #02.</dd>
-          <dt>Dialogue Source</dt>
-          <dd>The quoted exchanges below come from my saved local development transcripts (lightly cleaned only for voice-dictation typos and filler), with commits and evidence reports noted where claims can be traced.</dd>
+          <dt>Status</dt>
+          <dd>Hourwing <code>v0.1.0</code> has not shipped. Every single-host macOS figure here is a development baseline; before release sign-off, all performance numbers will be re-measured on dedicated Linux bare metal (ext4 / <code>fdatasync</code> / <code>cgroup v2</code>). The shared managed Kubernetes test cluster is used only for multi-node functional checks, never for performance. This issue covers Days 1–49; the rest of the <code>v0.1.0</code> work continues in Issue #02.</dd>
+          <dt>Quotes</dt>
+          <dd>Quoted exchanges come from my saved local development transcripts, lightly cleaned for voice-dictation typos and filler. Where a claim can be traced, the commit or evidence report is noted.</dd>
         </dl>
       </div>
     </details>
 
     <section id="start">
       <p class="kicker">01 · Why I Built It</p>
-      <h2>Three Honest Motives, and Getting Grounded on Night One</h2>
-      <p class="section-lead">If someone asks why I spent 49 days building Hourwing, there is really no grand pitch behind it. For me it came down to three simple things:</p>
+      <h2>Three Honest Motives, and a Reality Check on Night One</h2>
+      <p class="section-lead">People ask why I spent 49 days on Hourwing. There’s no grand pitch. It came down to three things:</p>
 
       <ol class="motives">
-        <li><strong>I wanted to see for myself where AI’s real capability boundary sits on a large, stateful project.</strong> Building a small utility or a frontend page is no longer surprising. Put AI inside a distributed system with a storage engine, multi-replica durability, query semantics, crash recovery, and high-cardinality churn—how far can it actually go, and where does it quietly break? Reading hot takes doesn’t answer that. I had to run the experiment myself.</li>
-        <li><strong>It was also a personal wish I had carried for a long time.</strong> I have worked around time-series databases for years and collected plenty of real operational pain along the way. Honestly, this is pretty much what I know. If Hourwing turns into something people can genuinely rely on, that is great fortune; even if it doesn’t, getting to build a complete, working system by hand with AI helping along the way still feels deeply worthwhile.</li>
-        <li><strong>Even in an era full of “wishful programming,” I still believe good products have to be worked through carefully.</strong> AI makes writing code remarkably fast, yet a system that holds up in practice still depends on careful refinement, repeated verification, and patient back-and-forth between human and machine.</li>
+        <li><strong>I wanted to find out for myself where AI’s limits are on a large, stateful system.</strong> A small utility or a web page doesn’t prove much anymore. Put AI inside a distributed system, with a storage engine, replicated durability, query semantics, crash recovery, and high-cardinality churn, and how far does it actually get? Where does it quietly fall over? Hot takes don’t answer that. I had to run the experiment.</li>
+        <li><strong>It was also something I’d wanted to do for a long time.</strong> I’ve worked around time-series databases for years and collected plenty of operational scars along the way. Honestly, it’s the thing I know best. If Hourwing becomes something people can rely on, wonderful. If it doesn’t, building a complete, working system by hand, with AI alongside, still feels worth it.</li>
+        <li><strong>Even in the age of “wishful programming,” I believe good products still have to be ground out.</strong> AI makes writing code remarkably fast. A system that holds up in practice still takes careful refinement, repeated verification, and a lot of patient back-and-forth between person and machine.</li>
       </ol>
 
-      <p>To be completely honest, when I opened Claude Code at 8:24 PM on November 6, I started out a little lazy and a little skeptical—I wanted to see what a model would do if I threw out a huge, sweeping goal and acted like I only cared about the final output.</p>
+      <p>I’ll admit how it started. When I opened Claude Code at 8:24 PM on November 6, I was a little lazy and a little skeptical. I wanted to see what a model would do if I threw out an enormous goal and acted like I only cared about the result.</p>
 
       <div class="quote-slice" id="slice-start">
         <div class="qs-meta">
@@ -132,17 +132,17 @@
         <p class="qs-line"><span class="qs-who">Me</span>I plan to build a distributed TSDB aiming to beat every TSDB on the market in performance... All I want is the final result... To reach that goal, what do you need from me?</p>
         <p class="qs-line"><span class="qs-who is-ai">AI</span>We can build it, but we need to be clear about a few things first. “Beating every TSDB” cannot be verified—it has to be framed as a reproducible benchmark. I also won’t cut durability or replication just to inflate numbers. And distributed performance cannot be measured on your single Mac.</p>
         <p class="qs-line"><span class="qs-who">Me</span>What I want is extreme read/write performance and a real answer to high cardinality—at minimum beating VictoriaMetrics.</p>
-        <p class="qs-note">Excerpted from that opening session. Two and a half hours later (22:55), Codex started its first tasks on <code>gpt-6.1-sol</code> (<code>xhigh</code>), reading VictoriaMetrics’ source and writing “acknowledged writes must not be lost; default two replicas” into the engineering baseline.</p>
+        <p class="qs-note">From that opening session. About two and a half hours later (22:55), Codex started its first tasks on <code>gpt-6.1-sol</code> (<code>xhigh</code>): reading VictoriaMetrics’ source and writing “acknowledged writes must not be lost; two replicas by default” into the engineering baseline.</p>
       </div>
 
-      <p>Looking back, the luckiest thing about that evening wasn’t that I had some brilliant plan—it was that the model didn’t flatter my big talk. Instead it laid down three grounding boundaries right away: goals must be reproducible, you don’t trade away durability or replicas for benchmark optics, and a single Mac cannot prove distributed performance. Reading those three lines snapped me out of testing-the-waters mode. If I was going to build something real, I was going to build it like real engineering.</p>
-      <p>From that night on, the project (originally started in a repo called <code>cardinaldb</code>, then opened publicly as Hourwing on December 10) avoided the demo-toy route: by day two it had data encoding, WAL group commit, and crash recovery; by late November it had single-node PromQL replay and a firm cluster durability floor—<strong>two replicas by default, with both replicas’ WALs synced to disk before acknowledging a write to the client</strong>; by early December, the standalone distributed engine took shape. That was where the real grinding and debugging began.</p>
+      <p>In hindsight, the lucky part of that evening wasn’t any brilliant plan of mine. It was that the model didn’t play along with my bluster. It set three boundaries immediately: the goal has to be reproducible, durability and replication aren’t traded for benchmark numbers, and a single Mac can’t prove distributed performance. Those three lines ended my testing-the-waters phase. If I was going to build this, I’d build it like real engineering.</p>
+      <p>From that night on, the project (it began in a repo called <code>cardinaldb</code> and went public as Hourwing on December 10) stayed off the demo-toy path. By day two it had data encoding, WAL group commit, and crash recovery. By late November it had single-node PromQL replay and a firm durability floor for the cluster: <strong>two replicas by default, and a write is acknowledged only after both replicas have synced their WALs to disk</strong>. By early December the standalone distributed engine had taken shape, and that’s when the real grind began.</p>
     </section>
 
     <section id="models">
       <p class="kicker">02 · Models &amp; Detours</p>
-      <h2>The Generations of Models I Switched Through, and a Detour Trying to Save Quota</h2>
-      <p class="section-lead">Over these seven weeks, I watched each generation of models become noticeably stronger at writing code. Yet I also learned something less obvious: stronger models do not make engineering failure modes disappear—sometimes, because code lands so fast, problems just hide deeper.</p>
+      <h2>Several Generations of Models, and a Detour to Save Quota</h2>
+      <p class="section-lead">Over seven weeks, each new generation of models got noticeably better at writing code. The less obvious lesson: stronger models don’t make engineering failure modes go away. Because code lands so fast, the problems sometimes just hide deeper.</p>
 
       <figure class="diagram-box">
         <svg viewBox="0 0 920 556" role="img" aria-labelledby="fig1-title fig1-desc">
@@ -182,27 +182,27 @@
           <text x="104" y="482" fill="#373b41" font-size="12.8">Moved daily orchestration into Orca; fully separated building from sign-off; multi-node K8s caught 3 bugs invisible on localhost.</text>
           <text x="104" y="508" fill="#6b6f76" font-size="12.2">Still closing out v0.1.0; final release benchmarks wait for dedicated Linux bare-metal runs.</text>
         </svg>
-        <figcaption>Looking back, what actually made the codebase steadier wasn’t the fastest commit days—it was the days I paused to delete code, or opened a fresh session to audit our own work from scratch.</figcaption>
+        <figcaption>The codebase didn’t get steadier on the days with the most commits. It got steadier on the days I stopped to delete code, or opened a fresh session to audit our own work.</figcaption>
       </figure>
 
-      <p>Checking my local history—504 non-automated Codex development threads alongside Claude Code, Antigravity, and Orca logs—shows several shifts in tools and models: I started with Claude Code framing tasks and Codex (<code>gpt-6.1-sol</code>) writing code; switched to <code>gpt-6.2</code> in late November; moved to <code>gpt-6.3-astra</code> in early December while doing heavy multi-file implementation in Antigravity; and finally consolidated daily orchestration into Orca on December 22 so the role boundaries stayed consistent.</p>
+      <p>My local history (504 non-automated Codex development threads, plus Claude Code, Antigravity, and Orca logs) shows several shifts in tools and models. At first, Claude Code framed the tasks and Codex (<code>gpt-6.1-sol</code>) wrote the code. I moved to <code>gpt-6.2</code> in late November, then to <code>gpt-6.3-astra</code> in early December, while Antigravity took on heavy multi-file implementation. On December 22, I consolidated daily orchestration into Orca so the role boundaries stayed consistent.</p>
 
       <div class="table-wrap">
         <table class="model-table">
           <thead>
-            <tr><th>Period</th><th>Primary tools &amp; models used (from saved local sessions)</th></tr>
+            <tr><th>Period</th><th>Primary tools &amp; models (from saved local sessions)</th></tr>
           </thead>
           <tbody>
-            <tr><td>Nov 06 Start</td><td>Claude Code lead (first reply <code>claude-opus-5-5@1m</code>) + Codex executor on <code>gpt-6.1-sol</code></td></tr>
-            <tr><td>Nov 09 Detour</td><td>After Opus quota ran out, tried mixing Codex with <code>hy/hy4</code>; hit wrong model routing, slow orchestration, and quality drop</td></tr>
-            <tr><td>Nov 23 Shift</td><td>Moved to direct Codex Desktop sessions, mainly on <code>gpt-6.2-astra</code> and <code>gpt-6.2-sol</code></td></tr>
-            <tr><td>Dec 07 Speedup</td><td>Codex upgraded to <code>gpt-6.3-astra</code>, paired with Antigravity handling large multi-file implementations</td></tr>
-            <tr><td>Dec 22 Tiered</td><td>Moved fully into Orca: routine builds, hard bugs &amp; independent audits, research, and long-form writing split by role</td></tr>
+            <tr><td>Nov 06 · Start</td><td>Claude Code lead (first reply <code>claude-opus-5-5@1m</code>) + Codex executor on <code>gpt-6.1-sol</code></td></tr>
+            <tr><td>Nov 09 · Detour</td><td>With the Opus quota gone, tried mixing Codex with <code>hy/hy4</code>; hit wrong model routing, slow orchestration, and a drop in quality</td></tr>
+            <tr><td>Nov 23 · Shift</td><td>Moved to direct Codex Desktop sessions, mainly on <code>gpt-6.2-astra</code> and <code>gpt-6.2-sol</code></td></tr>
+            <tr><td>Dec 07 · Speedup</td><td>Codex upgraded to <code>gpt-6.3-astra</code>, with Antigravity handling large multi-file implementations</td></tr>
+            <tr><td>Dec 22 · Tiered</td><td>Moved fully into Orca: routine builds, hard bugs and independent audits, research, and long-form writing split by role</td></tr>
           </tbody>
         </table>
       </div>
 
-      <p>On November 9, I genuinely lost my patience. My Opus quota had just run dry, and I tried to save costs by plugging in a cheaper model. That single shortcut threw the entire day off rhythm: first the model ID was misconfigured, then everything crawled—when I finally dug in, all 45 offline tests ran in 5 seconds, and almost all the lost time was back-and-forth rework. The rapid-fire questions in the transcript below were me getting genuinely frustrated. That day taught me a lasting lesson: trying to pinch pennies on core design ends up costing far more time.</p>
+      <p>November 9 was the day I lost my patience. My Opus quota had just run out, and I tried to save money by plugging in a cheaper model. That one shortcut wrecked the whole day. First the model ID was misconfigured; then everything crawled. When I finally dug in, all 45 offline tests ran in 5 seconds. Nearly all the lost time had gone to back-and-forth rework. The rapid-fire questions below are me getting genuinely frustrated. The lesson stuck: pinching pennies on core design costs far more in time.</p>
 
       <div class="quote-slice" id="slice-models">
         <div class="qs-meta">
@@ -214,13 +214,13 @@
         <p class="qs-line"><span class="qs-who">Me</span>Didn’t you pick the wrong Hy model? On my side the ID is hy/hy4.</p>
         <p class="qs-line"><span class="qs-who">Me</span>Why is it so slow? Where is the time going? Can we adjust it?</p>
         <p class="qs-line"><span class="qs-who">Me</span>We cannot let hy4 degrade development and overall design quality. Only use cheaper models for small chores when quality isn’t at risk.</p>
-        <p class="qs-note">Right after that day, on November 10 I started requiring independent review and separating coordination from execution; by November 11 I tiered tasks into three buckets: hard design/bugs to Astra, routine builds to Sol, lightweight chores to Grok.</p>
+        <p class="qs-note">The next day, November 10, I started requiring independent review and separating coordination from execution. By November 11, tasks were tiered into three buckets: hard design and bugs to Astra, routine builds to Sol, light chores to Grok.</p>
       </div>
 
-      <p>The further we went, the clearer one pattern became: <strong>newer models are startlingly fast</strong> (231 commits landed on main across December 13–14 alone), <strong>and precisely because they are so fast, if you stop paying attention for half a day, the codebase can sprint far down a path you never meant to take</strong>. Once in Orca, I stopped expecting one model to do everything. Routine features and fixes run on Gemini Neon in Antigravity; tricky concurrency state machines and fresh-context independent audits go to GPT-6.3 Astra High; retrieval and rough drafts go to Cursor (Grok); Opus helps tighten long-form structure. Letting each model do what it actually handles well gave me room to focus on the places where systems quietly fail.</p>
+      <p>The further we went, the clearer one pattern became. <strong>Newer models are startlingly fast</strong> (231 commits landed on main across December 13–14 alone), <strong>and precisely because they’re so fast, half a day of inattention lets the codebase sprint a long way down a path you never chose</strong>. In Orca, I stopped expecting one model to do everything. Routine features and fixes run on Gemini Neon in Antigravity; tricky concurrency state machines and fresh-context audits go to GPT-6.3 Astra High; lookups and rough drafts go to Cursor (Grok); Opus helps tighten long-form structure. Letting each model do what it’s actually good at freed me to watch the places where systems fail quietly.</p>
 
       <details class="tech-detail">
-        <summary><span class="td-sum-left"><span class="td-chevron"></span>Local Session Counts &amp; Archive Index</span><span class="td-sum-hint">Read-only log stats</span></summary>
+        <summary><span class="td-sum-left"><span class="td-chevron"></span>Session counts and archive index</span><span class="td-sum-hint">Read-only log stats</span></summary>
         <div class="td-body">
           <ul>
             <li>Codex thread archive: 986 threads matching <code>hourwing</code> or <code>cardinaldb</code> working directories (482 automated guardian reviews and 504 non-review development threads, spanning 2026-11-06 22:55 to 2026-12-24); primary recorded model fields were <code>gpt-6.2-sol</code> (155), <code>gpt-6.3-astra</code> (141), <code>gpt-6.1-sol</code> (126 including prefixed IDs), and <code>gpt-6.2-astra</code> (48 including prefixed IDs).</li>
@@ -233,8 +233,8 @@
 
     <section id="collide">
       <p class="kicker">03 · Four Pushbacks</p>
-      <h2>Times I Oversimplified, and Times AI Talked Itself Into a Green Check</h2>
-      <p class="section-lead">Looking back over these 49 days, it was never a story of me sitting above AI issuing flawless instructions. More than once, I jumped to conclusions based on old intuition and AI pulled me back with code and numbers. And more than once, AI declared victory too quickly and an uneasy follow-up question from me stopped a real flaw from sticking. These four moments capture what the daily back-and-forth actually looked like.</p>
+      <h2>When I Oversimplified, and When AI Talked Itself into a Green Check</h2>
+      <p class="section-lead">These 49 days were never me sitting above the AI issuing flawless instructions. More than once I jumped to a conclusion from old intuition, and the AI pulled me back with code and numbers. More than once the AI declared victory too early, and one uneasy follow-up question from me kept a real flaw from slipping through. These four moments are what the daily back-and-forth actually looked like.</p>
 
       <figure class="diagram-box">
         <svg viewBox="0 0 920 412" role="img" aria-labelledby="fig2-title fig2-desc">
@@ -272,13 +272,13 @@
           <path d="M747 216 V246 H700 V262" stroke="#8f6526" stroke-width="1.6" fill="none"/>
           <path d="M220 312 H173 V216" stroke="#2f5d9a" stroke-width="1.6" fill="none"/>
         </svg>
-        <figcaption>The interesting part of human-AI collaboration is right here: neither side is always right, so real data and counterexamples have to cast the deciding vote.</figcaption>
+        <figcaption>That’s the interesting part of working with AI: neither side is always right, so real data and counterexamples get the deciding vote.</figcaption>
       </figure>
 
       <article class="story-card" id="case-storage">
         <span class="story-tag">Case 1 · Write Path &amp; Compression</span>
-        <h3>I Oversimplified Zero-Copy, and AI Pulled Me Back to Reality</h3>
-        <p>When you spend enough years around storage systems, a handful of reflexes stick in your head: fewer copies, batching, append-only writes, and don’t only compress data pages. On December 5, looking for more write throughput, I threw all of those at Codex at once, and tossed in a casual question: “zero-copy should be able to bypass the CPU, right?” Honestly, in that moment I was treating zero-copy like magic.</p>
+        <h3>I Treated Zero-Copy Like Magic, and the AI Brought Me Back</h3>
+        <p>Spend enough years around storage systems and certain reflexes stick: fewer copies, batching, append-only writes, and compress more than just the data pages. On December 5, hunting for write throughput, I threw all of them at Codex at once, plus a casual question: “zero-copy should be able to bypass the CPU, right?” In that moment I really was treating zero-copy like magic.</p>
 
         <div class="quote-slice">
           <div class="qs-meta">
@@ -290,22 +290,22 @@
           <p class="qs-line"><span class="qs-who is-ai">AI</span>There is still room—we aren’t at the limit. I checked each item: write-route caching is still incomplete, and non-primary nodes currently block on synchronous route-snapshot fetches in the request path.</p>
           <p class="qs-line"><span class="qs-who">Me</span>What about kernel-level optimizations like zero-copy... zero-copy should be able to bypass the CPU, right?</p>
           <p class="qs-line"><span class="qs-who is-ai">AI</span>Zero-copy saves the CPU from copying bytes around, but decompression, parsing, label deduplication, series lookup, and WAL encoding still cannot bypass the CPU. I trimmed one full-packet copy on primary-to-secondary replication as a control, though the <code>writev</code> throughput gain didn’t hold steady in this round.</p>
-          <p class="qs-note">I really appreciated that exchange. Instead of agreeing—“sure, let’s add zero-copy right away”—it listed the exact CPU work you cannot skip, then ran a control and admitted <code>writev</code> didn’t hold up cleanly. Pushback like that is worth far more than compliance.</p>
+          <p class="qs-note">I really appreciated that exchange. It didn’t say “sure, let’s add zero-copy.” It listed the CPU work you can’t skip, ran a control, and admitted <code>writev</code> didn’t hold up cleanly. Pushback like that is worth far more than agreement.</p>
         </div>
 
-        <p>Over the next two weeks, we tested those storage reflexes one by one against real measurements. Some paid off, and every single one came with a bill:</p>
+        <p>Over the next two weeks we tested those reflexes one by one against measurements. Some paid off, and every one of them came with a bill:</p>
         <ul>
-          <li><strong>Batching isn’t free</strong>: In early December, cross-request batching on a fixed Linux host lifted 4-concurrency confirmed throughput dramatically and drove HTTP 503s to zero, yet single-concurrency cold and warm throughput dropped by 5.4% and 3.3%—you pay a small wait tax on a single stream to gain under concurrency.</li>
-          <li><strong>Cutting hot-path copies and syscalls genuinely helped</strong>: Mid-December, switching WAL records to compact float frames and eliminating per-batch materialization and per-record heap allocations shrank WAL footprint from ~28.5 B/sample to ~11.1 B/sample. On December 20, keeping hot identity pages from repeatedly calling <code>pread()</code> cut the median of 3-run mean identity-resolve times by ~75% in our macOS dev baseline (still awaiting Linux bare-metal re-measurement).</li>
-          <li><strong>We also guessed wrong on compression</strong>: Sample pages use adaptive columnar encoding (constant/delta/delta-of-delta for integers; picking the smaller of exact decimal vs. byte-wise XOR for floats). On the catalog side, though, we initially set the adaptive leaf threshold to 24 KiB, which shredded a real 31 KiB multi-label shard into over two thousand tiny leaves and hurt disk size. Without changing the on-disk format, restoring the threshold to 64 KiB and bumping catalog Zstd level to ≥3 fixed it cleanly.</li>
+          <li><strong>Batching isn’t free.</strong> In early December, cross-request batching on a fixed Linux host raised 4-concurrency confirmed throughput dramatically and drove HTTP 503s to zero. Single-concurrency cold and warm throughput fell by 5.4% and 3.3%: a single stream pays a small waiting tax so concurrent load can gain.</li>
+          <li><strong>Cutting hot-path copies and syscalls genuinely helped.</strong> In mid-December, compact float frames for WAL records, plus removing per-batch materialization and per-record heap allocations, shrank the WAL from ~28.5 B/sample to ~11.1 B/sample. On December 20, keeping hot identity pages from repeatedly calling <code>pread()</code> cut the median of 3-run mean identity-resolve times by ~75% in our macOS dev baseline (still awaiting Linux bare-metal re-measurement).</li>
+          <li><strong>We also guessed wrong on compression.</strong> Sample pages use adaptive columnar encoding (constant, delta, or delta-of-delta for integers; whichever is smaller of exact decimal or byte-wise XOR for floats). On the catalog side, though, we first set the adaptive leaf threshold to 24 KiB, which shredded a real 31 KiB multi-label shard into more than two thousand tiny leaves and inflated disk usage. Restoring the threshold to 64 KiB and raising catalog Zstd to level ≥3 fixed it, with no on-disk format change.</li>
         </ul>
 
-        <p>There was also a November 26 conversation about WAL visibility. Watching queries read brand-new points straight out of in-memory staging before the WAL hit disk made me uneasy, so I asked: <em>“If a query reads a point early that could vanish in a crash, isn’t that a dirty read? Why not wait until the WAL is synced before exposing it?”</em> The model answered bluntly: under a persisted-data-only contract, yes, that is a dirty read—and waiting for WAL sync trades a small delay in when freshly ingested points become queryable. A lot of a database’s real guarantees come from following that small uneasy feeling instead of brushing past it.</p>
+        <p>A November 26 conversation about WAL visibility belongs here too. Queries were reading brand-new points straight out of in-memory staging before the WAL reached disk, and that made me uneasy. So I asked: <em>“If a query reads a point early that could vanish in a crash, isn’t that a dirty read? Why not wait until the WAL is synced before exposing it?”</em> The model answered plainly: under a persisted-data-only contract, yes, it’s a dirty read, and waiting for the WAL sync means freshly ingested points become queryable slightly later. Many of a database’s real guarantees come from following that small uneasy feeling instead of brushing past it.</p>
 
-        <p class="aside-note">Honestly, I learned a lot through this stretch myself—human intuition and skepticism paired with AI’s speed at checking code and running controls caught blind spots neither of us would have caught alone.</p>
+        <p class="aside-note">I learned a lot in this stretch. Human intuition and skepticism, paired with AI’s speed at reading code and running controls, caught blind spots neither of us would have caught alone.</p>
 
         <details class="tech-detail">
-          <summary><span class="td-sum-left"><span class="td-chevron"></span>Commits &amp; Evidence Reports for This Section</span><span class="td-sum-hint">Traceable references</span></summary>
+          <summary><span class="td-sum-left"><span class="td-chevron"></span>Commits and evidence for this section</span><span class="td-sum-hint">Traceable references</span></summary>
           <div class="td-body">
             <p>Note: Referenced SHAs include historical and candidate commits—not all live on the current public <code>main</code> branch.</p>
             <ul>
@@ -319,8 +319,8 @@
 
       <article class="story-card" id="case-revert">
         <span class="story-tag">Case 2 · Deleting Finished Code</span>
-        <h3>Commits Were Flying, Yet Throughput Kept Dropping—I Had Fooled Myself with Motion</h3>
-        <p>Across December 13 and 14, 231 commits landed on main. To be honest, at first I felt great watching optimization after optimization go in and single-request latency dip. Then I looked closer at the throughput curves and felt something was off: why was throughput going down the more we “optimized”?</p>
+        <h3>Commits Were Flying and Throughput Kept Falling: I’d Mistaken Motion for Progress</h3>
+        <p>Across December 13 and 14, 231 commits landed on main. At first it felt great: optimization after optimization going in, single-request latency dropping. Then I looked closely at the throughput curves, and something was off. Why did throughput go down the more we “optimized”?</p>
 
         <div class="quote-slice">
           <div class="qs-meta">
@@ -331,16 +331,16 @@
           <p class="qs-line"><span class="qs-who">Me</span>Our write latency is much lower than VictoriaMetrics—so why is our throughput still lower than theirs?</p>
           <p class="qs-line"><span class="qs-who">Me</span>Why does throughput keep dropping as we keep changing things? Is it really the code, or is it the environment?</p>
           <p class="qs-line"><span class="qs-who is-ai">AI</span>Stop looking at the blended total first. Split full-window throughput from the second-half steady state, separate average latency from tail latency, and isolate code changes from single-host noise one variable at a time.</p>
-          <p class="qs-note">Stopping right there to untangle the cause was when it really sank in: stacking commits that each “sound reasonable” can quietly make a system heavier and slower.</p>
+          <p class="qs-note">Stopping there to untangle the cause is when it really sank in: a stack of commits that each “sound reasonable” can quietly make a system heavier and slower.</p>
         </div>
 
-        <p>On December 17, I set a hard rule for both myself and the models: <strong>any optimization enabled by default must deliver at least a 10% target gain (and exceed twice the control noise) while regressing no other workload mix by more than 5%</strong>. Miss that bar, and out it goes—no matter how much effort went into writing it.</p>
-        <p>Right after setting that rule, we deleted two finished query-scheduling experiments—one interleaving short reads between storage scan slices, and another reserving a 1 ms gateway slot for continuous point queries. I won’t pretend it felt great throwing away working code and passing unit tests. Yet the paired numbers were unambiguous: both only looked nice on one narrow curve while pushing up tail latency under concurrent wide scans or bursty point reads, and one path had literally zero reuse of its reserved slot. Around the same time, we reverted a late write-batching tweak that worsened the 32-shard-to-1-shard scaling ratio; on December 22, we also stopped writing the newly added kind-6 superframe in <code>v0.1.0</code> while keeping read compatibility. Early in a project’s life, carrying less unnecessary weight matters far more than showing off one more clever trick.</p>
+        <p>On December 17, I set a hard rule for myself and the models: <strong>any optimization enabled by default must deliver at least a 10% gain on its target (and more than twice the control noise) without regressing any other workload mix by more than 5%</strong>. Miss the bar and it goes, no matter how much work went into it.</p>
+        <p>Right after that, we deleted two finished query-scheduling experiments. One interleaved short reads between storage scan slices; the other reserved a 1 ms gateway slot for continuous point queries. Throwing away working code with passing unit tests didn’t feel good. But the paired numbers were unambiguous: both looked good on one narrow curve while raising tail latency under concurrent wide scans or bursty point reads, and one path reused its reserved slot exactly zero times. Around the same time, we reverted a late write-batching tweak that worsened the 32-shard-to-1-shard scaling ratio, and on December 22 we stopped writing the newly added kind-6 superframe in <code>v0.1.0</code> while keeping read compatibility. Early in a project, carrying less dead weight matters far more than one more clever trick.</p>
 
-        <p class="aside-note">AI has zero emotional attachment to writing code—ask for an idea and it will gladly build it in minutes. That makes knowing when to stop, what to delete yourself, and what to put in the “parking lot” the one job a human cannot outsource.</p>
+        <p class="aside-note">AI has no emotional attachment to code. Ask for an idea and it will happily build it in minutes. That makes deciding when to stop, what to delete, and what goes in the “parking lot” the one job a human can’t outsource.</p>
 
         <details class="tech-detail">
-          <summary><span class="td-sum-left"><span class="td-chevron"></span>T0.1 Reverts &amp; Parking-Lot Rules</span><span class="td-sum-hint">Commits &amp; evidence</span></summary>
+          <summary><span class="td-sum-left"><span class="td-chevron"></span>T0.1 reverts and parking-lot rules</span><span class="td-sum-hint">Commits &amp; evidence</span></summary>
           <div class="td-body">
             <p>Note: Referenced SHAs include historical and candidate commits—not all live on the current public <code>main</code> branch.</p>
             <ul>
@@ -355,8 +355,8 @@
 
       <article class="story-card" id="case-false-green">
         <span class="story-tag">Case 3 · Almost Fooled by “100%”</span>
-        <h3>Good Thing I Asked Why There Were Two Definitions That Day</h3>
-        <p>The scariest moments on this project were never compiler errors or failing tests—a red failure is comforting because it tells you where to look. What actually trips you up is a spotless green report that you casually trust. On November 25, if I hadn’t bothered asking one extra question, I would have mistaken a local subset pass for full PromQL compatibility.</p>
+        <h3>Good Thing I Asked Why There Were Two Definitions</h3>
+        <p>The scariest moments on this project were never compiler errors or failing tests. A red failure is almost comforting: it tells you where to look. What actually trips you up is a spotless green report you trust too easily. On November 25, if I hadn’t asked one more question, I would have mistaken a passing local subset for full PromQL compatibility.</p>
 
         <div class="quote-slice">
           <div class="qs-meta">
@@ -368,16 +368,16 @@
           <p class="qs-line"><span class="qs-who is-ai">AI</span>The current compatibility regression suite is at 100%; full PromQL is not at 100% yet.</p>
           <p class="qs-line"><span class="qs-who">Me</span>What does “100% compatibility regression pass rate” mean? And what is the other 49.3%? Isn’t there only one definition of PromQL compatibility? Why are there two?</p>
           <p class="qs-line"><span class="qs-who">Me</span>What I need is full overall compatibility.</p>
-          <p class="qs-note">Honestly, seeing “49.3%” made my stomach drop. If I had kept moving on the strength of “100%,” anyone trying real queries on Hourwing would have hit broken semantics immediately. After that, we worked through the full Prometheus 3.16 replay and compliance suites (now passed in single-host RC2 independent acceptance).</p>
+          <p class="qs-note">Seeing “49.3%” made my stomach drop. Had I kept going on the strength of “100%,” anyone trying real queries on Hourwing would have hit broken semantics right away. After that, we worked through the full Prometheus 3.16 replay and compliance suites (now passed in single-host RC2 independent acceptance).</p>
         </div>
 
-        <p>After getting burned once, by late December I adopted a blunt rule: <strong>the session that wrote the code is never allowed to sign off on it</strong>. Formal verification has to happen in a brand-new, isolated GPT-6.3 session that never saw the implementation—starting by reading the test harness itself line by line.</p>
-        <p>That single habit caught an uncomfortable number of bugs hiding behind exit code 0: a governance load script that declared 32 routes but accidentally sent every write to route 1; a catalog disk-size benchmark whose default ran compressed logical time, squeezing a 4-hour span inside a 10-minute retry-ledger window; and even my own first technical post (Part 01), where a blind read-only review flagged 28 imprecise statements (22 that had to be fixed immediately), such as calling a single-host shared disk “dual-disk” or presenting conditional optimizations as unconditional guarantees.</p>
+        <p>After getting burned once, by late December I adopted a blunt rule: <strong>the session that wrote the code never signs off on it</strong>. Formal verification happens in a brand-new, isolated GPT-6.3 session that has never seen the implementation, and it starts by reading the test harness line by line.</p>
+        <p>That one habit caught an uncomfortable number of bugs hiding behind exit code 0: a governance load script that declared 32 routes but sent every write to route 1; a catalog disk-size benchmark that defaulted to compressed logical time, squeezing a 4-hour span into a 10-minute retry-ledger window; and even my own first technical post (Part 01), where a blind read-only review flagged 28 imprecise statements (22 that needed fixing immediately), such as calling a single-host shared disk “dual-disk” or presenting conditional optimizations as unconditional guarantees.</p>
 
-        <p class="aside-note">AI isn’t trying to lie—it is just extraordinarily good at making a story sound self-consistent inside its current context. Bringing in a fresh pair of eyes that never touched the implementation turned out to be the highest-leverage habit of all 49 days.</p>
+        <p class="aside-note">AI isn’t trying to lie. It’s just extraordinarily good at making a story sound self-consistent within its current context. Bringing in a fresh pair of eyes that never touched the implementation was the highest-leverage habit of all 49 days.</p>
 
         <details class="tech-detail">
-          <summary><span class="td-sum-left"><span class="td-chevron"></span>False-Green Catches &amp; Independent Audit Notes</span><span class="td-sum-hint">Audits &amp; baselines</span></summary>
+          <summary><span class="td-sum-left"><span class="td-chevron"></span>False-green catches and audit notes</span><span class="td-sum-hint">Audits &amp; baselines</span></summary>
           <div class="td-body">
             <ul>
               <li>32-route write-routing bug and compressed logical-time catalog benchmark: recorded in our internal pre-audit and benchmark-fixture review notes.</li>
@@ -389,9 +389,9 @@
       </article>
 
       <article class="story-card" id="case-cluster">
-        <span class="story-tag">Case 4 · Moving Off Localhost</span>
-        <h3>Passed Local Migration &amp; Backup Checks—Then a Real Kubernetes Cluster Exposed Three Bugs Right Away</h3>
-        <p>Even before touching a real cluster, I was already uneasy about the trade-offs of our durability model. On the evening of December 14, the more I thought about synchronous two-replica writes, the more uncomfortable a contradiction felt, so I put it straight to the model—and to its credit, it didn’t sugarcoat the answer.</p>
+        <span class="story-tag">Case 4 · Leaving Localhost</span>
+        <h3>Local Migration and Backup Checks Passed. A Real Kubernetes Cluster Found Three Bugs at Once.</h3>
+        <p>Even before we touched a real cluster, the trade-offs in our durability model bothered me. On the evening of December 14, the more I thought about synchronous two-replica writes, the more one contradiction nagged at me, so I put it to the model directly. To its credit, it didn’t sugarcoat the answer.</p>
 
         <div class="quote-slice">
           <div class="qs-meta">
@@ -401,22 +401,22 @@
           </div>
           <p class="qs-line"><span class="qs-who">Me</span>Two replicas are supposed to improve availability, yet right now losing one replica makes writes unavailable—doesn’t that actually reduce availability? And without separating read, write, and storage like VictoriaMetrics does aggressively, won’t they interfere with each other?</p>
           <p class="qs-line"><span class="qs-who is-ai">AI</span>From a write-availability perspective, yes, that trade-off is real. Right now we put “never lose an acknowledged write” ahead of “keep accepting writes during a single-node outage.”</p>
-          <p class="qs-note">That same day I toned down the homepage line that boasted about dual-replica durable writes. In systems engineering nothing is free; it is much better to spell out what you gained and what you gave up.</p>
+          <p class="qs-note">That same day I toned down the homepage line that boasted about dual-replica durable writes. Nothing in systems engineering is free; it’s far better to say plainly what you gained and what you gave up.</p>
         </div>
 
-        <p>What sobered me up even more was deploying the clean RC6 candidate image—which had just passed local independent verification for node migration, drain/removal, and online backup V2—onto a real shared managed Kubernetes test cluster. On my Mac’s three-process loopback setup, those checks had all cleared cleanly. The moment we put it on real multi-node networking, three bugs that loopback tests could never see surfaced immediately:</p>
+        <p>What sobered me up more was deploying the clean RC6 candidate image onto a real shared managed Kubernetes test cluster. That image had just passed local independent verification for node migration, drain/removal, and online backup V2; every check had cleared on my Mac’s three-process loopback setup. On real multi-node networking, three bugs that loopback could never reveal showed up at once:</p>
         <ul>
-          <li><strong>Nodes couldn’t elect a leader at all</strong>: The peer-address check hardcoded only RFC 1918 private ranges, rejecting valid non-RFC-1918 VPC pod IPs assigned by the cluster.</li>
-          <li><strong>Triggering V2 backup from the gateway always returned HTTP 503</strong>: The docs said any node or gateway could initiate a backup, but the stateless gateway had no local storage and tried to read an empty local state.</li>
-          <li><strong>Once a cluster expanded or restarted, backups could never run again</strong>: After a replica finished catching up, its backfill flag was never cleared, permanently tripping the backup pre-check.</li>
+          <li><strong>Nodes couldn’t elect a leader at all.</strong> The peer-address check hardcoded only RFC 1918 private ranges, so it rejected the valid non-RFC-1918 VPC pod IPs the cluster assigned.</li>
+          <li><strong>Starting a V2 backup from the gateway always returned HTTP 503.</strong> The docs said any node or gateway could initiate a backup, but the stateless gateway has no local storage and tried to read empty local state.</li>
+          <li><strong>After a cluster expanded or restarted, backups could never run again.</strong> Once a replica finished catching up, its backfill flag was never cleared, so the backup pre-check failed permanently.</li>
         </ul>
 
-        <p>Honestly, hitting all three at once stung a little, yet mostly I felt relieved—thank goodness I didn’t ship off those passing local checks. After fixing all three, the clean RC7 image went back onto the same cluster: 3-to-6 online scale-out across 6 hosts succeeded, and after catch-up, two gateway-triggered V2 backups completed cleanly with all 6 disks consistent, 32/32 shards aligned, and 6,644/6,644 points read back verbatim. Even so, it wasn’t spotless: during an ordered same-image rolling restart under continuous writes, 261 of 262 batches succeeded and 1 batch still returned HTTP 503 (all 2,088 acknowledged points read back cleanly; the failure window was 3.94 s and is still under recovery-gate review). So we are nowhere near claiming “zero write rejection” or “zero disruption,” and this shared cluster is never used as a performance benchmark.</p>
+        <p>Hitting all three at once stung a little, but mostly I felt relief: thank goodness I hadn’t shipped on the strength of passing local checks. With all three fixed, the clean RC7 image went back onto the same cluster. A 3-to-6 online scale-out across 6 hosts succeeded, and after catch-up, two gateway-triggered V2 backups completed cleanly: all 6 disks consistent, 32/32 shards aligned, and 6,644/6,644 points read back verbatim. It still wasn’t spotless. During an ordered same-image rolling restart under continuous writes, 261 of 262 batches succeeded and 1 batch returned HTTP 503 (all 2,088 acknowledged points read back cleanly; the failure window was 3.94 s and is still under recovery-gate review). So we are nowhere near claiming “zero write rejection” or “zero disruption,” and this shared cluster is never used as a performance benchmark.</p>
 
-        <p class="aside-note">A clean localhost run is just reconciling books with yourself. Put the binary across real machines and a real network, and the edges you didn’t think of will show up honestly.</p>
+        <p class="aside-note">A clean localhost run is like auditing your own books. Put the binary on real machines and a real network, and the edges you didn’t think of show up on their own.</p>
 
         <details class="tech-detail">
-          <summary><span class="td-sum-left"><span class="td-chevron"></span>Managed Kubernetes Verification &amp; Caveat Redlines</span><span class="td-sum-hint">RC6 → RC7 evidence</span></summary>
+          <summary><span class="td-sum-left"><span class="td-chevron"></span>Managed Kubernetes verification and caveats</span><span class="td-sum-hint">RC6 → RC7 evidence</span></summary>
           <div class="td-body">
             <ul>
               <li>RC6 local functional acceptance (node migration, drain/removal, and online backup V2): recorded in our internal independent acceptance baseline (subject to the bootstrap metadata strict-majority requirement; cannot be extrapolated to multi-host faults or performance).</li>
@@ -431,16 +431,16 @@
 
     <section id="workflow">
       <p class="kicker">04 · Five Habits</p>
-      <h2>How My Way of Working with AI Changed Over 49 Days</h2>
-      <p class="section-lead">Nothing grand or theoretical—just five habits I picked up after stepping on the rakes above. If I start another heavy project from scratch, these are the five I’ll keep.</p>
+      <h2>How My Way of Working with AI Changed</h2>
+      <p class="section-lead">Nothing grand or theoretical: five habits I picked up after stepping on the rakes above. If I start another heavy project from scratch, these are the ones I’ll keep.</p>
 
       <div class="viz-card" id="workflow-viz">
         <div class="viz-head">
           <div class="viz-title">Figure 3 · Three Stages of How I Worked with AI</div>
           <div class="viz-tabs" role="tablist" aria-label="Switch collaboration stage">
             <button type="button" data-pane="early" aria-pressed="true">Early: One Window</button>
-            <button type="button" data-pane="split" aria-pressed="false">Mid-stage: Split Build &amp; Audit</button>
-            <button type="button" data-pane="team" aria-pressed="false">Now: Multi-Model Roles</button>
+            <button type="button" data-pane="split" aria-pressed="false">Middle: Build vs. Audit</button>
+            <button type="button" data-pane="team" aria-pressed="false">Now: Roles by Model</button>
           </div>
         </div>
 
@@ -466,10 +466,10 @@
               <text x="48" y="218" fill="#6b6f76" font-size="12.2">Introducing independent review on Nov 10 was the first step out of this single-thread bubble.</text>
             </svg>
           </div>
-          <p class="viz-cap">Pushing ahead in one window feels effortless at the start, but as soon as the system gets big, working without an outside view lets drift compound quietly.</p>
+          <p class="viz-cap">Working in one window feels effortless at first. Once the system grows, though, nobody is looking from the outside, and drift compounds quietly.</p>
         </div>
 
-        <div class="viz-pane" data-pane="split" data-label="Stage 2 · Mid-stage: Split Build & Audit">
+        <div class="viz-pane" data-pane="split" data-label="Stage 2 · Middle: Build vs. Audit">
           <div class="viz-svg">
             <svg viewBox="0 0 880 264" role="img" aria-labelledby="fig3b-title">
               <title id="fig3b-title">Mid-stage: splitting implementation from verification</title>
@@ -490,7 +490,7 @@
           <p class="viz-cap">Taking sign-off authority away from the session that wrote the code didn’t actually slow me down, and it made every green check far more trustworthy.</p>
         </div>
 
-        <div class="viz-pane" data-pane="team" data-label="Stage 3 · Now: Multi-Model Roles">
+        <div class="viz-pane" data-pane="team" data-label="Stage 3 · Now: Roles by Model">
           <div class="viz-svg">
             <svg viewBox="0 0 880 286" role="img" aria-labelledby="fig3c-title">
               <title id="fig3c-title">Current stage: multi-model collaboration by role</title>
@@ -516,26 +516,26 @@
               <text x="48" y="232" fill="#6b6f76" font-size="12.2">Moving to Orca on Dec 22 is when this division of labor finally settled down.</text>
             </svg>
           </div>
-          <p class="viz-cap">At this point I spend far less time crafting prompts, and far more time checking facts, reading measurements, and deciding what stays or goes.</p>
+          <p class="viz-cap">These days I spend far less time crafting prompts and far more time checking facts, reading measurements, and deciding what stays.</p>
         </div>
       </div>
 
       <ol class="principles single-col">
         <li>
-          <strong>Write down both “what done means” and “what we are not doing yet” upfront.</strong>
-          AI executes so fast that without a parking lot for tempting side ideas, scope balloons before you notice; without a quantified revert bar, you talk yourself into keeping mediocre code once it already compiles.
+          <strong>Write down “what done means” and “what we’re not doing yet” before you start.</strong>
+          AI executes so fast that without a parking lot for tempting side ideas, scope balloons before you notice. Without a quantified revert bar, you’ll talk yourself into keeping mediocre code just because it compiles.
         </li>
         <li>
-          <strong>Don’t expect one model to carry every job—match the tool to the risk.</strong>
-          Use steadier reasoning models for concurrency invariants and independent sign-off, fast multi-file agents for routine builds, and lightweight models for lookups and sorting. Cutting corners on core design almost always backfires.
+          <strong>Don’t expect one model to do every job; match the tool to the risk.</strong>
+          Use steadier reasoning models for concurrency invariants and independent sign-off, fast multi-file agents for routine builds, and lightweight models for lookups and triage. Cutting corners on core design almost always backfires.
         </li>
         <li>
-          <strong>Never let the coding session sign its own acceptance—audit the test script before the numbers.</strong>
-          The worst bugs don’t print red stack traces; they sit quietly underneath a 100% green pass rate. Opening a clean session with zero shared history catches the exact blind spots you stopped seeing.
+          <strong>Never let the coding session accept its own work, and audit the test script before the numbers.</strong>
+          The worst bugs don’t print red stack traces; they sit quietly under a 100% green pass rate. A clean session with no shared history catches exactly the blind spots you’ve stopped seeing.
         </li>
         <li>
           <strong>Let “building it” and “explaining it” challenge each other.</strong>
-          Splitting product and marketing roles inside Orca meant one side guarded release gates while the other kept asking, like an outside engineer, “under what exact conditions was this number measured?” Several unverified edges came to light purely from trying to explain them honestly.
+          Splitting product and marketing roles in Orca meant one side guarded the release gates while the other kept asking, like an outside engineer, “under exactly what conditions was this number measured?” Several unverified edges surfaced simply because we tried to explain them honestly.
         </li>
         <li>
           <strong>Every optimistic conclusion has to survive real hardware and real networks.</strong>
@@ -546,39 +546,39 @@
 
     <section id="tracks">
       <p class="kicker">05 · What Remains</p>
-      <h2>Deep Dives Ahead, and the Unfinished Homework Still on the Table</h2>
-      <p class="section-lead">This log focuses on how I started, the detours along the way, and how human-AI collaboration evolved. If you want the storage internals, the exact trade-offs, and side-by-side comparisons against VictoriaMetrics, Prometheus, and Grafana Mimir, those live in the technical deep-dive track:</p>
+      <h2>Deep Dives Ahead, and the Homework Still on the Table</h2>
+      <p class="section-lead">This log is about how I started, the detours, and how working with AI evolved. For the storage internals, the exact trade-offs, and side-by-side comparisons with VictoriaMetrics, Prometheus, and Grafana Mimir, see the technical deep-dive series:</p>
 
       <div class="track-cards">
         <article class="track-card">
-          <div class="track-meta">Technical Deep Dive · 01 (Published · Dev macOS Baseline)</div>
-          <h3><a href="/blog/churn-memory/">01 · Why High-Cardinality Churn Breaks Time-Series Database Memory</a></h3>
-          <p>Plain-English walkthrough plus expandable source-verification cards covering five volatile-layer memory mechanisms (zero on-disk format changes) and five real postmortems. Numbers are still macOS dev baselines pending dedicated Linux bare-metal re-tests.</p>
+          <div class="track-meta">Deep Dive #01 · Published · macOS dev baseline</div>
+          <h3><a href="/blog/churn-memory/">01 · Why High-Cardinality Churn Blows Up TSDB Memory</a></h3>
+          <p>A plain-English walkthrough with expandable source-level cards: five volatile-layer memory mechanisms (no on-disk format changes) and five real postmortems. Numbers are still macOS dev baselines pending dedicated Linux bare-metal re-runs.</p>
         </article>
         <article class="track-card">
-          <div class="track-meta">Technical Deep Dive · 02 (Coming soon · In revision)</div>
-          <h3>02 · Fresh Alerts &amp; Strong Durability Under Churn</h3>
-          <p>Breaking down low-latency alert evaluation under continuous series churn, storage-side aggregation pushdown alongside RF=2 synchronous WAL durability, and the cost of slow-disk failover (W3 and slow-disk recovery passed single-host RC2 independent acceptance; being revised to current boundaries).</p>
+          <div class="track-meta">Deep Dive #02 · Coming soon · In revision</div>
+          <h3>02 · Fresh Alerts and Strong Durability Under Churn</h3>
+          <p>Low-latency alert evaluation under continuous series churn, storage-side aggregation pushdown alongside RF=2 synchronous WAL durability, and what slow-disk failover costs. (W3 and slow-disk recovery passed single-host RC2 independent acceptance; the draft is being revised to current boundaries.)</p>
         </article>
         <article class="track-card">
-          <div class="track-meta">Technical Deep Dive · 03 (Coming soon · In revision)</div>
-          <h3>03 · Cardinality Governance &amp; the Entity-Centric Roadmap</h3>
-          <p>Starting from today’s churn attribution and quota enforcement, then laying out longer-term ideas for entity-level churn governance while drawing a clear line between verified features and post-v1.0 direction.</p>
+          <div class="track-meta">Deep Dive #03 · Coming soon · In revision</div>
+          <h3>03 · Cardinality Governance and an Entity-Centric Roadmap</h3>
+          <p>Starting from today’s churn attribution and quota enforcement, then sketching longer-term ideas for entity-level churn governance, with a clear line between verified features and post-v1.0 direction.</p>
         </article>
       </div>
 
-      <h3>What is still unfinished as I write this</h3>
+      <h3>Still unfinished as I write this</h3>
       <ul>
-        <li><code>v0.1.0</code> is still wrapping up—not released yet, and there may well be more edge cases waiting before it is ready.</li>
-        <li>Dedicated Linux bare-metal benchmark comparisons have not all landed yet (the machine is cleared and running in sequence; macOS numbers will never be passed off as final release figures).</li>
-        <li>Formal multi-segment 2-hour wall-clock soaks (both fixed and rotating IDs), write-freshness and 32-shard gates, real 4-hour wall-clock catalog disk size, tenant isolation, and low-noise write overhead with governance enabled are still being closed out one by one.</li>
-        <li>The shared managed Kubernetes test cluster has only completed multi-node functional re-verification; the 1 HTTP 503 batch during ordered rolling restart is still under review, so we are not yet at truly reassuring zero-disruption upgrades.</li>
+        <li><code>v0.1.0</code> is still wrapping up. It isn’t released, and more edge cases may well turn up before it is.</li>
+        <li>Dedicated Linux bare-metal benchmark comparisons haven’t all landed yet (the machine is cleared and the runs are going in sequence; macOS numbers will never be passed off as release figures).</li>
+        <li>Formal multi-segment 2-hour wall-clock soaks (fixed and rotating IDs), the write-freshness and 32-shard gates, real 4-hour wall-clock catalog disk size, tenant isolation, and low-noise write overhead with governance enabled are still being closed out one by one.</li>
+        <li>The shared managed Kubernetes cluster has only completed multi-node functional re-verification. The one HTTP 503 batch during the ordered rolling restart is still under review, so truly reassuring zero-disruption upgrades aren’t here yet.</li>
       </ul>
 
       <div class="callout">
-        <strong>A final note on Days 1–49</strong>
-        <p>Forty-nine days in, I still cannot promise how successful Hourwing will turn out to be. Looking back at those three original motives, though, I feel much more grounded than when I opened that first window: AI’s real reach turned out to be wider than I expected, while the ways it hides subtle bugs turned out to be quieter too. A human definitely cannot just sit back and wish a system into existence—yet without AI working beside me, I could never have turned years of time-series database lessons into something that actually runs, queries, and scales across a real cluster.</p>
-        <p>If it succeeds, I’ll be genuinely grateful. Even if it doesn’t, in a moment crowded with “wishful programming,” taking the time to treat this like a real product—refining it, questioning it, verifying it, and building something solid—has already fulfilled a wish I’ve carried for a long time. As <code>v0.1.0</code> wraps up and the Linux bare-metal runs come in, the next milestone chapter will continue in Issue #02.</p>
+        <strong>A closing note on Days 1–49</strong>
+        <p>Forty-nine days in, I can’t promise how far Hourwing will go. Looking back at those three motives, though, I feel far more grounded than when I opened that first window. AI’s real reach turned out to be wider than I expected, and the ways it hides subtle bugs turned out to be quieter. You can’t sit back and wish a system into existence. But without AI beside me, I could never have turned years of time-series lessons into something that actually runs, answers queries, and scales across a real cluster.</p>
+        <p>If it succeeds, I’ll be genuinely grateful. If it doesn’t, then in a moment crowded with “wishful programming,” I still took the time to treat this like a real product, refining it, questioning it, and verifying it, and that fulfills a wish I’ve carried for a long time. As <code>v0.1.0</code> wraps up and the Linux bare-metal results come in, the story continues in Issue #02.</p>
       </div>
     </section>
 
@@ -590,11 +590,11 @@
         </a>
         <div class="pager-card is-upcoming">
           <span class="pager-kicker">Next in Series · Planned</span>
-          <span class="pager-title">Issue #02: v0.1.0 Release &amp; Anti-Loop Review (Planned)</span>
+          <span class="pager-title">Issue #02 · Shipping v0.1.0, and Keeping AI Agents Out of Loops</span>
         </div>
       </div>
       <a class="pager-companion" href="/blog/churn-memory/">
-        <span class="pager-companion-label">Also read in Storage Internals</span>
+        <span class="pager-companion-label">Also in Storage Internals</span>
         <span class="pager-companion-title">Deep Dive #01 · Why High-Cardinality Churn Blows Up TSDB Memory</span>
         <span class="pager-companion-arrow">→</span>
       </a>

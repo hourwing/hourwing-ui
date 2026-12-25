@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>Hourwing 工程博客</title>
-  <meta name="description" content="记录用 Rust 从零打造 Prometheus 原生时序库的阶段性工程手记，以及围绕统一竞品坐标系展开的存储内核深潜。">
+  <meta name="description" content="用 Rust 打造开源、兼容 Prometheus 的时序数据库 Hourwing：按里程碑写的工程手记，以及数据与适用边界一并给出的存储内核深潜。">
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
   <meta name="theme-color" content="#fafbf8">
   <meta property="og:title" content="Hourwing 工程博客">
-  <meta property="og:description" content="Hourwing 工程手记与存储内核深潜技术博客。">
+  <meta property="og:description" content="Hourwing 工程博客：里程碑工程手记与存储内核深潜。">
   <meta property="og:image" content="/brand/hourwing-og.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="/blog/blog.css">
@@ -43,8 +43,8 @@
       <div class="sidebar-section">
         <p class="sidebar-section-label">专题合集</p>
         <div class="sidebar-index-list">
-          <a class="sidebar-collection is-index-col" href="/blog/zh/#engineering-log"><span class="sidebar-col-top"><span>工程手记</span><span class="sidebar-count">1</span></span><span class="sidebar-col-sub">阶段里程碑与人机协作记录</span></a>
-          <a class="sidebar-collection is-index-col" href="/blog/zh/#storage-internals"><span class="sidebar-col-top"><span>存储内核深潜</span><span class="sidebar-count">1</span></span><span class="sidebar-col-sub">存储引擎与高基数内核拆解</span></a>
+          <a class="sidebar-collection is-index-col" href="/blog/zh/#engineering-log"><span class="sidebar-col-top"><span>工程手记</span><span class="sidebar-count">1</span></span><span class="sidebar-col-sub">里程碑手记与人机协作</span></a>
+          <a class="sidebar-collection is-index-col" href="/blog/zh/#storage-internals"><span class="sidebar-col-top"><span>存储内核深潜</span><span class="sidebar-count">1</span></span><span class="sidebar-col-sub">存储引擎与高基数机制拆解</span></a>
         </div>
       </div>
     </div>
@@ -58,21 +58,20 @@
     <div class="sidebar-section">
       <p class="sidebar-section-label">专题合集</p>
       <div class="sidebar-index-list">
-        <a class="sidebar-collection is-index-col" href="/blog/zh/#engineering-log"><span class="sidebar-col-top"><span>工程手记</span><span class="sidebar-count">1</span></span><span class="sidebar-col-sub">阶段里程碑与人机协作记录</span></a>
-        <a class="sidebar-collection is-index-col" href="/blog/zh/#storage-internals"><span class="sidebar-col-top"><span>存储内核深潜</span><span class="sidebar-count">1</span></span><span class="sidebar-col-sub">存储引擎与高基数内核拆解</span></a>
+        <a class="sidebar-collection is-index-col" href="/blog/zh/#engineering-log"><span class="sidebar-col-top"><span>工程手记</span><span class="sidebar-count">1</span></span><span class="sidebar-col-sub">里程碑手记与人机协作</span></a>
+        <a class="sidebar-collection is-index-col" href="/blog/zh/#storage-internals"><span class="sidebar-col-top"><span>存储内核深潜</span><span class="sidebar-count">1</span></span><span class="sidebar-col-sub">存储引擎与高基数机制拆解</span></a>
       </div>
     </div>
   </aside>
 
   <main class="blog-feed" data-lang="zh">
     <header class="blog-masthead">
-      <p class="masthead-kicker">Hourwing 工程博客</p>
+      <p class="masthead-kicker">Hourwing · 工程博客</p>
       <h1 id="blog-feed-title">工程博客</h1>
-      <p id="blog-feed-desc" class="masthead-desc">记录用 Rust 从零打造 Prometheus 原生时序库的阶段性工程手记，以及围绕统一竞品坐标系展开的存储内核深潜。</p>
+      <p id="blog-feed-desc" class="masthead-desc">记录用 Rust 打造开源、兼容 Prometheus 的时序数据库 Hourwing 的过程：按里程碑写的工程手记，如实交代做法与弯路；存储内核深潜，数据与适用边界一并给出。</p>
       <div id="blog-filter-strip" class="filter-strip" hidden>
-        <span id="blog-filter-label" class="filter-strip-label"></span>
-        <span class="entry-sep" aria-hidden="true">·</span>
-        <button id="blog-filter-reset" class="filter-reset-btn" type="button">查看全部文章</button>
+        <span id="blog-filter-label" class="filter-strip-label" role="status"></span>
+        <button id="blog-filter-reset" class="filter-reset-btn" type="button"><span class="filter-reset-text">显示全部</span><span class="filter-reset-x" aria-hidden="true">×</span></button>
       </div>
     </header>
 
@@ -81,16 +80,17 @@
         <div class="entry-meta">
           <time class="entry-date" datetime="2026-12-25">2026-12-25</time>
           <span class="entry-sep" aria-hidden="true">·</span>
-          <span class="entry-collection-pill">工程手记</span>
+          <a class="entry-collection-pill" href="/blog/zh/#engineering-log">工程手记</a>
+          <span class="entry-issue">第 1 期 · Day 1–49</span>
           <span class="entry-sep" aria-hidden="true">·</span>
-          <span class="entry-issue">第 1 期（Day 1–49）</span>
+          <span class="entry-readtime">约 18 分钟阅读</span>
         </div>
         <h2 class="entry-title"><a class="entry-title-link" href="/blog/zh/building-hourwing-with-ai/">用 49 天和多代 AI 一起做一个分布式时序库</a></h2>
-        <p class="entry-summary">不是教程，也不是成功学。如实记录亲手测试 AI 在大型有状态系统上的能力边界，以及 49 天里换便宜模型走的弯路、撤回局部优化、排查“100% 假绿”与一上真实多节点 Kubernetes 集群立刻露出的三处短板。</p>
+        <p class="entry-summary">不是教程，也不是成功学。亲手测一测 AI 在大型有状态系统上的能力边界：为省额度换便宜模型走的弯路、写完又删掉的优化、只覆盖局部的“100% 通过”，以及一上真实多节点 Kubernetes 集群就暴露的三处短板。</p>
         <div class="entry-actions">
-          <a class="post-cta" href="/blog/zh/building-hourwing-with-ai/">阅读全文 →</a>
+          <a class="post-cta" href="/blog/zh/building-hourwing-with-ai/">阅读全文 <span class="cta-arrow" aria-hidden="true">→</span></a>
           <a class="post-alt-lang" href="/blog/building-hourwing-with-ai/" hreflang="en" data-target-lang="en">Read in English</a>
-          <span class="entry-scope-tag">开发期手记</span>
+          <span class="entry-scope-tag">发版前手记</span>
         </div>
       </article>
 
@@ -98,16 +98,17 @@
         <div class="entry-meta">
           <time class="entry-date" datetime="2026-12-23">2026-12-23</time>
           <span class="entry-sep" aria-hidden="true">·</span>
-          <span class="entry-collection-pill">存储内核深潜</span>
-          <span class="entry-sep" aria-hidden="true">·</span>
+          <a class="entry-collection-pill" href="/blog/zh/#storage-internals">存储内核深潜</a>
           <span class="entry-issue">专题 01</span>
+          <span class="entry-sep" aria-hidden="true">·</span>
+          <span class="entry-readtime">约 40 分钟阅读</span>
         </div>
         <h2 class="entry-title"><a class="entry-title-link" href="/blog/zh/churn-memory/">高基数 Churn 为什么会拖垮时序库内存？</a></h2>
-        <p class="entry-summary">活跃序列稳在 20 万、退役历史涨到 10 倍（200 万）时，怎样让常驻内存尽量只跟活跃集走？拆解五项不改盘上格式的内核机制、完整复盘五次真实工程返工，并与 VictoriaMetrics、Prometheus 单机 TSDB、Grafana Mimir 做逐项对照。</p>
+        <p class="entry-summary">活跃序列稳在 20 万，退役历史涨到 10 倍（200 万），怎样让常驻内存尽量只跟着活跃集走？拆解五项不改盘上格式的内核机制，复盘五次真实返工，并与 VictoriaMetrics、Prometheus 单机 TSDB、Grafana Mimir 逐项对照。</p>
         <div class="entry-actions">
-          <a class="post-cta" href="/blog/zh/churn-memory/">阅读全文 →</a>
+          <a class="post-cta" href="/blog/zh/churn-memory/">阅读全文 <span class="cta-arrow" aria-hidden="true">→</span></a>
           <a class="post-alt-lang" href="/blog/churn-memory/" hreflang="en" data-target-lang="en">Read in English</a>
-          <span class="entry-scope-tag">开发期摸底</span>
+          <span class="entry-scope-tag">开发期 macOS 摸底</span>
         </div>
       </article>
     </section>
@@ -119,12 +120,12 @@
       <div class="planned-list">
         <div class="planned-row" data-collection="engineering-log">
           <span class="planned-col">工程手记</span>
-          <span class="planned-title">第 2 期 · v0.1.0 发版复盘与防 AI 死循环</span>
+          <span class="planned-title">第 2 期 · v0.1.0 发版复盘：怎样不让 AI 陷入死循环</span>
           <span class="planned-status">筹备中</span>
         </div>
         <div class="planned-row" data-collection="storage-internals">
           <span class="planned-col">存储内核深潜</span>
-          <span class="planned-title">专题 02 · 高换代下的实时告警下推与强持久设计</span>
+          <span class="planned-title">专题 02 · 分布式下推、强持久与告警新鲜度</span>
           <span class="planned-status">筹备中</span>
         </div>
         <div class="planned-row" data-collection="storage-internals">

@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Hourwing · Open source time series database</title>
-  <meta name="description" content="An open source time series database for high-cardinality Prometheus and OpenTelemetry metrics. Query with PromQL on a single node or a cluster.">
+  <meta name="description" content="An open source time series database in Rust for high-cardinality Prometheus and OpenTelemetry metrics under heavy pod churn. PromQL on a single node or an RF=2 cluster.">
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
   <meta name="theme-color" content="#f8faf6">
   <meta property="og:title" content="Hourwing · Open source time series database">
-  <meta property="og:description" content="An open source time series database for high-cardinality Prometheus and OpenTelemetry metrics. Query with PromQL on a single node or a cluster.">
+  <meta property="og:description" content="An open source time series database in Rust for high-cardinality Prometheus and OpenTelemetry metrics under heavy pod churn. PromQL on a single node or an RF=2 cluster.">
   <meta property="og:image" content="/brand/hourwing-og.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="/portal.css">
@@ -36,12 +36,33 @@
     <div class="wrap intro">
       <div class="eyebrow"><a href="https://github.com/hourwing/hourwing/blob/main/LICENSE">Rust · Apache 2.0</a><span data-zh="开发预览版">Developer preview</span></div>
       <h1 id="hero-title"><span data-zh="面向高基数场景的">Open source time series database</span> <em data-zh="开源时序数据库">for high cardinality</em></h1>
-      <p data-zh="Pod 不断更替，历史指标依然可查。接入 Prometheus 或 OpenTelemetry，在 Grafana 中用 PromQL 查询。">Keep historical metrics queryable as pods come and go. Ingest from Prometheus or OpenTelemetry and use PromQL in Grafana.</p>
+      <p data-zh="为 Pod 频繁更替、序列不断新增的场景而设计。一个 Rust 程序即可接收 Prometheus Remote Write 与 OpenTelemetry 数据，在 Grafana 中直接用 PromQL 查询；集群模式下，两个副本的日志都落盘后才确认写入。">Built for clusters where pods, and their series, are replaced all day. One Rust binary ingests Prometheus remote write and OpenTelemetry, answers PromQL in Grafana, and in cluster mode acknowledges a write only after two replicas have synced it to disk.</p>
       <div class="actions">
         <a class="button primary" href="#modes"><span data-zh="选择部署方式">Deploy Hourwing</span><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
         <a class="button" href="/blog/" data-blog-link><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/></svg><span data-zh="阅读博客">Read the Blog</span></a>
       </div>
     </div>
+  </section>
+  <section class="wrap pillars" aria-labelledby="pillars-title">
+    <h2 id="pillars-title" class="sr-only" data-zh="为什么做 Hourwing">Why Hourwing</h2>
+    <article class="pillar">
+      <svg class="pillar-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17h4l3-9 4 12 3-7h4"/></svg>
+      <h3 data-zh="为高频换代而设计">Built for churn</h3>
+      <p data-zh="滚动发布、扩缩容、节点回收，都会不断产生新的序列身份。存储引擎的设计目标是：常驻内存跟着仍在写入的活跃序列走，而不是跟着历史上出现过的全部序列走。">Rolling deploys, autoscaling, and node recycling keep minting new series identities. The storage engine is designed so resident memory follows the series still being written, not every series ever seen.</p>
+      <a class="text-link" href="/blog/churn-memory/" data-blog-post="churn-memory"><span data-zh="内存设计详解">How the memory design works</span><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+    </article>
+    <article class="pillar">
+      <svg class="pillar-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6l-8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
+      <h3 data-zh="确认即持久">Acknowledged means durable</h3>
+      <p data-zh="集群模式下，只有分片的两个副本都把写入同步进预写日志，才返回 204。做不到就返回 503，而不是只凭一份副本确认。">In cluster mode, a write returns 204 only after both replicas of its tablet have synced it to their write-ahead logs. If that can’t happen, the client gets 503 instead of an acknowledgement backed by one copy.</p>
+      <a class="text-link" href="#architecture"><span data-zh="看写入演示">See the write simulation</span><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-7-7 7 7 7-7"/></svg></a>
+    </article>
+    <article class="pillar">
+      <svg class="pillar-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 8-4 4 4 4m8-8 4 4-4 4M14 5l-4 14"/></svg>
+      <h3 data-zh="沿用 Prometheus 生态">Fits the Prometheus stack</h3>
+      <p data-zh="通过 Prometheus Remote Write 或 OpenTelemetry 写入，在 Grafana 中用 PromQL 查询。单机版与集群版使用同一个程序。">Write through Prometheus remote write or OpenTelemetry and query with PromQL from Grafana. Single node and cluster run the same binary.</p>
+      <a class="text-link" href="#faq-compat"><span data-zh="兼容性验证情况">How compatibility is verified</span><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-7-7 7 7 7-7"/></svg></a>
+    </article>
   </section>
   <section class="wrap deployments" aria-labelledby="deployment-title">
     <h2 id="deployment-title" class="sr-only" data-zh="部署方式">Deployment options</h2>
@@ -49,7 +70,7 @@
       <article>
         <div>
           <h2 data-zh="单机版">Single node</h2>
-          <p data-zh="一个进程，数据只存一份。适合本地试用或能接受单副本的小规模部署。">One process and one copy for evaluation or small installations. Disk loss means data loss.</p>
+          <p data-zh="一个进程，数据只存一份。适合试用或小规模部署；磁盘一旦损坏，数据无法恢复。">One process, one copy of the data. Good for evaluation and small installations; if the disk is lost, so is the data.</p>
           <a class="text-link" href="https://github.com/hourwing/hourwing/blob/main/docs/configuration.md#single-node-mode"><span data-zh="单机启动指南">Single-node guide</span> ↗</a>
         </div>
         <svg class="mode-art" viewBox="0 0 300 242" fill="none" aria-hidden="true">
@@ -59,7 +80,7 @@
       <article>
         <div>
           <h2 data-zh="集群版">Cluster</h2>
-          <p data-zh="三个存储节点起步，每个分片两份副本。可在线增加节点，读写地址保持不变。">Start with three storage nodes and two replicas per tablet. Add nodes without changing client endpoints.</p>
+          <p data-zh="三个存储节点起步，每个分片两份副本。增加节点时，客户端的读写地址保持不变。">Three storage nodes to start, two replicas per tablet. Add nodes later without changing client endpoints.</p>
           <a class="text-link" href="#quickstart"><span data-zh="用 Compose 启动集群">Run with Compose</span> ↓</a>
         </div>
         <svg class="mode-art" viewBox="0 0 300 242" fill="none" aria-hidden="true">
@@ -71,14 +92,14 @@
         </svg>
       </article>
     </div>
-    <p class="mode-note" data-zh="两种模式共用一个程序。单机版的数据目录不能原地转成集群。如果将来要扩容，可以先在一台机器上启动集群。">Both modes use the same binary. A single-node directory cannot convert to a cluster. If you plan to expand, start a cluster on one host.</p>
+    <p class="mode-note" data-zh="两种模式使用同一个程序，但单机版的数据目录不能原地转换为集群。如果预计将来要扩容，可以一开始就在一台机器上以集群模式启动。">Both modes run the same binary, but a single-node data directory cannot convert to a cluster in place. If you expect to grow, start with a cluster on one host.</p>
   </section>
   <section class="start" id="quickstart" aria-labelledby="quick-title">
     <div class="wrap split">
       <div class="guide">
         <div class="eyebrow"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 5 7 7-7 7m9-1h7"/></svg><span data-zh="快速开始">Quickstart</span></div>
         <h2 id="quick-title" data-zh="在本机启动集群">Run a local cluster</h2>
-        <p data-zh="准备好 Git、Docker Compose v2 和至少 4 GiB 内存。首次启动会编译引擎，启动三个存储节点、一个网关和监控组件。">Start three storage nodes, a gateway, and monitoring with Git, Docker Compose v2, and 4 GiB of free memory. The first run builds Hourwing.</p>
+        <p data-zh="需要 Git、Docker Compose v2 和至少 4 GiB 可用内存。首次运行会从源码编译 Hourwing，然后启动三个存储节点、一个网关和监控组件。">You need Git, Docker Compose v2, and 4 GiB of free memory. The first run builds Hourwing from source, then starts three storage nodes, a gateway, and monitoring.</p>
         <a href="https://github.com/hourwing/hourwing/tree/main/deploy/docker-compose" class="text-link"><span data-zh="查看部署指南">Read the setup guide</span><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
       </div>
       <div class="tutorial">
@@ -98,16 +119,20 @@ docker compose up -d --build --wait</code></pre>
         </div>
         <div id="copy-note" class="sr-only" role="status"></div>
         <p class="tip" data-tip="launch"><span data-zh="集群就绪后打开">When ready, open</span> <a href="http://localhost:18381/console/#query" target="_blank" rel="noopener noreferrer">localhost:18381/console/</a> <svg class="icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></p>
-        <p class="tip" data-tip="query" hidden data-zh="第一次抓取后，每个在线存储节点都应返回 1。">After the first scrape, each reachable storage node should return 1.</p>
-        <p class="tip" data-tip="stop" hidden data-zh="在刚才的目录中停止服务。数据卷会保留，下次启动可以继续使用。">Run this in the same directory. Compose keeps your data volumes for the next start.</p>
+        <p class="tip" data-tip="query" hidden data-zh="首次抓取完成后，每个在线的存储节点都应返回 1。">After the first scrape, every reachable storage node should return 1.</p>
+        <p class="tip" data-tip="stop" hidden data-zh="在同一目录下执行。数据卷会保留，下次启动可继续使用。">Run this from the same directory. Compose keeps your data volumes for next time.</p>
       </div>
     </div>
   </section>
   <section class="wrap split deeper" aria-labelledby="durability-title">
     <div>
-      <div class="eyebrow" data-zh="集群版 · 交互演示">Cluster simulation</div>
+      <div class="eyebrow" data-zh="集群版 · 交互演示">Cluster · interactive</div>
       <h2 id="durability-title" data-zh="写入何时算成功？">When is a write acknowledged?</h2>
-      <p data-zh="单机版在本地日志同步到磁盘后确认写入。集群版要等两个副本都同步日志。切换示意图中的副本状态，看看这个分片会怎样响应。">A single node acknowledges a write after one local log sync. A cluster waits for both replicas to sync. Toggle a replica in the illustration to see how the tablet responds.</p>
+      <p data-zh="单机版在本地日志同步到磁盘后确认写入；集群版要等分片的两个副本都把日志同步到磁盘。第二个副本无法持久化日志时，写入会返回 HTTP 503，而不是只凭一份副本就确认。">A single node acknowledges a write once its local log is synced to disk. A cluster waits until both replicas of the tablet have synced theirs. If the second replica can’t persist the log, the write is refused with HTTP 503 rather than acknowledged on one copy.</p>
+      <ul class="ack-legend">
+        <li data-state="ok"><b>204</b><span data-zh="两份日志均已落盘，写入已确认">Both logs synced, write acknowledged</span></li>
+        <li data-state="refused"><b>503</b><span data-zh="第二份日志无法落盘，拒绝写入">Second log can’t be persisted, write refused</span></li>
+      </ul>
     </div>
     <figure id="architecture" aria-labelledby="demo-title">
         <svg class="machine" viewBox="0 0 600 402" fill="none" aria-hidden="true">
@@ -166,7 +191,8 @@ docker compose up -d --build --wait</code></pre>
           </g>
           <g class="rack-caption">
             <text x="165" y="115">WAL · 01</text>
-            <text x="435" y="115">WAL · 02</text>
+            <text class="cap-on" x="435" y="115">WAL · 02</text>
+            <text class="cap-off" x="435" y="115" data-zh="WAL · 02 · 离线">WAL · 02 · offline</text>
           </g>
           <g class="reply">
             <rect x="220" y="348" width="160" height="43" rx="8"/>
@@ -178,9 +204,9 @@ docker compose up -d --build --wait</code></pre>
       <figcaption>
         <span class="sr-only" id="demo-title" data-zh="写入流程演示">Write simulation</span>
         <button class="sim" type="button" aria-pressed="false" id="simulate">
-          <span class="switch" aria-hidden="true"></span><span data-zh="模拟仅一个副本可用">Simulate one replica offline</span>
+          <span class="switch" aria-hidden="true"></span><span data-zh="模拟一个副本离线">Take one replica offline</span>
         </button>
-        <span id="ack-status" role="status" data-zh="204 · 两份日志已落盘">204 · Both logs synced</span>
+        <span id="ack-status" role="status" data-zh="204 · 两份日志均已落盘">204 · Both logs synced</span>
       </figcaption>
     </figure>
   </section>
@@ -188,28 +214,28 @@ docker compose up -d --build --wait</code></pre>
     <div>
       <div class="eyebrow"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/></svg><span data-zh="架构与文档">Architecture &amp; docs</span></div>
       <h2 id="read-more" data-zh="深入了解 Hourwing">Inside Hourwing</h2>
-      <p data-zh="查看设计取舍、复现实验，或参与下一个版本的开发。">Inspect the design, reproduce a test, or contribute to the next release.</p>
+      <p data-zh="查看设计取舍、复现测试，或参与下一个版本的开发。">Read the design notes, reproduce a test, or help with the next release.</p>
       <a class="text-link" href="https://github.com/hourwing/hourwing/blob/main/CONTRIBUTING.md"><span data-zh="参与贡献">Contributing guide</span><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
     </div>
     <div class="faq">
       <details><summary data-zh="集群需要哪些组件？">What does a cluster need?</summary>
-        <p data-zh="存储节点使用同一个 Rust 二进制，前三个节点同时承担控制面投票。网关可选。既可以在节点上读写，也可以把流量发给无状态网关。Prometheus 和 Grafana 用于采集和展示指标。">One Rust binary runs the storage nodes. The first three also vote in the control plane. Send reads and writes to a serving node or use a stateless gateway. Prometheus and Grafana are optional.</p>
+        <p data-zh="所有存储节点运行同一个 Rust 程序，前三个节点同时参与控制面投票。客户端可以直接通过任一服务节点读写，也可以经由可选的无状态网关。Prometheus 和 Grafana 用于采集和展示，按需部署。">Every storage node runs the same Rust binary; the first three also vote in the control plane. Clients read and write through any serving node or through an optional stateless gateway. Prometheus and Grafana are optional.</p>
         <a href="https://github.com/hourwing/hourwing/blob/main/docs/configuration.md" data-zh="从源码构建与集群配置">Build and configure a cluster</a>
       </details>
       <details><summary data-zh="集群只剩一个副本可写时会怎样？">What if only one cluster replica can write?</summary>
-        <p data-zh="如果受影响的分片没有第二个副本可持久化日志，写入会返回 HTTP 503。确认写入需要两份日志。历史回填进度需要另外核对。在同一台机器上启动两个副本无法抵御整机损坏。">A write to an affected tablet returns HTTP 503 if a second replica cannot persist the log. Acknowledgement covers that write. Check historical backfill separately. Two local replicas share a host failure domain.</p>
+        <p data-zh="如果受影响的分片没有第二个副本能持久化日志，写入会返回 HTTP 503。一次确认只代表这条写入已落在两份日志中，历史数据的回填进度需要另外核对。两个副本放在同一台机器上，仍然无法抵御整机故障。">A write to an affected tablet returns HTTP 503 whenever a second replica can’t persist the log. An acknowledgement covers that write only; check historical backfill progress separately. Two replicas on one host still share a single failure domain.</p>
         <a href="https://github.com/hourwing/hourwing/tree/main/specs/tla" data-zh="查看一致性模型">Explore the consistency models</a>
       </details>
       <details><summary data-zh="如何接入 Prometheus？">Can I keep using Prometheus?</summary>
-        <p data-zh="把 Remote Write 指向单机版的 HTTP 入口或集群网关，并在查询 PromQL 时使用相同的租户路径。Compose 示例用 quickstart 作为租户。">Point remote write at the single node or a cluster gateway and run PromQL through the same tenant path. The Compose example uses the quickstart tenant.</p>
+        <p data-zh="可以。把 Remote Write 指向单机版的 HTTP 入口或集群网关，查询 PromQL 时使用同一个租户路径即可。Compose 示例使用的租户名是 quickstart。">Yes. Point remote write at a single node or a cluster gateway, and query PromQL through the same tenant path. The Compose example uses the quickstart tenant.</p>
         <a href="https://github.com/hourwing/hourwing/tree/main/deploy/docker-compose" data-zh="接入自己的指标">Connect your metrics</a>
       </details>
-      <details><summary data-zh="PromQL 兼容度与故障恢复已验证到什么程度？">How are PromQL compatibility and recovery verified?</summary>
-        <p data-zh="单机与双副本集群均已通过 Prometheus 3.16.0 回放（2,434/2,434 指令、23,312 项校验）及 promql-compat（539/539）。面向 v0.1.0 发布前的完整 Linux 验证（故障切换、滚动重启与裸金属基准测试）目前正在进行中。">Both single-node and RF=2 cluster modes pass Prometheus 3.16.0 replay (2,434/2,434 directives, 23,312 checks) and promql-compat (539/539). Full v0.1.0 Linux verification—including failover, rolling restarts, and bare-metal benchmarks—is currently underway ahead of release.</p>
+      <details id="faq-compat"><summary data-zh="PromQL 兼容度与故障恢复已验证到什么程度？">How are PromQL compatibility and recovery verified?</summary>
+        <p data-zh="单机版与双副本集群均已通过 Prometheus 3.16.0 回放（2,434/2,434 条指令、23,312 项校验）和 promql-compat（539/539）。面向 v0.1.0 的完整 Linux 验证（故障切换、滚动重启与裸金属基准测试）仍在进行中。">Both single-node and RF=2 cluster modes pass the Prometheus 3.16.0 replay (2,434/2,434 directives, 23,312 checks) and promql-compat (539/539). Full Linux verification for v0.1.0 (failover, rolling restarts, and bare-metal benchmarks) is still in progress.</p>
         <a href="https://github.com/hourwing/hourwing/blob/main/ROADMAP.md" data-zh="查看路线图">Read the roadmap</a>
       </details>
       <details><summary data-zh="现在能做到多大规模？">How far does it scale?</summary>
-        <p data-zh="在线扩容与高基数 Linux 裸金属基准测试目前正在面向 v0.1.0 发布重新验证。">Online scaling and high-cardinality Linux bare-metal benchmarks are currently being re-verified ahead of the v0.1.0 release.</p>
+        <p data-zh="暂不公布规模数据。在线扩容与高基数基准测试正在 Linux 裸金属上重新运行，面向 v0.1.0 发布。">We aren’t publishing scale numbers yet. Online scaling and high-cardinality benchmarks are being re-run on Linux bare metal ahead of v0.1.0.</p>
         <a href="https://github.com/hourwing/hourwing/blob/main/ROADMAP.md" data-zh="查看路线图">Read the roadmap</a>
       </details>
     </div>

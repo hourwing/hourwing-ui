@@ -88,6 +88,10 @@ function translate(persist = false) {
   document.querySelectorAll('a[data-blog-link], .site-nav a[href="/blog/"], .site-nav a[href="/blog/zh/"]').forEach(link => {
     link.setAttribute("href", lang === "zh" ? "/blog/zh/" : "/blog/");
   });
+  document.querySelectorAll("a[data-blog-post]").forEach(link => {
+    const slug = link.dataset.blogPost;
+    if (/^[a-z0-9-]+$/.test(slug)) link.setAttribute("href", (lang === "zh" ? "/blog/zh/" : "/blog/") + slug + "/");
+  });
   const toggle = document.querySelector(".lang-btn");
   toggle.textContent = lang === "zh" ? "EN" : "中文";
   toggle.setAttribute("aria-label", lang === "zh" ? "Switch to English" : "切换到中文");
@@ -137,10 +141,11 @@ function render() {
   const zh = lang === "zh";
   document.title = zh ? "Hourwing · 开源时序数据库" : "Hourwing · Open source time series database";
   byId("architecture").classList.toggle("offline", offline);
+  byId("architecture").dataset.state = offline ? "refused" : "ok";
   byId("ack-code").textContent = offline ? "HTTP 503" : "HTTP 204";
   byId("ack-status").textContent = offline
-    ? (zh ? "503 · 无法确认双副本写入" : "503 · Write refused")
-    : (zh ? "204 · 两份日志已落盘" : "204 · Both logs synced");
+    ? (zh ? "503 · 无法确认双副本写入，已拒绝" : "503 · Refused: second replica can’t sync its log")
+    : (zh ? "204 · 两份日志均已落盘" : "204 · Both logs synced");
 }
 
 simulation.addEventListener("click", () => {

@@ -295,6 +295,126 @@ details a { display: inline-block; margin: 12px 0 21px; }
 #site-filings a { display: inline-flex; align-items: center; gap: 5px; }
 #site-filings .filing-icon { width: 15px; height: 16px; flex-shrink: 0; }
 .footer-links { margin-left: auto; display: flex; flex-wrap: wrap; gap: 12px 24px; }
+/* Why Hourwing: three calm, concrete pillars under the hero. */
+.pillars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(24px, 3.4vw, 52px);
+  padding-block: clamp(40px, 4.4vw, 64px) clamp(8px, 1vw, 14px);
+}
+.pillar { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.pillar-icon {
+  width: 40px;
+  height: 40px;
+  padding: 9px;
+  border-radius: 11px;
+  color: var(--green);
+  background: #e6f4ec;
+  box-shadow: inset 0 0 0 1px #cfe5d8;
+}
+.pillar h3 { margin: 16px 0 8px; font-size: 19px; line-height: 1.3; font-weight: 640; letter-spacing: -.02em; color: var(--ink); }
+.pillar p { font-size: 15px; text-wrap: pretty; }
+.pillar .text-link { margin-top: auto; padding-top: 14px; font-size: 14px; }
+.pillar .text-link svg { transition: transform .18s ease; }
+.pillar .text-link:hover svg { transform: translateX(2px); }
+.pillar .text-link[href^="#"]:hover svg { transform: translateY(2px); }
+
+/* Mode cards: quieter hover lift so the two options read as choices. */
+.modes article { transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease; }
+.modes article:hover { border-color: #b4d3c2; box-shadow: 0 10px 28px #16432d14; transform: translateY(-2px); }
+
+/* Quickstart terminal polish. */
+.quick-tabs button { transition: color .15s ease, border-color .15s ease; }
+.quick-tabs button:hover { color: var(--ink); }
+.quick-tabs button:focus-visible { outline-offset: 2px; border-radius: 4px; }
+.toolbar > span:first-child { display: inline-flex; align-items: center; gap: 12px; }
+.toolbar > span:first-child::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #f2b84b;
+  box-shadow: -15px 0 0 #ef7a6a, 15px 0 0 #6fd39b;
+  margin-left: 15px;
+  margin-right: 14px;
+}
+.copy-btn { border-radius: 6px; padding: 4px 8px; transition: color .15s ease, background .15s ease; }
+.copy-btn:hover { background: #ffffff14; }
+.copy-btn:focus-visible { outline-color: #87ffbe; outline-offset: 2px; }
+.terminal pre:focus-visible { outline-color: #87ffbe; outline-offset: -3px; }
+
+/* RF=2 write simulation: make the 204 / 503 state unmistakable. */
+.ack-legend { list-style: none; margin: 22px 0 0; padding: 0; display: grid; gap: 8px; }
+.ack-legend li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.45;
+  transition: border-color .2s ease, background .2s ease, color .2s ease, opacity .2s ease;
+}
+.ack-legend b {
+  flex-shrink: 0;
+  min-width: 48px;
+  padding: 2px 0;
+  border-radius: 6px;
+  text-align: center;
+  font: 650 13px/1.5 var(--mono);
+  color: #fff;
+  background: #064d3c;
+}
+.ack-legend [data-state="refused"] b { background: #8a3f18; }
+.deeper:has(#architecture[data-state="ok"]) .ack-legend [data-state="ok"],
+.deeper:has(#architecture[data-state="refused"]) .ack-legend [data-state="refused"] { color: var(--ink); border-color: #b4d3c2; background: #f1f9f4; }
+.deeper:has(#architecture[data-state="refused"]) .ack-legend [data-state="refused"] { border-color: #e6c0a6; background: #fdf5ef; }
+.deeper:has(#architecture[data-state="ok"]) .ack-legend [data-state="refused"],
+.deeper:has(#architecture[data-state="refused"]) .ack-legend [data-state="ok"] { opacity: .62; }
+.rack-caption .cap-off { display: none; }
+.offline .rack-caption .cap-on { display: none; }
+.offline .rack-caption .cap-off { display: inline; fill: #a55727; }
+.sim {
+  padding: 6px 14px 6px 8px;
+  border: 1px solid #c7d8ce;
+  border-radius: 999px;
+  background: #fff;
+  transition: border-color .18s ease, background .18s ease, box-shadow .18s ease;
+}
+.sim:hover { border-color: #8fb9a3; box-shadow: 0 2px 8px #16432d14; }
+.sim:active .switch::before { width: 16px; }
+.sim:focus-visible { outline-offset: 3px; }
+.offline .sim { border-color: #e3bfa6; background: #fdf6f1; }
+.switch { width: 36px; height: 21px; border-radius: 11px; background: #8aa79a; transition: background .2s ease; }
+.switch::before { height: 15px; width: 15px; box-shadow: 0 1px 2px #0003; transition: transform .2s ease, width .12s ease; }
+.offline .switch::before { transform: translateX(15px); }
+#ack-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #e6f4ec;
+  color: #0b5a43;
+  font: 600 13px/1.4 var(--mono);
+  transition: background .2s ease, color .2s ease;
+}
+#ack-status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #16a06f; box-shadow: 0 0 0 3px #16a06f2e; }
+.offline #ack-status { background: #fbeadf; color: #863e15; }
+.offline #ack-status::before { background: #c4622b; box-shadow: 0 0 0 3px #c4622b2e; }
+.reply rect { transition: fill .2s ease; }
+
+/* FAQ: clearer hover/focus and a softer open state. */
+summary { transition: color .15s ease; border-radius: 6px; }
+summary:hover { color: var(--green); }
+summary:focus-visible { outline-offset: 2px; }
+details[open] > summary { color: var(--ink); }
+details[open] > p { animation: faq-in .22s ease both; }
+@keyframes faq-in { from { opacity: 0; transform: translateY(-3px); } }
+
 @media (min-width: 781px) and (max-height: 850px) {
   .intro { padding-block: clamp(36px, 5.8vh, 50px); }
   .scale { padding: 24px 0 32px; }
@@ -343,6 +463,13 @@ details a { display: inline-block; margin: 12px 0 21px; }
   .method { margin-top: 20px; }
   .rate { gap: 14px; }
   .modes { grid-template-columns: 1fr; gap: 16px; margin-top: 28px; }
+  .pillars { grid-template-columns: 1fr; gap: 26px; padding-block: 36px 4px; }
+  .pillar { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 14px; }
+  .pillar-icon { grid-row: 1 / span 3; }
+  .pillar h3 { margin-top: 8px; font-size: 17px; }
+  .pillar p, .pillar .text-link { grid-column: 2; font-size: 14px; }
+  .pillar .text-link { padding-top: 8px; }
+  .ack-legend li { font-size: 13px; padding: 8px 12px; }
   .modes article { grid-template-columns: 62% 38%; }
   .modes p, .modes .text-link { font-size: 14px; }
   .mode-note { text-align: left; }
