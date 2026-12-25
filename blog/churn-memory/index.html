@@ -20,7 +20,7 @@
 <body id="top" class="blog-article-page" data-article-slug="churn-memory">
 <header class="site-header">
   <div class="header-inner">
-    <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="34" height="34" alt="">Hourwing</a>
+    <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="36" height="36" alt="">Hourwing</a>
     <nav class="site-nav" aria-label="Navigation">
       <a href="/">Home</a>
       <a href="/blog/" class="nav-active" aria-current="page" data-blog-link>Blog</a>
@@ -35,7 +35,7 @@
 
 <div class="article-shell">
   <details class="mobile-blog-nav">
-    <summary><span>Browse collections &amp; articles</span><span class="mobile-nav-caret" aria-hidden="true"></span></summary>
+    <summary><span>Browse articles</span><span class="mobile-nav-caret" aria-hidden="true"></span></summary>
     <div class="mobile-blog-nav-body" data-blog-sidebar-slot>
       <div class="sidebar-section">
         <p class="sidebar-section-label">Overview</p>
@@ -47,15 +47,12 @@
           <a class="sidebar-collection" href="/blog/#engineering-log"><span>Engineering Log</span><span class="sidebar-count">1</span></a>
           <ul class="sidebar-tree">
             <li><a class="sidebar-post" href="/blog/building-hourwing-with-ai/"><span class="sidebar-num">01</span><span class="sidebar-post-title">Building in 49 Days with AI</span></a></li>
-            <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">v0.1.0 Release &amp; Anti-Loop Review</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
           </ul>
         </div>
         <div class="sidebar-group">
           <a class="sidebar-collection" href="/blog/#storage-internals"><span>Storage Internals</span><span class="sidebar-count">1</span></a>
           <ul class="sidebar-tree">
             <li><a class="sidebar-post is-active" href="/blog/churn-memory/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">Why Churn Blows Up Memory</span></a></li>
-            <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">Pushdown &amp; Alert Freshness</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
-            <li><span class="sidebar-post is-planned"><span class="sidebar-num">03</span><span class="sidebar-post-body"><span class="sidebar-post-title">Churn Governance &amp; Entities</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
           </ul>
         </div>
       </div>
@@ -73,15 +70,12 @@
         <a class="sidebar-collection" href="/blog/#engineering-log"><span>Engineering Log</span><span class="sidebar-count">1</span></a>
         <ul class="sidebar-tree">
           <li><a class="sidebar-post" href="/blog/building-hourwing-with-ai/"><span class="sidebar-num">01</span><span class="sidebar-post-title">Building in 49 Days with AI</span></a></li>
-          <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">v0.1.0 Release &amp; Anti-Loop Review</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
         </ul>
       </div>
       <div class="sidebar-group">
         <a class="sidebar-collection" href="/blog/#storage-internals"><span>Storage Internals</span><span class="sidebar-count">1</span></a>
         <ul class="sidebar-tree">
           <li><a class="sidebar-post is-active" href="/blog/churn-memory/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">Why Churn Blows Up Memory</span></a></li>
-          <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">Pushdown &amp; Alert Freshness</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
-          <li><span class="sidebar-post is-planned"><span class="sidebar-num">03</span><span class="sidebar-post-body"><span class="sidebar-post-title">Churn Governance &amp; Entities</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
         </ul>
       </div>
     </div>
@@ -97,33 +91,32 @@
         <span class="series-current">Deep Dive #01</span>
       </div>
     </nav>
-    <div class="eyebrow">Hourwing Storage Internals · Deep Dive #01</div>
     <h1>Why High-Cardinality Churn Breaks Time-Series Database Memory</h1>
     <p class="subtitle">When live series stay flat while retired pod identities grow 10×, how do you keep resident memory tracking the active working set? Five volatile-layer mechanisms and five engineering postmortems.</p>
-    <div class="status-bar" aria-label="Document status and measurement scope">
-      <span class="status-pill is-draft"><span class="status-dot"></span>Dev Baseline · Iterating Live</span>
-      <span class="status-pill">Single-host macOS · Linux Bare-Metal Re-Test Pending</span>
-      <span class="status-pill">Shared Disk · RF=2 WAL Sync ACK</span>
-      <span class="status-pill is-metric">12/20 S3 10× Steady RSS (3-pair median): Same-day +7.06% · Multi-day −0.11%</span>
-    </div>
-    <p class="lead">In any Kubernetes cluster with frequent deploys, the number of running pods barely changes from week to week. What silently inflates monitoring memory and query latency is the graveyard: millions of long-dead pod identities still sitting in label indexes, caches, and write ledgers. This post walks through Hourwing’s five-part solution in plain English first, tucking Rust structs, byte assertions, and competitor source links into expandable cards for readers who want to verify every claim. The second half lays out five real mistakes we made along the way, our development-host numbers, and the gaps we have not closed yet.</p>
+    <p class="article-byline">2026-12-23 · Deep Dive #01 · macOS dev baseline · Shared disk RF=2 WAL sync ACK</p>
 
-    <aside class="scope" aria-label="Measurement scope">
-      <div class="scope-head"><strong>Measurement Scope &amp; Caveats</strong><span>2026-12-23 · Development Baseline</span></div>
-      <dl>
-        <dt>Test Host</dt>
-        <dd>Except for an early Ubuntu/ext4 experiment cited in Lesson 2, every benchmark number in this post comes from a <strong>single 48 GiB Apple M4 Pro</strong> (macOS arm64, APFS <code>F_FULLFSYNC</code>, no Linux <code>cgroup v2</code> hard isolation or <code>/proc</code> <code>RssAnon</code>/<code>RssFile</code> split). Treat these as development-phase trend signals. <strong>Before formal release sign-off, all figures will be replaced with independent Linux bare-metal (ext4 / <code>fdatasync</code> / <code>cgroup v2</code>) measurements</strong> reporting both steady-state RSS and ingest-phase sampled peak RSS.</dd>
-        <dt>Topology &amp; Sync</dt>
-        <dd>Single host, shared disk, three storage processes over loopback TCP, with <strong>RF=2 two-replica synchronous WAL confirmation</strong> (this is not independent dual-disk fault tolerance; multi-host independent-disk gates <code>M1-G7 / M1-G8</code> come next). The VictoriaMetrics control cluster acknowledges HTTP 204 asynchronously from memory / OS buffers.</dd>
-        <dt>Mainline Soak</dt>
-        <dd>Mainline commit <code>e90f052f</code> passed its 3×2h fixed-ID real-time soak and 4/4 restart audits, but <strong>failed the 3×2h rotating-ID soak</strong> (exit code 1; last-184-round cold/hot tail spans hit <code>86.7 / 154.7 MiB</code> against the <code>64 MiB</code> budget).</dd>
-        <dt>Branch Fix</dt>
-        <dd>Isolated branch <code>w1b-rotating-rss-20261223</code> implements a zero-format-change two-stage fix (Stage 1 <code>fe248100</code>/<code>d24ce6a5</code>, Stage 2 <code>22258f5e</code>). In paired 144-round macOS dev self-tests, it brought rotating hot/cold tail spans down to <code>37.5 / 40.8 MiB</code>, cut live <code>bounds</code> FDs by <code>97.2%</code> (<code>843 → 24</code>), and lowered rotating cold-wave write P99 (<code>cold_p99_ms</code>) from <code>157.51 → 148.90 ms</code>. <strong>This is a development self-test only—not independent acceptance—and still awaits a full 3×2h re-run and Linux bare-metal verification.</strong></dd>
-        <dt>Reference Frame</dt>
-        <dd>Throughout this article we compare against three fixed systems: <strong>VictoriaMetrics <code>v1.158.0-cluster</code></strong> (tag <code>508475f</code>, the only benchmarked control) + <strong>Prometheus single-node TSDB</strong> + <strong>Grafana Mimir</strong> (architectural references, not benchmarked).</dd>
-      </dl>
-      <p class="scope-foot">We won’t repeat these caveats on every paragraph. Every metric marked <span class="data-tag">macOS dev</span>—and all of Section 4—carries the scope above. Collapsible “Engineering &amp; Source Verification Details” cards stay closed by default so you can read straight through or inspect exact constants on demand.</p>
-    </aside>
+    <details class="scope-disclosure" aria-label="Measurement scope">
+      <summary>
+        <span class="scope-summary-text">Scope note: macOS dev-stage baselines only; mainline rotating-ID 3×2h soak exceeded 64 MiB (cold 86.7 / hot 154.7 MiB); final release requires Linux bare-metal re-tests.</span>
+        <span class="scope-summary-cue">Details ▾</span>
+      </summary>
+      <div class="scope-body">
+        <dl>
+          <dt>Test Host</dt>
+          <dd>Except for an early Ubuntu/ext4 experiment cited in Lesson 2, every benchmark number in this post comes from a <strong>single 48 GiB Apple M4 Pro</strong> (macOS arm64, APFS <code>F_FULLFSYNC</code>, no Linux <code>cgroup v2</code> hard isolation or <code>/proc</code> <code>RssAnon</code>/<code>RssFile</code> split). Treat these as development-phase trend signals. <strong>Before formal release sign-off, all figures will be replaced with independent Linux bare-metal (ext4 / <code>fdatasync</code> / <code>cgroup v2</code>) measurements</strong> reporting both steady-state RSS and ingest-phase sampled peak RSS.</dd>
+          <dt>Topology &amp; Sync</dt>
+          <dd>Single host, shared disk, three storage processes over loopback TCP, with <strong>RF=2 two-replica synchronous WAL confirmation</strong> (this is not independent dual-disk fault tolerance; multi-host independent-disk gates <code>M1-G7 / M1-G8</code> come next). The VictoriaMetrics control cluster acknowledges HTTP 204 asynchronously from memory / OS buffers.</dd>
+          <dt>Mainline Soak</dt>
+          <dd>Mainline commit <code>e90f052f</code> passed its 3×2h fixed-ID real-time soak and 4/4 restart audits, but <strong>failed the 3×2h rotating-ID soak</strong> (exit code 1; last-184-round cold/hot tail spans hit <code>86.7 / 154.7 MiB</code> against the <code>64 MiB</code> budget).</dd>
+          <dt>Branch Fix</dt>
+          <dd>Isolated branch <code>w1b-rotating-rss-20261223</code> implements a zero-format-change two-stage fix (Stage 1 <code>fe248100</code>/<code>d24ce6a5</code>, Stage 2 <code>22258f5e</code>). In paired 144-round macOS dev self-tests, it brought rotating hot/cold tail spans down to <code>37.5 / 40.8 MiB</code>, cut live <code>bounds</code> FDs by <code>97.2%</code> (<code>843 → 24</code>), and lowered rotating cold-wave write P99 (<code>cold_p99_ms</code>) from <code>157.51 → 148.90 ms</code>. <strong>This is a development self-test only—not independent acceptance—and still awaits a full 3×2h re-run and Linux bare-metal verification.</strong></dd>
+          <dt>Reference Frame</dt>
+          <dd>Throughout this article we compare against three fixed systems: <strong>VictoriaMetrics <code>v1.158.0-cluster</code></strong> (tag <code>508475f</code>, the only benchmarked control) + <strong>Prometheus single-node TSDB</strong> + <strong>Grafana Mimir</strong> (architectural references, not benchmarked).</dd>
+        </dl>
+        <p class="scope-foot">We won’t repeat these caveats on every paragraph. Every metric marked <span class="data-tag">macOS dev</span>—and all of Section 4—carries the scope above. Collapsible “Engineering &amp; Source Verification Details” cards stay closed by default so you can read straight through or inspect exact constants on demand.</p>
+      </div>
+    </details>
+    <p class="lead">In any Kubernetes cluster with frequent deploys, the number of running pods barely changes from week to week. What silently inflates monitoring memory and query latency is the graveyard: millions of long-dead pod identities still sitting in label indexes, caches, and write ledgers. This post walks through Hourwing’s five-part solution in plain English first, tucking Rust structs, byte assertions, and competitor source links into expandable cards for readers who want to verify every claim. The second half lays out five real mistakes we made along the way, our development-host numbers, and the gaps we have not closed yet.</p>
 
     <section id="problem">
       <div class="kicker">01 · The Churn Problem</div>

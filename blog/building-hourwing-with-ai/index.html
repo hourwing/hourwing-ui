@@ -20,7 +20,7 @@
 <body id="top" class="blog-article-page" data-article-slug="building-hourwing-with-ai">
 <header class="site-header">
   <div class="header-inner">
-    <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="34" height="34" alt="">Hourwing</a>
+    <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="36" height="36" alt="">Hourwing</a>
     <nav class="site-nav" aria-label="Navigation">
       <a href="/">Home</a>
       <a href="/blog/" class="nav-active" aria-current="page" data-blog-link>Blog</a>
@@ -35,7 +35,7 @@
 
 <div class="article-shell">
   <details class="mobile-blog-nav">
-    <summary><span>Browse collections &amp; articles</span><span class="mobile-nav-caret" aria-hidden="true"></span></summary>
+    <summary><span>Browse articles</span><span class="mobile-nav-caret" aria-hidden="true"></span></summary>
     <div class="mobile-blog-nav-body" data-blog-sidebar-slot>
       <div class="sidebar-section">
         <p class="sidebar-section-label">Overview</p>
@@ -47,15 +47,12 @@
           <a class="sidebar-collection" href="/blog/#engineering-log"><span>Engineering Log</span><span class="sidebar-count">1</span></a>
           <ul class="sidebar-tree">
             <li><a class="sidebar-post is-active" href="/blog/building-hourwing-with-ai/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">Building in 49 Days with AI</span></a></li>
-            <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">v0.1.0 Release &amp; Anti-Loop Review</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
           </ul>
         </div>
         <div class="sidebar-group">
           <a class="sidebar-collection" href="/blog/#storage-internals"><span>Storage Internals</span><span class="sidebar-count">1</span></a>
           <ul class="sidebar-tree">
             <li><a class="sidebar-post" href="/blog/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">Why Churn Blows Up Memory</span></a></li>
-            <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">Pushdown &amp; Alert Freshness</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
-            <li><span class="sidebar-post is-planned"><span class="sidebar-num">03</span><span class="sidebar-post-body"><span class="sidebar-post-title">Churn Governance &amp; Entities</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
           </ul>
         </div>
       </div>
@@ -73,15 +70,12 @@
         <a class="sidebar-collection" href="/blog/#engineering-log"><span>Engineering Log</span><span class="sidebar-count">1</span></a>
         <ul class="sidebar-tree">
           <li><a class="sidebar-post is-active" href="/blog/building-hourwing-with-ai/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">Building in 49 Days with AI</span></a></li>
-          <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">v0.1.0 Release &amp; Anti-Loop Review</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
         </ul>
       </div>
       <div class="sidebar-group">
         <a class="sidebar-collection" href="/blog/#storage-internals"><span>Storage Internals</span><span class="sidebar-count">1</span></a>
         <ul class="sidebar-tree">
           <li><a class="sidebar-post" href="/blog/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">Why Churn Blows Up Memory</span></a></li>
-          <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">Pushdown &amp; Alert Freshness</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
-          <li><span class="sidebar-post is-planned"><span class="sidebar-num">03</span><span class="sidebar-post-body"><span class="sidebar-post-title">Churn Governance &amp; Entities</span><span class="sidebar-planned-tag">Planned</span></span></span></li>
         </ul>
       </div>
     </div>
@@ -97,27 +91,24 @@
         <span class="series-current">Issue #01</span>
       </div>
     </nav>
-    <div class="eyebrow">Hourwing Engineering Log · Issue #01</div>
     <h1>49 Days Building a Distributed Time-Series Database with Multiple Generations of AI</h1>
     <p class="subtitle">This is not a tutorial, and it is not a victory lap. It is a plain record from someone who has worked around time-series databases for years, trying with AI’s help to turn a long-held pile of practical questions into a real system—including the detours, my own blind spots, and the loose ends that are still open.</p>
-    <div class="status-bar" aria-label="Document status and measurement scope">
-      <span class="status-pill is-living"><span class="status-dot"></span>Issue #01 · Day 1–49 Snapshot</span>
-      <span class="status-pill is-metric"><span class="status-dot"></span>v0.1.0 still wrapping up</span>
-      <span class="status-pill is-draft"><span class="status-dot"></span>macOS figures are dev baselines only</span>
-    </div>
+    <p class="article-byline">2026-12-25 · Issue #01 (Day 1–49) · Pre-release dev notes</p>
 
-    <aside class="scope" aria-label="Before you read">
-      <div class="scope-head">
-        <strong>Before you read</strong>
-        <span>2026-12-25 · Issue #01 (Day 1–49)</span>
+    <details class="scope-disclosure" aria-label="Before you read">
+      <summary>
+        <span class="scope-summary-text">Scope note: v0.1.0 is still closing; macOS numbers are dev-stage baselines pending Linux bare-metal re-tests. All quotes come from real dev sessions.</span>
+        <span class="scope-summary-cue">Details ▾</span>
+      </summary>
+      <div class="scope-body">
+        <dl>
+          <dt>Current Status</dt>
+          <dd>Hourwing <code>v0.1.0</code> has not been released yet. Every single-host macOS figure mentioned here is a development-phase baseline only; before release sign-off, all performance numbers will be re-measured on dedicated Linux bare metal (ext4 / <code>fdatasync</code> / <code>cgroup v2</code>). Our shared managed Kubernetes test cluster is used strictly for multi-node functional verification, never as a performance benchmark. This issue freezes Days 1–49; subsequent <code>v0.1.0</code> wrap-up and verification milestones continue in Issue #02.</dd>
+          <dt>Dialogue Source</dt>
+          <dd>The quoted exchanges below come from my saved local development transcripts (lightly cleaned only for voice-dictation typos and filler), with commits and evidence reports noted where claims can be traced.</dd>
+        </dl>
       </div>
-      <dl>
-        <dt>Current Status</dt>
-        <dd>Hourwing <code>v0.1.0</code> has not been released yet. Every single-host macOS figure mentioned here is a development-phase baseline only; before release sign-off, all performance numbers will be re-measured on dedicated Linux bare metal (ext4 / <code>fdatasync</code> / <code>cgroup v2</code>). Our shared managed Kubernetes test cluster is used strictly for multi-node functional verification, never as a performance benchmark. This issue freezes Days 1–49; subsequent <code>v0.1.0</code> wrap-up and verification milestones continue in Issue #02.</dd>
-        <dt>Dialogue Source</dt>
-        <dd>The quoted exchanges below come from my saved local development transcripts (lightly cleaned only for voice-dictation typos and filler), with commits and evidence reports noted where claims can be traced.</dd>
-      </dl>
-    </aside>
+    </details>
 
     <section id="start">
       <p class="kicker">01 · Why I Built It</p>

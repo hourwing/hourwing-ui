@@ -20,7 +20,7 @@
 <body id="top" class="blog-article-page" data-article-slug="building-hourwing-with-ai">
 <header class="site-header">
   <div class="header-inner">
-    <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="34" height="34" alt="">Hourwing</a>
+    <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="36" height="36" alt="">Hourwing</a>
     <nav class="site-nav" aria-label="导航">
       <a href="/">首页</a>
       <a href="/blog/zh/" class="nav-active" aria-current="page" data-blog-link>博客</a>
@@ -35,7 +35,7 @@
 
 <div class="article-shell">
   <details class="mobile-blog-nav">
-    <summary><span>合集与文章目录</span><span class="mobile-nav-caret" aria-hidden="true"></span></summary>
+    <summary><span>切换文章与专题</span><span class="mobile-nav-caret" aria-hidden="true"></span></summary>
     <div class="mobile-blog-nav-body" data-blog-sidebar-slot>
       <div class="sidebar-section">
         <p class="sidebar-section-label">总览</p>
@@ -47,15 +47,12 @@
           <a class="sidebar-collection" href="/blog/zh/#engineering-log"><span>工程手记</span><span class="sidebar-count">1</span></a>
           <ul class="sidebar-tree">
             <li><a class="sidebar-post is-active" href="/blog/zh/building-hourwing-with-ai/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">用 49 天和多代 AI 造时序库</span></a></li>
-            <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">v0.1.0 发版与防死循环复盘</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
           </ul>
         </div>
         <div class="sidebar-group">
           <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">1</span></a>
           <ul class="sidebar-tree">
             <li><a class="sidebar-post" href="/blog/zh/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
-            <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">分布式下推与告警新鲜度</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
-            <li><span class="sidebar-post is-planned"><span class="sidebar-num">03</span><span class="sidebar-post-body"><span class="sidebar-post-title">实体身份与 Churn 治理</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
           </ul>
         </div>
       </div>
@@ -73,15 +70,12 @@
         <a class="sidebar-collection" href="/blog/zh/#engineering-log"><span>工程手记</span><span class="sidebar-count">1</span></a>
         <ul class="sidebar-tree">
           <li><a class="sidebar-post is-active" href="/blog/zh/building-hourwing-with-ai/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">用 49 天和多代 AI 造时序库</span></a></li>
-          <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">v0.1.0 发版与防死循环复盘</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
         </ul>
       </div>
       <div class="sidebar-group">
         <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">1</span></a>
         <ul class="sidebar-tree">
           <li><a class="sidebar-post" href="/blog/zh/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
-          <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">分布式下推与告警新鲜度</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
-          <li><span class="sidebar-post is-planned"><span class="sidebar-num">03</span><span class="sidebar-post-body"><span class="sidebar-post-title">实体身份与 Churn 治理</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
         </ul>
       </div>
     </div>
@@ -97,27 +91,24 @@
         <span class="series-current">第 1 期</span>
       </div>
     </nav>
-    <div class="eyebrow">Hourwing 工程手记 · 第 1 期</div>
     <h1>用 49 天和多代 AI 一起做一个分布式时序库</h1>
     <p class="subtitle">不是教程，也不是成功学。只是一个接触时序数据库很多年的人，借着 AI 的帮手，把心里攒了很久的想法一步步做成成品的过程记录——包括走过的弯路、自己犯过的糊涂，以及到现在还没收完的尾。</p>
-    <div class="status-bar" aria-label="文档状态与口径">
-      <span class="status-pill is-living"><span class="status-dot"></span>第 1 期 · Day 1–49 里程碑定格</span>
-      <span class="status-pill is-metric"><span class="status-dot"></span>v0.1.0 仍在收口</span>
-      <span class="status-pill is-draft"><span class="status-dot"></span>文中 macOS 数据仅为开发期摸底</span>
-    </div>
+    <p class="article-byline">2026-12-25 · 第 1 期（Day 1–49） · v0.1.0 收口中 · 开发期单机口径</p>
 
-    <aside class="scope" aria-label="阅读说明">
-      <div class="scope-head">
-        <strong>先把话说在前面</strong>
-        <span>2026-12-25 · 第 1 期（Day 1–49）</span>
+    <details class="scope-disclosure" aria-label="阅读说明">
+      <summary>
+        <span class="scope-summary-text">口径说明：v0.1.0 仍在收口，文中 macOS 数据为开发期摸底、待 Linux 真机复测；对话均来自真实开发记录。</span>
+        <span class="scope-summary-cue">展开口径说明 ▾</span>
+      </summary>
+      <div class="scope-body">
+        <dl>
+          <dt>现在的状态</dt>
+          <dd>Hourwing 的 <code>v0.1.0</code> 还没发。文中提到的单机 macOS 数据都只是开发期摸底，对外发布前必须换成独立 Linux 真机（ext4 / <code>fdatasync</code> / <code>cgroup v2</code>）的复测结果；共享托管 Kubernetes 测试集群只拿来验证多节点功能，不算性能标杆。本文定格在第 1–49 天，后续 <code>v0.1.0</code> 收口与真机验证进展将按期连载于第 2 期。</dd>
+          <dt>对话哪来的</dt>
+          <dd>文中引用的原话都翻自我电脑里存下来的真实历史开发会话（只删掉了语音输入时的口语重复和错别字），每一处结论都留了提交或证据报告方便回查。</dd>
+        </dl>
       </div>
-      <dl>
-        <dt>现在的状态</dt>
-        <dd>Hourwing 的 <code>v0.1.0</code> 还没发。文中提到的单机 macOS 数据都只是开发期摸底，对外发布前必须换成独立 Linux 真机（ext4 / <code>fdatasync</code> / <code>cgroup v2</code>）的复测结果；共享托管 Kubernetes 测试集群只拿来验证多节点功能，不算性能标杆。本文定格在第 1–49 天，后续 <code>v0.1.0</code> 收口与真机验证进展将按期连载于第 2 期。</dd>
-        <dt>对话哪来的</dt>
-        <dd>文中引用的原话都翻自我电脑里存下来的真实历史开发会话（只删掉了语音输入时的口语重复和错别字），每一处结论都留了提交或证据报告方便回查。</dd>
-      </dl>
-    </aside>
+    </details>
 
     <section id="start">
       <p class="kicker">01 · 为什么写它</p>

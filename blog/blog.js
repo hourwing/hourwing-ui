@@ -168,6 +168,7 @@ const BLOG_CATALOG = {
       {
         id: "engineering-log",
         title: "Engineering Log",
+        shortDesc: "Milestone logs & AI engineering",
         desc: "Milestone-based first-person logs on building Hourwing with multiple generations of AI—real trade-offs, detours, and verification boundaries.",
         items: [
           {
@@ -189,6 +190,7 @@ const BLOG_CATALOG = {
       {
         id: "storage-internals",
         title: "Storage Internals",
+        shortDesc: "TSDB kernel & churn deep dives",
         desc: "Kernel architecture, data-structure trade-offs, and reproducible comparisons against VictoriaMetrics v1.158.0-cluster, Prometheus TSDB, and Grafana Mimir.",
         items: [
           {
@@ -230,6 +232,7 @@ const BLOG_CATALOG = {
       {
         id: "engineering-log",
         title: "工程手记",
+        shortDesc: "阶段里程碑与人机协作记录",
         desc: "按版本里程碑连载的一线研发记录，如实呈现人机协作演进、关键取舍、踩坑返工与验证边界。",
         items: [
           {
@@ -251,6 +254,7 @@ const BLOG_CATALOG = {
       {
         id: "storage-internals",
         title: "存储内核深潜",
+        shortDesc: "存储引擎与高基数内核拆解",
         desc: "固定对照 VictoriaMetrics v1.158.0-cluster、Prometheus 单机 TSDB 与 Grafana Mimir 统一坐标系，拆解底层存储机制与真实实测边界。",
         items: [
           {
@@ -343,43 +347,72 @@ function buildSidebarContent(catalog, opts) {
   colLabel.textContent = catalog.collectionsHeading;
   colSec.append(colLabel);
 
-  for (const col of catalog.collections) {
-    const group = document.createElement("div");
-    group.className = "sidebar-group";
-    group.dataset.sidebarCollection = col.id;
-
-    const publishedInCol = col.items.filter(item => item.status === "published").length;
-    const headEl = document.createElement(isIndex ? "button" : "a");
-    headEl.className = "sidebar-collection";
-    headEl.dataset.filterCollection = col.id;
-    if (isIndex) {
-      headEl.type = "button";
+  if (isIndex) {
+    // Blog index sidebar: pure Collections filter list (no duplicated articles, no planned placeholders)
+    const list = document.createElement("div");
+    list.className = "sidebar-index-list";
+    for (const col of catalog.collections) {
+      const publishedInCol = col.items.filter(item => item.status === "published").length;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "sidebar-collection is-index-col";
+      btn.dataset.filterCollection = col.id;
       if (activeCollection === col.id) {
-        headEl.classList.add("is-active");
-        headEl.setAttribute("aria-current", "true");
+        btn.classList.add("is-active");
+        btn.setAttribute("aria-current", "true");
       }
-      headEl.addEventListener("click", () => onFilter(col.id));
-    } else {
+      btn.addEventListener("click", () => onFilter(col.id));
+
+      const top = document.createElement("span");
+      top.className = "sidebar-col-top";
+      const headName = document.createElement("span");
+      headName.textContent = col.title;
+      const headCount = document.createElement("span");
+      headCount.className = "sidebar-count";
+      headCount.textContent = String(publishedInCol);
+      top.append(headName, headCount);
+      btn.append(top);
+
+      if (col.shortDesc) {
+        const sub = document.createElement("span");
+        sub.className = "sidebar-col-sub";
+        sub.textContent = col.shortDesc;
+        btn.append(sub);
+      }
+      list.append(btn);
+    }
+    colSec.append(list);
+  } else {
+    // Article sidebar: published collections and published articles only (no planned placeholders)
+    for (const col of catalog.collections) {
+      const publishedItems = col.items.filter(item => item.status === "published" && item.href);
+      if (publishedItems.length === 0) continue;
+
+      const group = document.createElement("div");
+      group.className = "sidebar-group";
+      group.dataset.sidebarCollection = col.id;
+
+      const headEl = document.createElement("a");
+      headEl.className = "sidebar-collection";
+      headEl.dataset.filterCollection = col.id;
       headEl.href = catalog.indexPath + "#" + col.id;
       if (pageLang === "zh") {
         headEl.addEventListener("click", () => {
           try { localStorage.setItem(LANG_STORAGE_KEY, "zh"); } catch {}
         });
       }
-    }
-    const headName = document.createElement("span");
-    headName.textContent = col.title;
-    const headCount = document.createElement("span");
-    headCount.className = "sidebar-count";
-    headCount.textContent = String(publishedInCol);
-    headEl.append(headName, headCount);
-    group.append(headEl);
+      const headName = document.createElement("span");
+      headName.textContent = col.title;
+      const headCount = document.createElement("span");
+      headCount.className = "sidebar-count";
+      headCount.textContent = String(publishedItems.length);
+      headEl.append(headName, headCount);
+      group.append(headEl);
 
-    const tree = document.createElement("ul");
-    tree.className = "sidebar-tree";
-    for (const item of col.items) {
-      const li = document.createElement("li");
-      if (item.status === "published" && item.href) {
+      const tree = document.createElement("ul");
+      tree.className = "sidebar-tree";
+      for (const item of publishedItems) {
+        const li = document.createElement("li");
         const link = document.createElement("a");
         link.className = "sidebar-post";
         link.href = item.href;
@@ -400,28 +433,11 @@ function buildSidebarContent(catalog, opts) {
         title.textContent = item.navTitle;
         link.append(num, title);
         li.append(link);
-      } else {
-        const span = document.createElement("span");
-        span.className = "sidebar-post is-planned";
-        const num = document.createElement("span");
-        num.className = "sidebar-num";
-        num.textContent = item.num;
-        const body = document.createElement("span");
-        body.className = "sidebar-post-body";
-        const title = document.createElement("span");
-        title.className = "sidebar-post-title";
-        title.textContent = item.navTitle;
-        const tag = document.createElement("span");
-        tag.className = "sidebar-planned-tag";
-        tag.textContent = catalog.plannedTag;
-        body.append(title, tag);
-        span.append(num, body);
-        li.append(span);
+        tree.append(li);
       }
-      tree.append(li);
+      group.append(tree);
+      colSec.append(group);
     }
-    group.append(tree);
-    colSec.append(group);
   }
   frag.append(colSec);
   return frag;

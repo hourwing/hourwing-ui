@@ -20,7 +20,7 @@
 <body id="top" class="blog-article-page" data-article-slug="churn-memory">
 <header class="site-header">
   <div class="header-inner">
-    <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="34" height="34" alt="">Hourwing</a>
+    <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="36" height="36" alt="">Hourwing</a>
     <nav class="site-nav" aria-label="导航">
       <a href="/">首页</a>
       <a href="/blog/zh/" class="nav-active" aria-current="page" data-blog-link>博客</a>
@@ -35,7 +35,7 @@
 
 <div class="article-shell">
   <details class="mobile-blog-nav">
-    <summary><span>合集与文章目录</span><span class="mobile-nav-caret" aria-hidden="true"></span></summary>
+    <summary><span>切换文章与专题</span><span class="mobile-nav-caret" aria-hidden="true"></span></summary>
     <div class="mobile-blog-nav-body" data-blog-sidebar-slot>
       <div class="sidebar-section">
         <p class="sidebar-section-label">总览</p>
@@ -47,15 +47,12 @@
           <a class="sidebar-collection" href="/blog/zh/#engineering-log"><span>工程手记</span><span class="sidebar-count">1</span></a>
           <ul class="sidebar-tree">
             <li><a class="sidebar-post" href="/blog/zh/building-hourwing-with-ai/"><span class="sidebar-num">01</span><span class="sidebar-post-title">用 49 天和多代 AI 造时序库</span></a></li>
-            <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">v0.1.0 发版与防死循环复盘</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
           </ul>
         </div>
         <div class="sidebar-group">
           <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">1</span></a>
           <ul class="sidebar-tree">
             <li><a class="sidebar-post is-active" href="/blog/zh/churn-memory/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
-            <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">分布式下推与告警新鲜度</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
-            <li><span class="sidebar-post is-planned"><span class="sidebar-num">03</span><span class="sidebar-post-body"><span class="sidebar-post-title">实体身份与 Churn 治理</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
           </ul>
         </div>
       </div>
@@ -73,15 +70,12 @@
         <a class="sidebar-collection" href="/blog/zh/#engineering-log"><span>工程手记</span><span class="sidebar-count">1</span></a>
         <ul class="sidebar-tree">
           <li><a class="sidebar-post" href="/blog/zh/building-hourwing-with-ai/"><span class="sidebar-num">01</span><span class="sidebar-post-title">用 49 天和多代 AI 造时序库</span></a></li>
-          <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">v0.1.0 发版与防死循环复盘</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
         </ul>
       </div>
       <div class="sidebar-group">
         <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">1</span></a>
         <ul class="sidebar-tree">
           <li><a class="sidebar-post is-active" href="/blog/zh/churn-memory/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
-          <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">分布式下推与告警新鲜度</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
-          <li><span class="sidebar-post is-planned"><span class="sidebar-num">03</span><span class="sidebar-post-body"><span class="sidebar-post-title">实体身份与 Churn 治理</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
         </ul>
       </div>
     </div>
@@ -97,33 +91,32 @@
         <span class="series-current">专题 01</span>
       </div>
     </nav>
-    <div class="eyebrow">Hourwing 存储内核深潜 · 专题 01</div>
     <h1>高基数 Churn 为什么会拖垮时序库内存？</h1>
     <p class="subtitle">活跃序列不变、退役历史涨到 10 倍时，怎样让常驻内存尽量只跟活跃集走——五项内核机制与五次工程复盘</p>
-    <div class="status-bar" aria-label="文档状态与实测口径">
-      <span class="status-pill is-draft"><span class="status-dot"></span>开发期实证 · 持续迭代</span>
-      <span class="status-pill">开发期 macOS 摸底 · 外发待 Linux 真机复测</span>
-      <span class="status-pill">单机共享盘 · RF=2 WAL 同步确认</span>
-      <span class="status-pill is-metric">12/20 S3 10× 稳态 RSS 增幅（三对中位）同日 +7.06% · 跨日 −0.11%</span>
-    </div>
-    <p class="lead">在频繁发版的 Kubernetes 集群里，在线干活的 Pod 数量一直没怎么变，却容易不断推高监控系统内存与扫描压力的，是那些早已下线、却还留在索引与缓存里的历史 Pod 身份。这篇文章先用通俗主线讲清 Hourwing 破局的五步设计，再把每一步的源码常量与竞品对照收进折叠卡，方便按需深查；后半篇如实记录我们踩过的五次坑、开发期单机摸底数据，以及目前还没补齐的短板。</p>
+    <p class="article-byline">2026-12-23 · 专题 01 · 开发期 macOS 摸底 · 单机共享盘 RF=2 WAL 同步确认</p>
 
-    <aside class="scope" aria-label="阅读口径">
-      <div class="scope-head"><strong>阅读前的口径说明</strong><span>2026-12-23 · 开发期摸底与长测口径</span></div>
-      <dl>
-        <dt>数据来源</dt>
-        <dd>除“学费 2”援引的早期 Ubuntu/ext4 旧试验外，文中实测数字均来自<strong>单台 48 GiB Apple M4 Pro</strong>（macOS arm64、APFS <code>F_FULLFSYNC</code>，无 Linux <code>cgroup v2</code> 与 <code>/proc</code> 细粒度拆分），只作开发期摸底。<strong>对外发布前，必须全部替换为独立 Linux 真机（ext4 / <code>fdatasync</code> / <code>cgroup v2</code>）复测数据</strong>，并同步报告稳态 RSS 与写入期采样峰值 RSS。</dd>
-        <dt>拓扑与持久</dt>
-        <dd>单机共享盘、3 进程回环 TCP、<strong>RF=2 两副本 WAL 同步确认</strong>（非独立双盘容灾；跨独立主机/磁盘的 <code>M1-G7 / M1-G8</code> 门禁属后续阶段）。对照组 VM 集群在内存 / OS 缓冲异步返回 HTTP 204。</dd>
-        <dt>主线长测</dt>
-        <dd>主仓基线 <code>e90f052f</code> 固定 ID 3×2h 通过、重启审计 4/4 通过，但<strong>轮换 ID 3×2h 未过</strong>（退出码 1，后 184 轮冷/热跨度 <code>86.7 / 154.7 MiB</code>，均超 <code>64 MiB</code> 目标）。</dd>
-        <dt>分支修复</dt>
-        <dd>隔离分支 <code>w1b-rotating-rss-20261223</code> 已完成零盘上格式改动两阶段修复（阶段一 <code>fe248100</code>/<code>d24ce6a5</code>，阶段二 <code>22258f5e</code>），在 macOS 144 轮配对开发期自测中把轮换热/冷尾跨度压到 <code>37.5 / 40.8 MiB</code>、<code>bounds</code> 活 FD 降 <code>97.2%</code>（<code>843 → 24</code>），轮换冷点写入波次 P99（<code>cold_p99_ms</code>）由 <code>157.51 → 148.90 ms</code>。<strong>这仅是开发期自测，不是正式独立验收，也尚未重跑 3×2h 正式长测与 Linux 真机复测。</strong></dd>
-        <dt>对标范围</dt>
-        <dd>全文固定以三家作统一参照：<strong>VictoriaMetrics <code>v1.158.0-cluster</code></strong>（tag <code>508475f</code>，唯一实测对照组）+ <strong>Prometheus 单机 TSDB</strong> + <strong>Grafana Mimir</strong>（后两家架构对照，未实测）。</dd>
-      </dl>
-      <p class="scope-foot">正文不再逐句重复这些限定。凡标有 <span class="data-tag">macOS 摸底</span> 的数字、以及第四节全部数据，均适用本框口径；每节末尾的「工程实现与源码核验细节」默认折叠，可按需展开核对。</p>
-    </aside>
+    <details class="scope-disclosure" aria-label="阅读口径">
+      <summary>
+        <span class="scope-summary-text">口径说明：当前数据为单机 macOS 开发期摸底，主仓轮换 ID 3×2h 长测未过（冷 86.7 / 热 154.7 MiB），对外终版待 Linux 真机复测。</span>
+        <span class="scope-summary-cue">展开口径说明 ▾</span>
+      </summary>
+      <div class="scope-body">
+        <dl>
+          <dt>数据来源</dt>
+          <dd>除“学费 2”援引的早期 Ubuntu/ext4 旧试验外，文中实测数字均来自<strong>单台 48 GiB Apple M4 Pro</strong>（macOS arm64、APFS <code>F_FULLFSYNC</code>，无 Linux <code>cgroup v2</code> 与 <code>/proc</code> 细粒度拆分），只作开发期摸底。<strong>对外发布前，必须全部替换为独立 Linux 真机（ext4 / <code>fdatasync</code> / <code>cgroup v2</code>）复测数据</strong>，并同步报告稳态 RSS 与写入期采样峰值 RSS。</dd>
+          <dt>拓扑与持久</dt>
+          <dd>单机共享盘、3 进程回环 TCP、<strong>RF=2 两副本 WAL 同步确认</strong>（非独立双盘容灾；跨独立主机/磁盘的 <code>M1-G7 / M1-G8</code> 门禁属后续阶段）。对照组 VM 集群在内存 / OS 缓冲异步返回 HTTP 204。</dd>
+          <dt>主线长测</dt>
+          <dd>主仓基线 <code>e90f052f</code> 固定 ID 3×2h 通过、重启审计 4/4 通过，但<strong>轮换 ID 3×2h 未过</strong>（退出码 1，后 184 轮冷/热跨度 <code>86.7 / 154.7 MiB</code>，均超 <code>64 MiB</code> 目标）。</dd>
+          <dt>分支修复</dt>
+          <dd>隔离分支 <code>w1b-rotating-rss-20261223</code> 已完成零盘上格式改动两阶段修复（阶段一 <code>fe248100</code>/<code>d24ce6a5</code>，阶段二 <code>22258f5e</code>），在 macOS 144 轮配对开发期自测中把轮换热/冷尾跨度压到 <code>37.5 / 40.8 MiB</code>、<code>bounds</code> 活 FD 降 <code>97.2%</code>（<code>843 → 24</code>），轮换冷点写入波次 P99（<code>cold_p99_ms</code>）由 <code>157.51 → 148.90 ms</code>。<strong>这仅是开发期自测，不是正式独立验收，也尚未重跑 3×2h 正式长测与 Linux 真机复测。</strong></dd>
+          <dt>对标范围</dt>
+          <dd>全文固定以三家作统一参照：<strong>VictoriaMetrics <code>v1.158.0-cluster</code></strong>（tag <code>508475f</code>，唯一实测对照组）+ <strong>Prometheus 单机 TSDB</strong> + <strong>Grafana Mimir</strong>（后两家架构对照，未实测）。</dd>
+        </dl>
+        <p class="scope-foot">正文不再逐句重复这些限定。凡标有 <span class="data-tag">macOS 摸底</span> 的数字、以及第四节全部数据，均适用本框口径；每节末尾的「工程实现与源码核验细节」默认折叠，可按需展开核对。</p>
+      </div>
+    </details>
+    <p class="lead">在频繁发版的 Kubernetes 集群里，在线干活的 Pod 数量一直没怎么变，却容易不断推高监控系统内存与扫描压力的，是那些早已下线、却还留在索引与缓存里的历史 Pod 身份。这篇文章先用通俗主线讲清 Hourwing 破局的五步设计，再把每一步的源码常量与竞品对照收进折叠卡，方便按需深查；后半篇如实记录我们踩过的五次坑、开发期单机摸底数据，以及目前还没补齐的短板。</p>
 
     <section id="problem">
       <div class="kicker">01 · 问题与全景导读</div>

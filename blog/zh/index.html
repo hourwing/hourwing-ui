@@ -20,7 +20,7 @@
 <body class="blog-index-page">
 <header class="site-header">
   <div class="header-inner">
-    <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="34" height="34" alt="">Hourwing</a>
+    <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="36" height="36" alt="">Hourwing</a>
     <nav class="site-nav" aria-label="导航">
       <a href="/">首页</a>
       <a href="/blog/zh/" class="nav-active" aria-current="page" data-blog-link>博客</a>
@@ -34,7 +34,7 @@
 
 <div class="blog-shell" data-blog-index>
   <details class="mobile-blog-nav">
-    <summary><span>合集与文章目录</span><span class="mobile-nav-caret" aria-hidden="true"></span></summary>
+    <summary><span>按专题筛选</span><span class="mobile-nav-caret" aria-hidden="true"></span></summary>
     <div class="mobile-blog-nav-body" data-blog-sidebar-slot>
       <div class="sidebar-section">
         <p class="sidebar-section-label">总览</p>
@@ -42,20 +42,9 @@
       </div>
       <div class="sidebar-section">
         <p class="sidebar-section-label">专题合集</p>
-        <div class="sidebar-group">
-          <a class="sidebar-collection" href="/blog/zh/#engineering-log"><span>工程手记</span><span class="sidebar-count">1</span></a>
-          <ul class="sidebar-tree">
-            <li><a class="sidebar-post" href="/blog/zh/building-hourwing-with-ai/"><span class="sidebar-num">01</span><span class="sidebar-post-title">用 49 天和多代 AI 造时序库</span></a></li>
-            <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">v0.1.0 发版与防死循环复盘</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
-          </ul>
-        </div>
-        <div class="sidebar-group">
-          <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">1</span></a>
-          <ul class="sidebar-tree">
-            <li><a class="sidebar-post" href="/blog/zh/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
-            <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">分布式下推与告警新鲜度</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
-            <li><span class="sidebar-post is-planned"><span class="sidebar-num">03</span><span class="sidebar-post-body"><span class="sidebar-post-title">实体身份与 Churn 治理</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
-          </ul>
+        <div class="sidebar-index-list">
+          <a class="sidebar-collection is-index-col" href="/blog/zh/#engineering-log"><span class="sidebar-col-top"><span>工程手记</span><span class="sidebar-count">1</span></span><span class="sidebar-col-sub">阶段里程碑与人机协作记录</span></a>
+          <a class="sidebar-collection is-index-col" href="/blog/zh/#storage-internals"><span class="sidebar-col-top"><span>存储内核深潜</span><span class="sidebar-count">1</span></span><span class="sidebar-col-sub">存储引擎与高基数内核拆解</span></a>
         </div>
       </div>
     </div>
@@ -68,20 +57,9 @@
     </div>
     <div class="sidebar-section">
       <p class="sidebar-section-label">专题合集</p>
-      <div class="sidebar-group">
-        <a class="sidebar-collection" href="/blog/zh/#engineering-log"><span>工程手记</span><span class="sidebar-count">1</span></a>
-        <ul class="sidebar-tree">
-          <li><a class="sidebar-post" href="/blog/zh/building-hourwing-with-ai/"><span class="sidebar-num">01</span><span class="sidebar-post-title">用 49 天和多代 AI 造时序库</span></a></li>
-          <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">v0.1.0 发版与防死循环复盘</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
-        </ul>
-      </div>
-      <div class="sidebar-group">
-        <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">1</span></a>
-        <ul class="sidebar-tree">
-          <li><a class="sidebar-post" href="/blog/zh/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
-          <li><span class="sidebar-post is-planned"><span class="sidebar-num">02</span><span class="sidebar-post-body"><span class="sidebar-post-title">分布式下推与告警新鲜度</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
-          <li><span class="sidebar-post is-planned"><span class="sidebar-num">03</span><span class="sidebar-post-body"><span class="sidebar-post-title">实体身份与 Churn 治理</span><span class="sidebar-planned-tag">筹备中</span></span></span></li>
-        </ul>
+      <div class="sidebar-index-list">
+        <a class="sidebar-collection is-index-col" href="/blog/zh/#engineering-log"><span class="sidebar-col-top"><span>工程手记</span><span class="sidebar-count">1</span></span><span class="sidebar-col-sub">阶段里程碑与人机协作记录</span></a>
+        <a class="sidebar-collection is-index-col" href="/blog/zh/#storage-internals"><span class="sidebar-col-top"><span>存储内核深潜</span><span class="sidebar-count">1</span></span><span class="sidebar-col-sub">存储引擎与高基数内核拆解</span></a>
       </div>
     </div>
   </aside>
@@ -105,14 +83,14 @@
           <span class="entry-sep" aria-hidden="true">·</span>
           <span class="entry-collection-pill">工程手记</span>
           <span class="entry-sep" aria-hidden="true">·</span>
-          <span class="entry-issue">第 1 期 · Day 1–49</span>
+          <span class="entry-issue">第 1 期（Day 1–49）</span>
         </div>
         <h2 class="entry-title"><a class="entry-title-link" href="/blog/zh/building-hourwing-with-ai/">用 49 天和多代 AI 一起做一个分布式时序库</a></h2>
         <p class="entry-summary">不是教程，也不是成功学。如实记录亲手测试 AI 在大型有状态系统上的能力边界，以及 49 天里换便宜模型走的弯路、撤回局部优化、排查“100% 假绿”与一上真实多节点 Kubernetes 集群立刻露出的三处短板。</p>
-        <p class="entry-note">定格于 Hourwing <code>v0.1.0</code> 冲刺前夜的第 1–49 天；文中单机 macOS 数据仅为开发期摸底，待独立 Linux 真机（ext4 / <code>fdatasync</code> / <code>cgroup v2</code>）复测；共享托管 Kubernetes 集群仅作多节点功能复验（有序滚动重启 262 批中 1 批 503 仍在按恢复门禁核查）。</p>
         <div class="entry-actions">
           <a class="post-cta" href="/blog/zh/building-hourwing-with-ai/">阅读全文 →</a>
           <a class="post-alt-lang" href="/blog/building-hourwing-with-ai/" hreflang="en" data-target-lang="en">Read in English</a>
+          <span class="entry-scope-tag">开发期手记</span>
         </div>
       </article>
 
@@ -126,50 +104,33 @@
         </div>
         <h2 class="entry-title"><a class="entry-title-link" href="/blog/zh/churn-memory/">高基数 Churn 为什么会拖垮时序库内存？</a></h2>
         <p class="entry-summary">活跃序列稳在 20 万、退役历史涨到 10 倍（200 万）时，怎样让常驻内存尽量只跟活跃集走？拆解五项不改盘上格式的内核机制、完整复盘五次真实工程返工，并与 VictoriaMetrics、Prometheus 单机 TSDB、Grafana Mimir 做逐项对照。</p>
-        <p class="entry-note">单机 macOS 开发期摸底，待独立 Linux 真机复测。主仓基线 <code>e90f052f</code> 轮换 ID 3×2h 长测未过（冷尾 <code>86.7 MiB</code> / 热尾 <code>154.7 MiB</code> &gt; <code>64 MiB</code> 目标）；隔离分支 <code>w1b-rotating-rss-20261223</code> 在 144 轮开发期自测中压至热 <code>37.5 MiB</code> / 冷 <code>40.8 MiB</code>，待正式 3×2h 与 Linux 真机验收。</p>
         <div class="entry-actions">
           <a class="post-cta" href="/blog/zh/churn-memory/">阅读全文 →</a>
           <a class="post-alt-lang" href="/blog/churn-memory/" hreflang="en" data-target-lang="en">Read in English</a>
+          <span class="entry-scope-tag">开发期摸底</span>
         </div>
       </article>
     </section>
 
     <section class="planned-section" aria-labelledby="planned-heading">
       <div class="planned-header">
-        <h2 id="planned-heading" class="planned-heading">筹备与规划</h2>
+        <h2 id="planned-heading" class="planned-heading">后续规划</h2>
       </div>
       <div class="planned-list">
         <div class="planned-row" data-collection="engineering-log">
-          <div class="planned-row-top">
-            <span class="entry-collection-pill">工程手记</span>
-            <span class="entry-sep" aria-hidden="true">·</span>
-            <span>第 2 期</span>
-            <span class="planned-badge">筹备中</span>
-          </div>
-          <h3 class="planned-title">v0.1.0 发版复盘：从单机摸底到 Linux 真机验收，以及怎么防止 AI 任务钻牛角尖</h3>
-          <p class="planned-summary">记录发版前从单机摸底切向 Linux 真机低噪验收、全盘巡检防多 Agent 局部死循环以及最终收口过程。</p>
+          <span class="planned-col">工程手记</span>
+          <span class="planned-title">第 2 期 · v0.1.0 发版复盘与防 AI 死循环</span>
+          <span class="planned-status">筹备中</span>
         </div>
-
         <div class="planned-row" data-collection="storage-internals">
-          <div class="planned-row-top">
-            <span class="entry-collection-pill">存储内核深潜</span>
-            <span class="entry-sep" aria-hidden="true">·</span>
-            <span>专题 02</span>
-            <span class="planned-badge">筹备中</span>
-          </div>
-          <h3 class="planned-title">高换代下的实时告警下推与强持久设计</h3>
-          <p class="planned-summary">拆解持续序列换代场景下的实时告警可见性、坚持 RF=2 WAL 同步确认前提下的存储端聚合下推机制，以及原生流式 PromQL 执行器取舍。</p>
+          <span class="planned-col">存储内核深潜</span>
+          <span class="planned-title">专题 02 · 高换代下的实时告警下推与强持久设计</span>
+          <span class="planned-status">筹备中</span>
         </div>
-
         <div class="planned-row" data-collection="storage-internals">
-          <div class="planned-row-top">
-            <span class="entry-collection-pill">存储内核深潜</span>
-            <span class="entry-sep" aria-hidden="true">·</span>
-            <span>专题 03</span>
-            <span class="planned-badge">筹备中</span>
-          </div>
-          <h3 class="planned-title">高基数 Churn 治理与实体化观测路线</h3>
-          <p class="planned-summary">把新增基数精确归因到具体的变化标签与业务线、在不盲目丢数据的前提下做配额防护，以及冷存与实体化观测演进思考。</p>
+          <span class="planned-col">存储内核深潜</span>
+          <span class="planned-title">专题 03 · 高基数 Churn 治理与实体化观测路线</span>
+          <span class="planned-status">筹备中</span>
         </div>
       </div>
     </section>

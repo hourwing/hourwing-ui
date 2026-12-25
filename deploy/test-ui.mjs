@@ -432,6 +432,95 @@ try {
     assert.ok(check.x < check.zx && check.right <= check.zx + 1e-6, 'Negative bar crossed zero axis: ' + JSON.stringify(check));
     assert.ok(check.tickDelta <= 2, '0% tick misaligned with SVG zero line: ' + JSON.stringify(check));
   }
+
+  // Site-wide 1280px / 76px pixel-locked frame & reader-first UX assertions at 1440x900
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const alignedPages = [
+    { path: '/', ready: '#modes', outer: 'main .wrap', kind: 'home' },
+    { path: '/blog/', ready: '.entry-row', outer: '.blog-shell', kind: 'index' },
+    { path: '/blog/zh/', ready: '.entry-row', outer: '.blog-shell', kind: 'index' },
+    { path: '/blog/building-hourwing-with-ai/', ready: '#workflow-viz', outer: '.article-shell', kind: 'article' },
+    { path: '/blog/zh/building-hourwing-with-ai/', ready: '#workflow-viz', outer: '.article-shell', kind: 'article' },
+    { path: '/blog/churn-memory/', ready: '#vis-bars .bar-row', outer: '.article-shell', kind: 'article' },
+    { path: '/blog/zh/churn-memory/', ready: '#vis-bars .bar-row', outer: '.article-shell', kind: 'article' },
+  ];
+  let refHeader = null;
+  let refBrandLeft = null;
+  for (const spec of alignedPages) {
+    await page.evaluate(() => localStorage.clear());
+    await page.goto(origin + spec.path);
+    await page.locator(spec.ready).first().waitFor();
+    const geom = await page.evaluate(outerSel => {
+      const box = sel => {
+        const el = document.querySelector(sel);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, width: r.width, height: r.height, top: r.top };
+      };
+      return {
+        header: box('.header-inner'),
+        brand: box('.site-header .brand'),
+        outer: box(outerSel),
+        footer: box('.site-footer'),
+      };
+    }, spec.outer);
+    assert.ok(geom.header && geom.brand && geom.outer && geom.footer,
+      'Missing frame elements on ' + spec.path + ': ' + JSON.stringify(geom));
+    assert.ok(Math.abs(geom.header.width - 1280) <= 1,
+      'Expected 1280px header width on ' + spec.path + ', got ' + geom.header.width);
+    assert.ok(Math.abs(geom.header.height - 76) <= 1,
+      'Expected 76px header height on ' + spec.path + ', got ' + geom.header.height);
+    if (!refHeader) {
+      refHeader = geom.header;
+      refBrandLeft = geom.brand.left;
+    } else {
+      for (const prop of ['left', 'right', 'width', 'height']) {
+        assert.ok(Math.abs(geom.header[prop] - refHeader[prop]) <= 1,
+          `.header-inner ${prop} drift on ${spec.path}: ${geom.header[prop]} vs ${refHeader[prop]}`);
+      }
+      assert.ok(Math.abs(geom.brand.left - refBrandLeft) <= 1,
+        `.site-header .brand left drift on ${spec.path}: ${geom.brand.left} vs ${refBrandLeft}`);
+    }
+    assert.ok(Math.abs(geom.outer.left - geom.header.left) <= 1,
+      `${spec.outer} left (${geom.outer.left}) != .header-inner left (${geom.header.left}) on ${spec.path}`);
+    assert.ok(Math.abs(geom.outer.right - geom.header.right) <= 1,
+      `${spec.outer} right (${geom.outer.right}) != .header-inner right (${geom.header.right}) on ${spec.path}`);
+    assert.ok(Math.abs(geom.footer.left - geom.header.left) <= 1,
+      `.site-footer left (${geom.footer.left}) != .header-inner left (${geom.header.left}) on ${spec.path}`);
+    assert.ok(Math.abs(geom.footer.right - geom.header.right) <= 1,
+      `.site-footer right (${geom.footer.right}) != .header-inner right (${geom.header.right}) on ${spec.path}`);
+
+    if (spec.kind === 'index') {
+      assert.equal(await page.locator('aside.blog-sidebar .sidebar-post').count(), 0,
+        'Blog index sidebar must not duplicate article list on ' + spec.path);
+      assert.equal(await page.locator('aside.blog-sidebar .is-planned').count(), 0,
+        'Blog index sidebar must not render planned placeholders on ' + spec.path);
+      assert.equal(await page.locator('.entry-note').count(), 0,
+        'Blog index must not render bulky .entry-note blocks on ' + spec.path);
+    } else if (spec.kind === 'article') {
+      assert.equal(await page.locator('aside.blog-sidebar .is-planned').count(), 0,
+        'Article sidebar must not render planned placeholders on ' + spec.path);
+      assert.equal(await page.locator('main.article-main .eyebrow').count(), 0,
+        'Redundant .eyebrow must be removed on ' + spec.path);
+      assert.equal(await page.locator('main.article-main .status-bar').count(), 0,
+        'Bulky .status-bar must be removed on ' + spec.path);
+      const firstH2Top = await page.locator('main.article-main section h2').first().evaluate(
+        el => el.getBoundingClientRect().top
+      );
+      assert.ok(firstH2Top < 780,
+        `First article section heading must appear above fold (<780px) on ${spec.path}, got ${firstH2Top}`);
+      const disclosure = page.locator('details.scope-disclosure');
+      assert.equal(await disclosure.count(), 1, 'Expected single .scope-disclosure on ' + spec.path);
+      assert.equal(await disclosure.evaluate(el => el.open), false,
+        '.scope-disclosure must be collapsed by default on ' + spec.path);
+      assert.ok(await disclosure.locator('.scope-body').isHidden());
+      await disclosure.locator('summary').click();
+      assert.equal(await disclosure.evaluate(el => el.open), true,
+        '.scope-disclosure must open when summary is clicked on ' + spec.path);
+      assert.ok(await disclosure.locator('.scope-body').isVisible());
+    }
+  }
+  await page.evaluate(() => localStorage.clear());
   await page.goto(origin + '/bench/');
   await page.locator('#stages tr').first().waitFor();
   assert.equal(await page.locator('#stages tr').count(), 7);
