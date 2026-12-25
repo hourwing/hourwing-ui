@@ -767,7 +767,7 @@ class PortalAndDeployHardeningTests(unittest.TestCase):
         sizes = {struct.unpack_from("BB", icon, 6 + 16 * index) for index in range(count)}
         self.assertTrue({(16, 16), (32, 32)} <= sizes)
 
-    def test_nginx_template_blocks_public_post_bench_run_and_allows_preview(self):
+    def test_nginx_template_disables_public_bench_routes(self):
         import subprocess
 
         repo_root = Path(__file__).resolve().parent
@@ -779,8 +779,9 @@ class PortalAndDeployHardeningTests(unittest.TestCase):
             text=True,
         ).stdout
         self.assertIn("listen 127.0.0.1:18080;", preview)
-        self.assertIn("location = /bench/api/run {\n        if ($request_method !~ ^(GET|POST)$) { return 405; }", preview)
-        self.assertIn('"http://127.0.0.1:18080" "http://127.0.0.1:18083";', preview)
+        self.assertNotIn("location = /bench", preview)
+        self.assertNotIn("/bench/api/run", preview)
+        self.assertIn("location / { return 404; }", preview)
 
         rendered_public = subprocess.run(
             ["bash", "-c", 'source "$1"; shift; render "$@"', "test", publish,
@@ -789,8 +790,9 @@ class PortalAndDeployHardeningTests(unittest.TestCase):
             capture_output=True,
             text=True,
         ).stdout
-        self.assertIn("location = /bench/api/run {\n        if ($request_method !~ ^(GET)$) { return 405; }", rendered_public)
-        self.assertNotIn("if ($request_method !~ ^(GET|POST)$) { return 405; }\n        if ($http_transfer_encoding", rendered_public)
+        self.assertNotIn("location = /bench", rendered_public)
+        self.assertNotIn("/bench/api/run", rendered_public)
+        self.assertIn("location / { return 404; }", rendered_public)
         self.assertIn('"192.0.2.1:443" 1;', rendered_public)
 
     def test_standalone_site_keeps_report_and_console_local(self):
@@ -820,46 +822,24 @@ class PortalAndDeployHardeningTests(unittest.TestCase):
                 finally:
                     conn.close()
 
-    def test_portal_keeps_historical_comparisons_out_of_the_expansion_report(self):
+    def test_portal_keeps_outdated_benchmarks_and_comparisons_removed(self):
         root = Path(__file__).resolve().parent
         for filename in ("portal.html", "portal.js", "index.html", "evolution.js"):
             text = (root / filename).read_text(encoding="utf-8")
-            for stale in ("/g7/", "nav_monitor", "429.7k/s", "55.08 ms"):
-                self.assertNotIn(stale, text)
-            if filename == "portal.html":
-                before, marker, rest = text.partition('id="victoriametrics"')
-                comparison, end, after = rest.partition("</section>")
-                self.assertTrue(marker and end)
-                for evidence in ("Historical benchmarks", "VictoriaMetrics", "cfe1161",
-                                 "010184a1", "0.346×", "1.104×", "v1.158.0", "529,467", "429,733",
-                                 "504,267", "574,667", "2026-12-13-product-path-disk-bytes.md",
-                                 "2026-12-08-m1-g7-v8-compaction-throughput-and-cvm-readiness.md"):
-                    self.assertIn(evidence, comparison)
-                self.assertNotIn('id="results"', comparison)
-                self.assertNotIn("/bench/api/evolution", comparison)
-                lead, marker, rest = before.partition('id="history"')
-                history, end, tail = rest.partition("</section>")
-                self.assertTrue(marker and end)
-                for evidence in ("VictoriaMetrics", "8d8dd6b8", "v1.158.0", "200,000",
-                                 "2 million", "storage-process RSS", "both logs to sync"):
-                    self.assertIn(evidence, history)
-                self.assertNotIn("/bench/api/evolution", history)
-                self.assertEqual(before.count("2026-12-18-w1-churn-baseline.md#"), 3)
-                rate_part, marker, rest = tail.partition('id="alerting"')
-                alerting, end, post_alert = rest.partition("</section>")
-                self.assertTrue(marker and end)
-                for evidence in ("VictoriaMetrics", "72bd7033", "v1.158.0", "3.37",
-                                 "3,921.85", "99.07%", "2026-12-20-w3-churn-alerts.md",
-                                 "syncs both WALs", "/internal/force_flush"):
-                    self.assertIn(evidence, alerting)
-                self.assertNotIn("/bench/api/evolution", alerting)
-                text = lead + rate_part + post_alert + after
-            for stale in ("VictoriaMetrics", "529,467", "429,733"):
+            for stale in ("/g7/", "nav_monitor", "429.7k/s", "55.08 ms", "VictoriaMetrics", "529,467", "429,733"):
                 self.assertNotIn(stale, text)
         portal = (root / "portal.html").read_text(encoding="utf-8")
-        self.assertIn('href="/console/#query"', portal)
-        self.assertIn('href="/bench/api/evolution"', portal)
-        self.assertIn('id="results" hidden', portal)
+        portal_js = (root / "portal.js").read_text(encoding="utf-8")
+        for removed in (
+            'id="scale"', 'id="history"', 'id="alerting"', 'id="compare"',
+            'id="memory"', 'id="victoriametrics"', 'id="results"', 'id="bench-error"',
+            'href="/bench/"', 'href="/console/"', 'href="/console/#query"', 'href="/grafana/"',
+            '/bench/api/evolution', '240885db',
+        ):
+            self.assertNotIn(removed, portal)
+            self.assertNotIn(removed, portal_js)
+        self.assertIn('href="/blog/"', portal)
+        self.assertIn('data-blog-link', portal)
         self.assertIn('data-command="launch"', portal)
         self.assertNotIn("docker compose stop -t 0", portal)
 

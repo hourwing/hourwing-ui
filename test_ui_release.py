@@ -114,16 +114,19 @@ class HttpScopeTest(unittest.TestCase):
             "@PORT@", "80").replace("@HOST@", "192.0.2.1").replace("@ORIGIN@", "http://192.0.2.1")
         self.dump = f"# configuration file {LIVE}:\n" + self.config
 
-    def test_verifier_checks_benchmark_post_for_each_origin_and_mode(self):
+    def test_verifier_checks_benchmark_routes_disabled(self):
         verify = runpy.run_path(str(ROOT / "deploy/verify-http.py"))["verify_benchmark_methods"]
-        for preview, host, expected in ((True, "127.0.0.1:18080", [403, 403, 400]),
-                                        (False, "192.0.2.1", [405, 405, 405])):
+        for preview, host in ((True, "127.0.0.1:18080"), (False, "192.0.2.1")):
             with self.subTest(preview=preview):
                 http = Mock(host=host)
                 verify(http, preview)
+                gets = [c for c in http.request.call_args_list if "body" not in c.kwargs and "method" not in c.kwargs]
+                self.assertIn("/bench/", [c.args[0] for c in gets])
+                self.assertIn("/bench/api/evolution", [c.args[0] for c in gets])
+                self.assertTrue(all(c.kwargs["expect"] == 404 for c in gets))
                 posts = [c for c in http.request.call_args_list if "body" in c.kwargs]
                 self.assertEqual([c.kwargs["origin"] for c in posts], [None, "http://unexpected.invalid", "http://" + host])
-                self.assertEqual([c.kwargs["expect"] for c in posts], expected)
+                self.assertEqual([c.kwargs["expect"] for c in posts], [404, 404, 404])
                 self.assertTrue(all(c.args == ("/bench/api/run",) and c.kwargs["body"] == "[]" for c in posts))
 
         refused = subprocess.run([sys.executable, "-B", ROOT / "deploy/verify-http.py", "127.0.0.1",
@@ -154,6 +157,8 @@ class HttpScopeTest(unittest.TestCase):
         self.assertIn('location = /r/hourwing-internal/api/v1/query {\n'
                       '        if ($request_method != GET) { return 405; }', preview)
         self.assertIn('status/(?:cluster|buildinfo|', preview)
+        self.assertNotIn("location = /bench", preview)
+        self.assertNotIn("/bench/api/evolution", preview)
 
     def test_fixed_host_http_and_independent_tls_site(self):
         check_active(self.dump + "\n# configuration file /etc/nginx/preview.conf:\n"

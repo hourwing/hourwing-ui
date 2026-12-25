@@ -131,8 +131,6 @@ def verify_static(http):
             if name.endswith(".html"):
                 require(headers.get("Content-Security-Policy") == STRICT_CSP, f"Blog CSP mismatch: {route}")
     redirect(http, "/graph?g0.expr=up", "/query?g0.expr=up", 302)
-    redirect(http, "/user/index.html", "/bench/", 302)
-    redirect(http, "/bench", "/bench/", 308)
     html = (STATIC_UI / "index.html").read_bytes()
     require(b"<title>Prometheus" in html and b"/user/index.html" in html, "Original Prometheus UI or Consoles link missing")
     for page in (*PAGES, "/tsdb-status"):
@@ -169,15 +167,20 @@ def verify_static(http):
             "native_consoles": True, "native_routes": len(PAGES), "native_tsdb_direct_and_refresh": True}
 
 
-def verify_benchmark_methods(http, loopback_preview):
-    # The backend rejects a JSON array before starting any work, even if the
-    # public method filter or preview origin mapping regresses.
+BENCH_DISABLED_PATHS = (
+    "/bench", "/bench/", "/bench/live.css", "/bench/evolution.js",
+    "/bench/api/evolution", "/bench/api/run",
+    "/bench/report-2026-11-24.html", "/bench/evolution.html",
+)
+
+
+def verify_benchmark_methods(http, loopback_preview=False):
+    # Public /bench/* routes are disabled and must return 404 across methods/origins.
+    for path in BENCH_DISABLED_PATHS:
+        http.request(path, expect=404)
     for origin in (None, "http://unexpected.invalid", f"http://{http.host}"):
-        expected = 405
-        if loopback_preview:
-            expected = 400 if origin == f"http://{http.host}" else 403
-        http.request("/bench/api/run", body="[]", content_type="application/json", origin=origin, expect=expected)
-    http.request("/bench/api/run", method="PUT", expect=405)
+        http.request("/bench/api/run", body="[]", content_type="application/json", origin=origin, expect=404)
+    http.request("/bench/api/run", method="PUT", expect=404)
 
 
 def verify_routes(http, loopback_preview):
@@ -185,26 +188,6 @@ def verify_routes(http, loopback_preview):
     http.request("/-/ready")
     feature_api = http.data("/api/v1/features")["api"]
     require(feature_api.get("admin") is False, "Prometheus admin controls must be disabled")
-    bench, headers = http.request("/bench/")
-    require(bench == (SOURCE / "index.html").read_bytes(), "Benchmark page does not match this release")
-    require(b"<title>Hourwing Benchmarks" in bench and b'src="evolution.js"' in bench and b'href="live.css"' in bench,
-            "Benchmark page or its relative asset URLs are missing")
-    require(b'id="comparison-panel"' in bench and b'id="timeline-panel"' in bench and b'href="../grafana/"' in bench and b'href="../console/"' in bench,
-            "Benchmark report panels or Grafana/Console links missing")
-    require(headers.get("Content-Security-Policy") == STRICT_CSP, "Benchmark page CSP mismatch")
-    redirect(http, "/bench/report-2026-11-24.html", "/bench/", 302)
-    redirect(http, "/bench/evolution.html", "/bench/", 302)
-    for filename in ("live.css", "evolution.js"):
-        asset, _ = http.request("/bench/" + filename)
-        require(asset == (SOURCE / filename).read_bytes(), "Benchmark asset does not match this release")
-    evolution = http.data("/bench/api/evolution")
-    require(evolution == json.loads((SOURCE / "evolution.json").read_bytes())
-            and evolution.get("schema_version") == 2
-            and [stage["nodes"] for stage in evolution["stages"]] == [3, 4, 4, 5, 5, 6, 6]
-            and evolution["acknowledged_points"] == evolution["verified_points"],
-            "Online expansion measurements do not match this release")
-    run = http.data("/bench/api/run")
-    require(run["state"] in BENCH_STATES, "Benchmark executor is unavailable")
 
     http.request("/", host="unexpected.invalid", expect=403)
     if http.port == 80:
@@ -221,7 +204,7 @@ def verify_routes(http, loopback_preview):
     ):
         http.request(path, expect=404)
     http.request("/bench/api/sample", method="POST", expect=404)
-    return {**proof, "bench_assets_and_status": True, "prometheus_admin_disabled": True,
+    return {**proof, "bench_disabled": True, "prometheus_admin_disabled": True,
             "host_and_origin_checks": True, "internal_endpoints_filtered": True}
 
 
@@ -392,19 +375,24 @@ def rollback_target(directory, releases):
         path = Path(value.strip().strip('"')).resolve()
         require(any(parent == path or parent in path.parents for parent in (release, source)),
                 f"Rollback static path differs from service release {release.name}: {path}")
-    return release, Http(bind, 80, host), "proxy_pass http://127.0.0.1:19090;" in config
+    legacy_proxy = "proxy_pass http://127.0.0.1:19090;" in config
+    has_bench = legacy_proxy or "location = /bench/" in config
+    return release, Http(bind, 80, host), legacy_proxy, has_bench
 
 
-def verify_rollback_routes(release, http, legacy_proxy):
-    files = {"/bench/": "index.html", "/bench/live.css": "live.css"}
+def verify_rollback_routes(release, http, legacy_proxy, has_bench=True):
+    files = {}
+    if has_bench:
+        files.update({"/bench/": "index.html", "/bench/live.css": "live.css"})
     if (release / "portal.html").is_file():
         files.update({"/": "portal.html", "/portal.css": "portal.css", "/portal.js": "portal.js"})
     else:
         redirect(http, "/", "/query", 302)
-    if (release / "evolution.json").is_file():
-        files.update({"/bench/evolution.js": "evolution.js", "/bench/api/evolution": "evolution.json"})
-    else:
-        files.update({"/bench/live.js": "live.js", "/bench/api/benchmarks": "benchmarks.json"})
+    if has_bench:
+        if (release / "evolution.json").is_file():
+            files.update({"/bench/evolution.js": "evolution.js", "/bench/api/evolution": "evolution.json"})
+        else:
+            files.update({"/bench/live.js": "live.js", "/bench/api/benchmarks": "benchmarks.json"})
     if (release / "console.html").is_file():
         files.update(CONSOLE_ROUTES)
     if (release / "blog/index.html").is_file():
@@ -412,7 +400,7 @@ def verify_rollback_routes(release, http, legacy_proxy):
         if b'/blog/building-hourwing-with-ai/' in (release / "blog/index.html").read_bytes():
             files.update(BLOG_POST00_ROUTES)
     dated = "report-2026-11-24.html"
-    if (release / dated).is_file():
+    if has_bench and (release / dated).is_file():
         files["/bench/" + dated] = dated
     if legacy_proxy:
         upstream, _ = Http("127.0.0.1", 19090, "127.0.0.1:19090").request("/query")
@@ -434,7 +422,11 @@ def verify_rollback_routes(release, http, legacy_proxy):
     for route, filename in files.items():
         content, _ = http.request(route)
         require(content == (release / filename).read_bytes(), f"Rollback route differs from {release.name}: {route}")
-    require(http.data("/bench/api/run").get("state") in BENCH_STATES, "Rollback benchmark service is unavailable")
+    if has_bench:
+        require(http.data("/bench/api/run").get("state") in BENCH_STATES, "Rollback benchmark service is unavailable")
+    else:
+        http.request("/bench/", expect=404)
+        http.request("/bench/api/evolution", expect=404)
 
 
 def rollback_main(argv):

@@ -6,12 +6,6 @@ map $http_host $hourwing_host_@MODE@ {
     "@HOST@:443" 1;
 }
 
-map $http_origin $hourwing_bench_origin_@MODE@ {
-    default invalid;
-    "" "";
-    "@ORIGIN@" "http://127.0.0.1:@BENCH_PORT@";
-}
-
 server {
     listen @LISTEN@:@PORT@ default_server;
     server_name "";
@@ -283,57 +277,6 @@ server {
         proxy_buffering off;
         proxy_read_timeout 3m;
         proxy_pass http://127.0.0.1:19381;
-    }
-
-    # Prometheus uses user-assets/index.html for its native Consoles link.
-    location = /user/index.html { return 302 /bench/; }
-    location = /bench { return 308 /bench/; }
-    location = /bench/report-2026-11-24.html { return 302 /bench/; }
-    location = /bench/evolution.html { return 302 /bench/; }
-
-    location = /bench/ {
-        if ($request_method != GET) { return 405; }
-        types { text/html html; }
-        add_header Cache-Control no-cache;
-        add_header X-Content-Type-Options nosniff;
-        add_header Referrer-Policy no-referrer;
-        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
-        root "@REPORT_ROOT@";
-        try_files /index.html =404;
-    }
-
-    location = /bench/live.css {
-        if ($request_method != GET) { return 405; }
-        types { text/css css; }
-        add_header Cache-Control no-cache;
-        add_header X-Content-Type-Options nosniff;
-        alias "@REPORT_ROOT@/live.css";
-    }
-
-    location = /bench/evolution.js {
-        if ($request_method != GET) { return 405; }
-        types { text/javascript js; }
-        add_header Cache-Control no-cache;
-        add_header X-Content-Type-Options nosniff;
-        alias "@REPORT_ROOT@/evolution.js";
-    }
-
-    location = /bench/api/evolution {
-        if ($request_method != GET) { return 405; }
-        default_type application/json;
-        add_header Cache-Control no-cache;
-        add_header X-Content-Type-Options nosniff;
-        alias "@REPORT_ROOT@/evolution.json";
-    }
-
-    location = /bench/api/run {
-        if ($request_method !~ ^(@BENCH_RUN_METHODS@)$) { return 405; }
-        if ($http_transfer_encoding != "") { return 415; }
-        client_max_body_size 256;
-        proxy_set_header Host 127.0.0.1:@BENCH_PORT@;
-        proxy_set_header Origin $hourwing_bench_origin_@MODE@;
-        proxy_set_header Content-Type $http_content_type;
-        proxy_pass http://127.0.0.1:@BENCH_PORT@/api/run;
     }
 
     location / { return 404; }

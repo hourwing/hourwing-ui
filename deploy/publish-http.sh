@@ -56,18 +56,17 @@ load_nginx() {
 wait_for_routes() {
     local attempt url="http://$1:$2"
     local -a fetch=(curl --noproxy '*' --fail --silent --max-time 3 --header "Host: $3")
-    "${fetch[@]}" --retry 5 --retry-all-errors --retry-delay 1 --output /dev/null "$url/bench/api/run" || return 1
+    "${fetch[@]}" --retry 5 --retry-all-errors --retry-delay 1 --output /dev/null "$url/" || return 1
     for attempt in {1..6}; do
         # A successful reload can return while old workers still handle new connections.
         if "${fetch[@]}" "$url/" | cmp -s - "$deploy/../portal.html" &&
             "${fetch[@]}" --dump-header - --output /dev/null "$url/query" | grep -iq '^Cache-Control: no-cache' &&
-            "${fetch[@]}" "$url/bench/" | cmp -s - "$deploy/../index.html" &&
-            "${fetch[@]}" "$url/bench/api/evolution" | cmp -s - "$deploy/../evolution.json"; then
+            "${fetch[@]}" "$url/console/" | cmp -s - "$deploy/../console.html"; then
             return 0
         fi
         sleep 1
     done
-    echo 'Nginx did not serve the expected query route and benchmark report files' >&2
+    echo 'Nginx did not serve the expected portal, query, and console routes' >&2
     return 1
 }
 

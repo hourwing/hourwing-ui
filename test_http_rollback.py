@@ -101,13 +101,14 @@ ln -sfn "$release" "$base/ui-current"
         install.chmod(0o755)
 
     def response(self, host, route):
+        active = (self.base / "workers.conf").read_text()
+        has_bench = PROXY in active or "location = /bench/" in active
         if route == "/bench/api/run":
-            return 200, None, b'{"state":"idle"}'
+            return (200, None, b'{"state":"idle"}') if has_bench else (404, None, b"")
         if host == "127.0.0.1:19090":
             return 200, None, b"<title>Prometheus legacy</title>"
         if host != VHOST:
             return 403, None, b""
-        active = (self.base / "workers.conf").read_text()
         if PROXY in active:
             if route == "/":
                 return 302, "/query", b""
@@ -117,9 +118,12 @@ ln -sfn "$release" "$base/ui-current"
             names = {"/bench/": "index.html", "/bench/api/benchmarks": "benchmarks.json"}
             path = root / names.get(route, route.removeprefix("/bench/"))
         else:
+            if route.startswith("/bench") and not has_bench:
+                return 404, None, b""
             root = Path(re.search(r'^\s*root "(.+)/prometheus-ui";', active, re.M)[1])
-            names = {"/": "portal.html", "/console/": "console.html", "/query": "prometheus-ui/index.html", "/bench/": "index.html",
-                     "/bench/api/evolution": "evolution.json"}
+            names = {"/": "portal.html", "/console/": "console.html", "/query": "prometheus-ui/index.html"}
+            if has_bench:
+                names.update({"/bench/": "index.html", "/bench/api/evolution": "evolution.json"})
             path = root / names.get(route, route.split("/")[-1])
             if not path.is_file():
                 path = root / "prometheus-ui" / route.lstrip("/")
@@ -165,7 +169,11 @@ publish_http "$@"
         self.assertEqual(self.current.readlink(), target)
         self.assertEqual(self.dropin.read_text(), dropin(target))
         self.assertEqual((self.base / "process").read_text().strip(), str(target))
-        self.assertEqual(self.response(VHOST, "/bench/")[2], (target / "index.html").read_bytes())
+        if target == self.old:
+            self.assertEqual(self.response(VHOST, "/bench/")[2], (target / "index.html").read_bytes())
+        else:
+            self.assertEqual(self.response(VHOST, "/")[2], (target / "portal.html").read_bytes())
+            self.assertEqual(self.response(VHOST, "/bench/")[0], 404)
         self.assertEqual((self.base / "live.conf").read_bytes(), (self.base / "workers.conf").read_bytes())
 
     def activate(self):

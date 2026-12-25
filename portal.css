@@ -66,7 +66,7 @@ body[data-standalone] .site-nav a[href*="grafana/"], body[data-standalone] .graf
 @media (max-width: 750px) {
   .header-inner { flex-wrap: wrap; gap: 0; padding-top: 8px; }
   .site-header .brand { font-size: 21px; }
-  .site-nav { width: 100%; order: 3; gap: 6px; justify-content: space-between; }
+  .site-nav { width: 100%; order: 3; gap: 20px; justify-content: flex-start; }
   .site-nav a { font-size: 13px; padding: 10px 0 12px; }
   .tools .repo { border: 0; padding: 9px 2px; }
   .tools .repo span { display: none; }
@@ -269,6 +269,7 @@ code { user-select: all; }
 .outcomes strong { display: block; font-weight: 550; font-size: clamp(25px, 2.7vw, 40px); letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
 .notes { margin-top: 20px; }
 .deeper, .site-footer { border-top: 1px solid var(--border); }
+.start + .deeper { border-top: 0; }
 details + details { border-top: 1px solid var(--border); }
 summary { list-style: none; padding: 20px 0; display: flex; align-items: center; justify-content: space-between; gap: 20px; color: var(--ink); cursor: pointer; font-weight: 570; font-size: 18px; }
 summary::-webkit-details-marker { display: none; }

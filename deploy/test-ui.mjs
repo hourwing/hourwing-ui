@@ -48,6 +48,7 @@ try {
   let polls = 0;
   let terminalState = 'completed';
   let evolution = data;
+  let evolutionRequests = 0;
   const routeHandler = async route => {
     const req = route.request();
     const url = new URL(req.url());
@@ -107,6 +108,7 @@ try {
         return route.fulfill({ contentType: 'text/html', body: '<title>Grafana fixture</title>' });
       }
       if (url.pathname === '/bench/api/evolution') {
+        evolutionRequests++;
         return evolution ? route.fulfill({ json: evolution }) : route.fulfill({ status: 503, body: '' });
       }
       if (url.pathname === '/bench/api/run') {
@@ -126,122 +128,50 @@ try {
   };
   await context.route('**/*', routeHandler);
   await page.goto(origin);
+  await page.locator('#modes').waitFor();
   assert.ok(await page.locator('#site-filings').isHidden());
-  const paths = ['/','/bench/','/console/','/blog/','/grafana/'];
-  await page.locator('#results').waitFor();
+  assert.equal(evolutionRequests, 0, 'Homepage must not fetch /bench/api/evolution');
+  const publicNavPaths = ['/', '/blog/'];
+  const consolePaths = ['/', '/bench/', '/console/', '/blog/', '/grafana/'];
+  const nav = page.locator('header nav');
+  assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicNavPaths);
+  const heroBlogCta = page.locator('.hero a.button[data-blog-link]');
+  assert.equal(await heroBlogCta.getAttribute('href'), '/blog/');
+  assert.equal(await heroBlogCta.textContent(), 'Read the Blog');
+  for (const removed of ['#scale', '#history', '.rate', '#alerting', '#compare', '#memory', '#victoriametrics', '#results', '#bench-error']) {
+    assert.equal(await page.locator(removed).count(), 0, 'Outdated section must be removed: ' + removed);
+  }
   assert.deepEqual(await page.locator('#modes h2').allTextContents(), ['Single node', 'Cluster']);
   assert.match(await page.locator('#modes a').first().getAttribute('href'), /#single-node-mode$/);
   assert.equal(await page.locator('#modes a').last().getAttribute('href'), '#quickstart');
   assert.match(await page.locator('.mode-note').textContent(), /cannot convert/);
   assert.equal(await page.locator('.hero #simulate').count(), 0);
-  assert.deepEqual(await page.locator('#scale dd').allTextContents(), ['10,000,000', '2.10 GiB', '20,000,000']);
-  assert.match(await page.locator('#rate-title').textContent(), /80,000/);
-  const alerting = page.locator('#alerting');
-  const expectAlerting = async (kind, numbers) => {
-    const selected = alerting.locator('[aria-pressed="true"]');
-    assert.equal(await selected.getAttribute('aria-controls'), 'alert-' + kind);
-    assert.equal(await alerting.locator('table:visible').count(), 1);
-    assert.deepEqual(await alerting.locator('table:visible td').allTextContents(), numbers);
-    assert.match(await alerting.locator('a:visible').getAttribute('href'),
-      /^https:\/\/github\.com\/hourwing\/hourwing\/blob\/[0-9a-f]{40}\/docs\/evidence\/2026-12-20-w3-churn-alerts\.md$/);
-  };
-  await expectAlerting('freshness', ['3.37', '3,921.85', '6.07', '7,650.89', '9.97', '3,950.17', '100.0%', '0.0%', '0 / 60', '60 / 60']);
-  await alerting.getByRole('button', { name: 'Pushdown' }).click();
-  await expectAlerting('pushdown', ['0.46', '49.71', '2.67', '13.99', '2.82', '27.57', '2.87', '11.79', '+0.78%', '+1.03%']);
-  await page.locator('#lang-toggle').click();
-  assert.match(await alerting.locator('caption:visible').textContent(), /分布式告警下推/);
-  await alerting.getByRole('button', { name: '新鲜度' }).click();
-  assert.match(await alerting.locator('caption:visible').textContent(), /每轮 20% 序列更替/);
-  await page.locator('#lang-toggle').click();
-  await expectAlerting('freshness', ['3.37', '3,921.85', '6.07', '7,650.89', '9.97', '3,950.17', '100.0%', '0.0%', '0 / 60', '60 / 60']);
-  const growth = page.locator('#history');
-  const expectGrowth = async (period, values) => {
-    assert.equal(await growth.locator('[aria-pressed="true"]').getAttribute('data-period'), period);
-    assert.deepEqual(await growth.locator('strong').allTextContents(), values.map(n => '+' + n.toFixed(2) + '%'));
-    const bars = await growth.locator('rect').evaluateAll(rects => rects.map(r => parseFloat(r.getAttribute('width'))));
-    assert.deepEqual(bars, values.map(n => n / 200 * 100));
-  };
-  await expectGrowth('day', [12.10, 156.28]);
-  await growth.locator('[data-period=days]').click();
-  await expectGrowth('days', [14.46, 152.05]);
-  for (const [index, values] of [[6.28, 152.65], [14.46, 146.19], [18.55, 152.05]].entries()) {
-    await growth.locator('select').selectOption(String(index));
-    await expectGrowth('days', values);
+  const faqText = await page.locator('.faq').textContent();
+  for (const staleClaim of ['240885db', '5.87', '10.4×', '0-refusal', 'ten million']) {
+    assert.ok(!faqText.includes(staleClaim), 'Stale FAQ claim should be removed: ' + staleClaim);
   }
-  await page.locator('#lang-toggle').click();
-  await expectGrowth('days', [18.55, 152.05]);
-  assert.equal(await growth.locator('option:checked').textContent(), '第 3 轮');
-  await growth.locator('[data-period=day]').click();
-  for (const [index, values] of [[3.61, 130.02], [15.48, 165.64], [12.10, 156.28]].entries()) {
-    await growth.locator('select').selectOption(String(index));
-    await expectGrowth('day', values);
-  }
-  await growth.locator('select').selectOption('median');
-  await page.locator('#lang-toggle').click();
-  await expectGrowth('day', [12.10, 156.28]);
-  const comparison = page.locator('#victoriametrics');
-  const expectComparison = async (kind, numbers) => {
-    const selected = comparison.locator('[aria-pressed="true"]');
-    assert.equal(await selected.getAttribute('aria-controls'), 'compare-' + kind);
-    assert.equal(await comparison.locator('table:visible').count(), 1);
-    assert.deepEqual(await comparison.locator('table:visible td').allTextContents(), numbers);
-    assert.match(await comparison.locator('a:visible').getAttribute('href'),
-      /^https:\/\/github\.com\/hourwing\/hourwing\/blob\/main\/docs\/evidence\/2026-12-/);
-  };
-  await expectComparison('ingest', ['529,467', '429,733', '504,267', '574,667', '301.9', '3,462.9', '4.28', '4.90']);
-  await comparison.getByRole('button', { name: 'Isolation' }).click();
-  await expectComparison('tenants', ['12.86', '55.08', '13.79', '55.41', '16.08', '1.30', '20.60', '2.81']);
-  await comparison.getByRole('button', { name: 'Disk' }).click();
-  const disk = ['1.01', '2.37', '46.4', '134.1', '148.8', '134.8', '4.04', '5.88'];
-  await expectComparison('disk', disk);
-  const memoryRows = page.locator('#memory-rows tr');
-  const checkMemory = async (mode, last) => {
-    assert.equal(await page.locator('[data-memory][aria-pressed="true"]').getAttribute('data-memory'), mode);
-    assert.equal(await memoryRows.count(), 6);
-    assert.equal(await memoryRows.last().locator('th').textContent(), last);
-    const change = await page.locator('#memory-change').textContent();
-    assert.ok(change.includes(mode === 'cluster' ? '194.61' : '83.86'));
-    assert.equal((change.match(/[+-]\d+\.\d%/g) || []).length, 2);
-    assert.match(change, (await page.locator('html').getAttribute('lang')) === 'zh-CN' ? /写入吞吐/ : /Write throughput/);
-    for (const line of await memoryRows.evaluateAll(rows => rows.map(row => ({
-      values: [...row.querySelectorAll('td:not(:has(svg))')].map(cell => Number(cell.textContent)),
-      widths: [...row.querySelectorAll('rect')].map(rect => parseFloat(rect.getAttribute('width')))
-    })))) {
-      for (const pair of [line.values, line.widths]) {
-        assert.equal(pair.length, 2);
-        assert.ok(pair[1] >= pair[0] && pair[0] > 0);
-      }
-      assert.ok(line.widths[1] <= 100);
-    }
-  };
-  await checkMemory('single', '3,147,776');
-  await page.locator('[data-memory="cluster"]').click();
-  await checkMemory('cluster', '788,480');
-  assert.match(await page.locator('#memory-caption').textContent(), /three local processes/);
+  assert.equal(await page.locator('.faq a[href="https://github.com/hourwing/hourwing/blob/main/ROADMAP.md"]').count(), 2);
   assert.equal(await page.locator('#ack-code').textContent(), 'HTTP 204');
   await page.locator('#simulate').click();
   assert.equal(await page.locator('#ack-code').textContent(), 'HTTP 503');
   await page.locator('#lang-toggle').click();
+  assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), ['/', '/blog/zh/']);
+  assert.equal(await heroBlogCta.getAttribute('href'), '/blog/zh/');
+  assert.equal(await heroBlogCta.textContent(), '阅读博客');
   assert.deepEqual(await page.locator('#modes h2').allTextContents(), ['单机版', '集群版']);
   assert.match(await page.locator('.mode-note').textContent(), /不能原地/);
-  await checkMemory('cluster', '788,480');
-  assert.match(await page.locator('#memory-caption').textContent(), /三个进程/);
-  await expectComparison('disk', disk);
-  assert.match(await comparison.locator('caption:visible').textContent(), /固定序列配对实测.*两份副本合计占用（2026-12-20）/);
-  await comparison.getByRole('button', { name: '写入' }).click();
-  assert.match(await comparison.locator('caption:visible').textContent(), /200 万活跃序列/);
-  await page.locator('[data-memory="single"]').click();
-  await checkMemory('single', '3,147,776');
   assert.match(await page.locator('#ack-status').textContent(), /无法确认/);
   await page.locator('#simulate').click();
   await page.locator('#lang-toggle').click();
+  assert.equal(await heroBlogCta.getAttribute('href'), '/blog/');
   await page.locator('[data-step=query]').click();
   assert.match(await page.locator('pre:visible').textContent(), /job="hourwing-cluster"/);
   await page.locator('[data-step=stop]').click();
   assert.equal(await page.locator('pre:visible').textContent(), 'docker compose stop');
-  const nav = page.locator('header nav');
-  assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), paths);
-  await nav.locator('a[href="/console/"]').click();
+  await heroBlogCta.click();
+  await page.waitForURL(origin + '/blog/');
+  assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicNavPaths);
+  await page.goto(origin + '/console/');
   await page.locator('#health-pill', { hasText: 'Healthy' }).waitFor();
   await page.locator('#host-spec-bar').getByText('Cluster offline-test', { exact: true }).waitFor();
   await page.locator('#auto-refresh').uncheck();
@@ -316,7 +246,7 @@ try {
   await page.locator('#console-lang-toggle').click();
   await page.locator('.views a[href="#query"]').click();
   await page.locator('#query-tbody').getByText('hourwing_self_up', { exact: true }).waitFor();
-  assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), paths);
+  assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), consolePaths);
   await page.locator('#console-lang-toggle').click();
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
   assert.equal(await page.locator('#console-title').textContent(), 'offline-test');
@@ -353,6 +283,7 @@ try {
   await page.locator('.post-card.featured a.post-cta[href="/blog/building-hourwing-with-ai/"]').click();
   await page.waitForURL(origin + '/blog/building-hourwing-with-ai/');
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicNavPaths);
   for (const pane of ['split', 'team', 'early']) {
     await page.locator(`#workflow-viz .viz-tabs button[data-pane="${pane}"]`).click();
     assert.equal(await page.locator(`#workflow-viz .viz-tabs button[data-pane="${pane}"]`).getAttribute('aria-pressed'), 'true');
@@ -361,6 +292,7 @@ try {
   await page.locator('.tools .lang-btn').click();
   await page.waitForURL(origin + '/blog/zh/building-hourwing-with-ai/');
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
+  assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), ['/', '/blog/zh/']);
   for (const pane of ['split', 'team', 'early']) {
     await page.locator(`#workflow-viz .viz-tabs button[data-pane="${pane}"]`).click();
     assert.equal(await page.locator(`#workflow-viz .viz-tabs button[data-pane="${pane}"]`).getAttribute('aria-pressed'), 'true');
@@ -372,6 +304,7 @@ try {
   await page.waitForURL(origin + '/blog/');
   await page.locator('.tools .lang-btn').click();
   await page.waitForURL(origin + '/blog/zh/');
+  assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), ['/', '/blog/zh/']);
   await page.locator('.post-card.featured a.post-cta[href="/blog/zh/building-hourwing-with-ai/"]').waitFor();
   await page.locator('.post-card.featured a.post-cta[href="/blog/zh/churn-memory/"]').waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
@@ -379,10 +312,12 @@ try {
   await page.waitForURL(origin + '/blog/zh/churn-memory/');
   await page.locator('#vis-bars .bar-row').first().waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
+  assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), ['/', '/blog/zh/']);
   await page.locator('.tools .lang-btn').click();
   await page.waitForURL(origin + '/blog/churn-memory/');
   await page.locator('#vis-bars .bar-row').first().waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicNavPaths);
   // Verify T1–T5 interactive tabs and B1a/B1b signed bar zero-axis & tick alignment
   await page.locator('[data-viz="t1"] .viz-tabs button[data-pane="hashmap"]').click();
   assert.ok(await page.locator('[data-viz="t1"] .viz-pane[data-pane="hashmap"]').isVisible());
@@ -446,20 +381,8 @@ try {
   await page.locator('#bench-lang-toggle').click();
   assert.equal(requests.length, submitted);
   assert.equal(polls, previousPolls);
-  await page.goto(origin);
-  evolution = structuredClone(data);
-  evolution.during_joins.write.p99_ms = 207.4;
-  await page.reload();
-  for (const language of ['en', 'zh']) {
-    await page.getByText('207.40 ms', { exact: true }).waitFor();
-    assert.equal(await page.locator('#verified').textContent(), data.verified_points.toLocaleString('en-US'));
-    await page.locator('#lang-toggle').click();
-  }
   for (const missing of [null, { ...data, schema_version: 1 }, { ...data, during_joins: {} }]) {
     evolution = missing;
-    await page.goto(origin);
-    await page.locator('#bench-error').waitFor();
-    assert.ok(await page.locator('#results').isHidden());
     await page.goto(origin + '/bench/');
     await page.locator('#evo-error').waitFor();
     assert.ok(await page.locator('#report').isHidden());
@@ -468,7 +391,7 @@ try {
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     for (const site of publicOrigins) {
-      for (const [path, ready] of [['/', '#results'], ['/bench/', '#report'], ['/console/', '#coverage-tally strong']]) {
+      for (const [path, ready] of [['/', '#modes'], ['/bench/', '#report'], ['/console/', '#coverage-tally strong']]) {
         await page.goto(site + path + '?lang=en');
         await page.locator(ready).first().waitFor();
         const filings = page.locator('.site-footer #site-filings');
@@ -515,7 +438,7 @@ try {
         }
       }
     }
-    for (const [path, ready] of [['/', '#results'], ['/bench/', '#report'], ['/console/', '#coverage-tally strong'],
+    for (const [path, ready] of [['/', '#modes'], ['/bench/', '#report'], ['/console/', '#coverage-tally strong'],
       ['/console/#query', '#query-tbody tr'], ['/console/#replicas', '.tablet-card'], ['/console/#governance', '#gov-churn-tbody tr'],
       ['/blog/', '.post-card.featured'], ['/blog/zh/', '.post-card.featured'],
       ['/blog/building-hourwing-with-ai/', '#workflow-viz'], ['/blog/zh/building-hourwing-with-ai/', '#workflow-viz'],
@@ -526,29 +449,6 @@ try {
         'Filings must stay hidden on non-public origin ' + path);
       const isBlog = path.startsWith('/blog/');
       for (const language of (isBlog ? ['single'] : ['en', 'zh'])) {
-        if (path === '/') {
-          for (const period of ['days', 'day']) {
-            await growth.locator('[data-period=' + period + ']').click();
-            assert.ok(await growth.evaluate(section => section.scrollWidth <= section.clientWidth),
-              'History comparison overflows at ' + width + 'px ' + language);
-          }
-          for (const mode of ['cluster', 'single']) {
-            await page.locator('[data-memory="' + mode + '"]').click();
-            assert.ok(await page.locator('#memory').evaluate(section =>
-              section.scrollWidth <= section.clientWidth && section.querySelector('svg').clientWidth > 0
-            ), 'Memory section overflows at ' + width + 'px ' + language + ' ' + mode);
-          }
-          for (const mode of ['pushdown', 'freshness']) {
-            await alerting.locator('[data-alerting="' + mode + '"]').click();
-            assert.ok(await alerting.evaluate(section => section.scrollWidth <= section.clientWidth),
-              'Alerting section overflows at ' + width + 'px ' + language + ' ' + mode);
-          }
-          for (const mode of ['tenants', 'disk', 'ingest']) {
-            await comparison.locator('[data-comparison="' + mode + '"]').click();
-            assert.ok(await comparison.evaluate(section => section.scrollWidth <= section.clientWidth),
-              'Comparison overflows at ' + width + 'px ' + language + ' ' + mode);
-          }
-        }
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
           'Page overflows at ' + path + ' ' + width + 'px ' + language);
         if (!isBlog) await page.locator('.lang-btn').click();
@@ -566,10 +466,10 @@ try {
 
     // 1. Clean localStorage always defaults to English even with zh-CN browser locale.
     await zhPage.goto(origin + '/');
-    await zhPage.locator('#results').waitFor();
+    await zhPage.locator('#modes').waitFor();
     await zhPage.evaluate(() => localStorage.clear());
     for (const [path, ready, blogSel] of [
-      ['/', '#results', 'header nav a[data-blog-link]'],
+      ['/', '#modes', 'header nav a[data-blog-link]'],
       ['/bench/', '#report', '#blog-link'],
       ['/console/', '#coverage-tally strong', 'header nav a[data-blog-link]'],
       ['/blog/', '.post-card.featured a.post-cta[href="/blog/churn-memory/"]', null],
@@ -584,14 +484,16 @@ try {
       }
     }
 
-    // 2. Switching to zh on / syncs Blog nav href, /blog/ auto-redirect, /bench/, and /console/.
+    // 2. Switching to zh on / syncs Blog nav href, Hero CTA href, /blog/ auto-redirect, /bench/, and /console/.
     await zhPage.goto(origin + '/');
-    await zhPage.locator('#results').waitFor();
+    await zhPage.locator('#modes').waitFor();
     await zhPage.locator('#lang-toggle').click();
     assert.equal(await zhPage.locator('html').getAttribute('lang'), 'zh-CN');
     assert.equal(await zhPage.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'zh');
     assert.equal(await zhPage.locator('header nav a[data-blog-link]').getAttribute('href'), '/blog/zh/');
     assert.equal(await zhPage.locator('header nav a[data-blog-link]').textContent(), '博客');
+    assert.equal(await zhPage.locator('.hero a.button[data-blog-link]').getAttribute('href'), '/blog/zh/');
+    assert.equal(await zhPage.locator('.hero a.button[data-blog-link]').textContent(), '阅读博客');
 
     await zhPage.goto(origin + '/blog/');
     await zhPage.waitForURL(origin + '/blog/zh/');
@@ -630,9 +532,10 @@ try {
     assert.equal(await zhPage.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'en');
 
     await zhPage.goto(origin + '/');
-    await zhPage.locator('#results').waitFor();
+    await zhPage.locator('#modes').waitFor();
     assert.equal(await zhPage.locator('html').getAttribute('lang'), 'en');
     assert.equal(await zhPage.locator('header nav a[data-blog-link]').getAttribute('href'), '/blog/');
+    assert.equal(await zhPage.locator('.hero a.button[data-blog-link]').getAttribute('href'), '/blog/');
 
     // 4. Direct visit to /blog/zh/ with empty storage stays on zh without looping,
     // and clicking Chinese top-nav Home preserves zh on /.
@@ -643,7 +546,7 @@ try {
     assert.equal(await zhPage.locator('html').getAttribute('lang'), 'zh-CN');
     await zhPage.locator('header nav a[href="/"]').click();
     await zhPage.waitForURL(origin + '/');
-    await zhPage.locator('#results').waitFor();
+    await zhPage.locator('#modes').waitFor();
     assert.equal(await zhPage.locator('html').getAttribute('lang'), 'zh-CN');
     assert.equal(await zhPage.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'zh');
 
