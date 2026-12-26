@@ -80,7 +80,162 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(sandbox.selectGovernanceRows(govSample, "top_metrics")[0].extra, "acme:payments");
   assert.equal(sandbox.selectGovernanceRows(govSample, "top_labels")[0].extra, "30");
 
-  // Filing helper unit tests (ICP + optional PSB fail-closed behavior)
+  // W8(a) independent rate ranking + legacy API compatibility (missing *_by_rate / coverage)
+  const govRateSample = {
+    ...govSample,
+    top_tenants_by_rate: [{ tenant: "red", active_series: 12, new_series: 17, new_series_per_sec: 0.057, products: 2 }],
+    top_products_by_rate: [{ product: "red:edge", active_series: 12, new_series: 10, new_series_per_sec: 0.033,
+      quota: { max_active_series: 1000, active_utilization_pct: 1.2 } }],
+    top_metrics_by_rate: [{ metric: "hits", product: "red:edge", active_series: 12, new_series: 10, new_series_per_sec: 0.033 }],
+    top_labels_by_rate: [{ label: "env", active_series: 12, new_series: 20, new_series_per_sec: 0.067, distinct_new_values: 1 }],
+  };
+  assert.equal(sandbox.selectGovernanceRows(govRateSample, "top_tenants", "rate")[0].name, "red");
+  assert.equal(sandbox.selectGovernanceRows(govRateSample, "top_products", "rate")[0].name, "red:edge");
+  assert.equal(sandbox.selectGovernanceRows(govRateSample, "top_metrics", "rate")[0].name, "hits");
+  assert.equal(sandbox.selectGovernanceRows(govRateSample, "top_labels", "rate")[0].name, "env");
+  // Legacy backend without *_by_rate must NOT fake rate Top-N from active-truncated rows
+  assert.equal(sandbox.selectGovernanceRows(govSample, "top_products", "rate").length, 0);
+  assert.equal(sandbox.hasRateRanking(govRateSample, "top_products"), true);
+  assert.equal(sandbox.hasRateRanking(govSample, "top_products"), false);
+  // Coverage status classification (complete / current_minute_in_progress / history_gap / baseline_incomplete / partial_nodes / unknown / legacy null)
+  assert.equal(sandbox.governanceCoverageStatus({ partial: false, coverage: { coverage_status: "current_minute_in_progress" } }), "current_minute_in_progress");
+  assert.equal(sandbox.governanceCoverageStatus({ partial: true, coverage: { coverage_status: "partial_nodes" } }), "partial_nodes");
+  assert.equal(sandbox.governanceCoverageStatus({ partial: false }), null);
+
+  // Real RC6 (bafe8aeb) legacy backend payloads verbatim (preserving original totals & coverage fields, no coverage_status):
+  // 1. 5m continuous window (oldreal.json): continuous_since_ms <= bucket_start_ms, baseline_complete=true, window_complete=false only because current minute is still open.
+  const rc6Continuous5m = {
+    enabled: true,
+    partial: false,
+    window_seconds: 300,
+    totals: {
+      active_series: 8,
+      attributed_new_series: 0,
+      incomplete_new_series: 0,
+      initial_new_series: 0,
+      new_series_in_window: 0,
+      new_series_per_sec: 0.0,
+      no_baseline_new_series: 0,
+      overflow_active_series: 0,
+      pure_churn_attributed_new_series: 0,
+      recombination_new_series: 0,
+      sketch_bytes: 1486,
+      tracked_schemas: 2,
+    },
+    coverage: {
+      as_of_ms: 1798094343000,
+      baseline_complete: true,
+      bucket_start_ms: 1798094100000,
+      continuous_since_ms: 1798094069736,
+      coverage_ratio: 0.81,
+      covered_seconds: 243,
+      effective_start_ms: 1798094100000,
+      requested_window_seconds: 300,
+      window_complete: false,
+    },
+    churn_attribution: { by_label: [], by_product_label: [], initial_distribution: [], pure_churn_by_label: [] },
+    top_tenants: [{ tenant: "q", active_series: 8, new_series: 0, new_series_per_sec: 0.0, products: 1 }],
+    top_products: [{ product: "q:old", tenant: "q", active_series: 8, new_series: 0, new_series_per_sec: 0.0, quota: { active_utilization_pct: 0.0, max_active_series: 2000000 } }],
+    top_metrics: [{ metric: "old", product: "q:old", tenant: "q", active_series: 8, new_series: 0, new_series_per_sec: 0.0 }],
+    top_labels: [{ label: "pod", active_series: 8, new_series: 0, new_series_per_sec: 0.0, distinct_new_values: 0 }],
+  };
+  assert.equal(
+    sandbox.governanceCoverageStatus(rc6Continuous5m),
+    "current_minute_in_progress",
+    "RC6 5m continuous open-minute window must NOT be classified as history_gap"
+  );
+  // Boundary seconds (:00 -> 240s, :59 -> 299s, and 1m window at :00 -> 0s)
+  assert.equal(sandbox.governanceCoverageStatus({
+    ...rc6Continuous5m,
+    coverage: { ...rc6Continuous5m.coverage, as_of_ms: 1798094340000, covered_seconds: 240, coverage_ratio: 0.8 },
+  }), "current_minute_in_progress");
+  assert.equal(sandbox.governanceCoverageStatus({
+    ...rc6Continuous5m,
+    coverage: { ...rc6Continuous5m.coverage, as_of_ms: 1798094399000, covered_seconds: 299, coverage_ratio: 0.997 },
+  }), "current_minute_in_progress");
+  assert.equal(sandbox.governanceCoverageStatus({
+    ...rc6Continuous5m,
+    window_seconds: 60,
+    coverage: {
+      as_of_ms: 1798094340000,
+      baseline_complete: true,
+      bucket_start_ms: 1798094340000,
+      continuous_since_ms: 1798094069736,
+      coverage_ratio: 0.0,
+      covered_seconds: 0,
+      effective_start_ms: 1798094340000,
+      requested_window_seconds: 60,
+      window_complete: false,
+    },
+  }), "current_minute_in_progress");
+
+  // 2. Real RC6 5m genuine startup history gap (oldstart.json verbatim): continuous_since_ms > bucket_start_ms
+  const rc6StartupGap5m = {
+    ...rc6Continuous5m,
+    totals: { ...rc6Continuous5m.totals, attributed_new_series: 8, initial_new_series: 8, new_series_in_window: 8, new_series_per_sec: 0.027, no_baseline_new_series: 8 },
+    coverage: {
+      as_of_ms: 1798094071000,
+      baseline_complete: false,
+      bucket_start_ms: 1798093800000,
+      continuous_since_ms: 1798094069736,
+      coverage_ratio: 0.003,
+      covered_seconds: 1,
+      effective_start_ms: 1798094069736,
+      requested_window_seconds: 300,
+      window_complete: false,
+    },
+  };
+  assert.equal(sandbox.governanceCoverageStatus(rc6StartupGap5m), "history_gap");
+
+  // 3. Legacy continuous history but baseline_complete=false (memory budget / backfill gap) -> baseline_incomplete
+  assert.equal(sandbox.governanceCoverageStatus({
+    ...rc6Continuous5m,
+    coverage: { ...rc6Continuous5m.coverage, baseline_complete: false },
+  }), "baseline_incomplete");
+
+  // 4. Legacy partial nodes (with or without coverage / coverage_status) -> partial_nodes
+  assert.equal(sandbox.governanceCoverageStatus({ partial: true }), "partial_nodes");
+  assert.equal(sandbox.governanceCoverageStatus({
+    ...rc6Continuous5m,
+    partial: true,
+    failure_reasons: { unsupported: 1 },
+  }), "partial_nodes");
+  assert.equal(sandbox.governanceCoverageStatus({
+    ...rc6Continuous5m,
+    partial: false,
+    active_only_fallback_nodes: 1,
+  }), "partial_nodes");
+
+  // 5. Legacy complete window
+  assert.equal(sandbox.governanceCoverageStatus({
+    ...rc6Continuous5m,
+    coverage: { ...rc6Continuous5m.coverage, covered_seconds: 300, coverage_ratio: 1.0, window_complete: true, baseline_complete: true },
+  }), "complete");
+
+  // 6. Legacy unknown (missing continuous_since_ms or contradictory covered_seconds > 60s short) -> unknown (NOT complete, NOT history_gap)
+  assert.equal(sandbox.governanceCoverageStatus({
+    ...rc6Continuous5m,
+    coverage: {
+      as_of_ms: 1798094343000,
+      baseline_complete: true,
+      bucket_start_ms: 1798094100000,
+      coverage_ratio: 0.81,
+      covered_seconds: 243,
+      effective_start_ms: 1798094100000,
+      requested_window_seconds: 300,
+      window_complete: false,
+    },
+  }), "unknown");
+  assert.equal(sandbox.governanceCoverageStatus({
+    ...rc6Continuous5m,
+    coverage: { ...rc6Continuous5m.coverage, as_of_ms: 1798094220000, covered_seconds: 120, coverage_ratio: 0.4 },
+  }), "unknown");
+  assert.equal(sandbox.governanceCoverageStatus({
+    partial: false,
+    coverage: { window_complete: false, baseline_complete: true },
+  }), "unknown");
+
+  // Render-level verification of notices & incompleteView for legacy continuous, history_gap, baseline_incomplete, and unknown
   const makeNode = (tag) => {
     const node = {
       tag,
@@ -95,8 +250,61 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
     };
     return node;
   };
+  const domById = new Map([
+    ["gov-notice", makeNode("div")],
+    ["gov-kpi-grid", makeNode("div")],
+    ["gov-churn-tbody", makeNode("tbody")],
+    ["gov-sources-tbody", makeNode("tbody")],
+    ["gov-sources-extra-th", makeNode("th")],
+  ]);
+  sandbox.document.getElementById = (id) => domById.get(id) || makeNode("div");
+  sandbox.document.querySelectorAll = () => [];
   sandbox.document.createElement = makeNode;
   sandbox.document.createTextNode = (text) => ({ tag: "#text", text });
+
+  const renderNoticeFor = (payload, lang) => {
+    vm.runInNewContext(`activeLang = ${JSON.stringify(lang)}; govRankMode = "active"; govDim = "top_products";`, sandbox);
+    sandbox.renderGovernance(payload);
+    return {
+      hidden: domById.get("gov-notice").hidden,
+      notice: domById.get("gov-notice").textContent,
+      churnCell: domById.get("gov-churn-tbody").children[0]?.children[0]?.textContent || "",
+    };
+  };
+  // Continuous RC6 5m -> open minute notice, NO false history gap, NO false "incomplete data" churn cell
+  for (const lang of ["en", "zh"]) {
+    const out = renderNoticeFor(rc6Continuous5m, lang);
+    assert.equal(out.hidden, false);
+    assert.match(out.notice, lang === "en" ? /no history gap/ : /无历史缺失/);
+    assert.doesNotMatch(out.notice, lang === "en" ? /history missing/ : /重启、接管或启动前历史缺失/);
+    assert.match(out.churnCell, lang === "en" ? /No churning labels detected/ : /当前窗口内无新增序列变化/);
+  }
+  // Genuine RC6 startup gap -> MUST show history missing AND preserve Attribution gap from original totals
+  for (const lang of ["en", "zh"]) {
+    const out = renderNoticeFor(rc6StartupGap5m, lang);
+    assert.equal(out.hidden, false);
+    assert.match(out.notice, lang === "en" ? /history missing/ : /重启、接管或启动前历史缺失/);
+    assert.match(out.notice, lang === "en" ? /8 without baseline/ : /8 条无基线/);
+  }
+  // Unknown legacy payload -> MUST show unknown notice AND mark churn unverified (never fake complete)
+  const rc6Unknown = { ...rc6Continuous5m, coverage: { window_complete: false, baseline_complete: true, coverage_ratio: 0.81 } };
+  for (const lang of ["en", "zh"]) {
+    const out = renderNoticeFor(rc6Unknown, lang);
+    assert.equal(out.hidden, false);
+    assert.match(out.notice, lang === "en" ? /Coverage status unknown/ : /覆盖状态未知/);
+    assert.match(out.churnCell, lang === "en" ? /Incomplete data/ : /数据不完整/);
+  }
+  // Rate mode on legacy RC6 -> MUST keep honest unsupported notice
+  vm.runInNewContext(`activeLang = "en"; govRankMode = "rate"; govDim = "top_products";`, sandbox);
+  sandbox.renderGovernance(rc6Continuous5m);
+  assert.match(domById.get("gov-sources-tbody").children[0].children[0].textContent, /does not expose independent new-series-rate/);
+
+  // Standalone-only filing & default-en language tests (unconditional for standalone console.js)
+  if (source !== path.join(__dirname, "console.js")) {
+    continue;
+  }
+
+  // Filing helper unit tests (ICP + optional PSB fail-closed behavior)
 
   assert.equal(sandbox.psbFilingUrl("44030002000001"), "https://beian.mps.gov.cn/#/query/webSearch?code=44030002000001");
   assert.equal(sandbox.psbFilingUrl(" 44030002000001 "), "https://beian.mps.gov.cn/#/query/webSearch?code=44030002000001");
