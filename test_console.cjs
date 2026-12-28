@@ -446,14 +446,24 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
     document: { body: null },
   };
   vm.runInNewContext(fs.readFileSync(roadmapSource, "utf8"), roadmapSandbox, { filename: roadmapSource });
-  const caps = vm.runInContext("CAPABILITIES", roadmapSandbox);
+  const tracks = vm.runInContext("MATURITY_TRACKS", roadmapSandbox);
   const milestones = vm.runInContext("TIMELINE_MILESTONES", roadmapSandbox);
-  const stages = vm.runInContext("ROADMAP_HORIZON", roadmapSandbox);
-  assert.equal(caps.length, 6);
+  const scoreLevels = vm.runInContext("SCORE_LEVELS", roadmapSandbox);
+  assert.equal(tracks.length, 5);
+  assert.equal(scoreLevels.length, 5);
   assert.equal(milestones.length, 12);
-  assert.equal(stages.length, 5);
   assert.equal(milestones[0].date, "2026-12-28");
   assert.equal(milestones[milestones.length - 1].date, "2026-11-09");
+
+  const summary = roadmapSandbox.summarizeMaturity(tracks);
+  assert.equal(summary.totalItems, 20);
+  assert.equal(summary.totalScore, 42);
+  assert.equal(summary.totalMax, 80);
+  assert.equal(summary.totalPctText, "52.5%");
+  assert.deepEqual(
+    Array.from(summary.perTrack, t => `${t.score}/${t.max}:${t.pctText}`),
+    ["27/32:84.4%", "6/16:37.5%", "3/8:37.5%", "6/12:50%", "0/12:0%"]
+  );
 
   const asc = roadmapSandbox.filterAndSortMilestones(milestones, "all", "asc");
   assert.equal(asc.length, 12);

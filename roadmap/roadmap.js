@@ -4,14 +4,16 @@
  * Hourwing Product Progress & Evolution Roadmap (data-driven renderer).
  *
  * Maintenance guide:
- * - To record a new verified milestone, append an entry to TIMELINE_MILESTONES
- *   with exact date, workload/environment limits, and public GitHub evidence links.
- * - To update a capability or forward-stage status, edit CAPABILITIES or ROADMAP_HORIZON.
- * - Strict CSP: never use inline styles or innerHTML; render via DOM helpers only.
+ * - Update MATURITY_TRACKS (20 equal-weight areas, 0–4 scale) as independent checks
+ *   and public reports land; headline totals compute dynamically from item scores.
+ * - Append new verified dated entries to TIMELINE_MILESTONES with exact workload,
+ *   environment limits, and public GitHub evidence links.
+ * - Strict CSP: never use inline styles or innerHTML; render via DOM & SVG helpers only.
  */
 
 const byId = id => document.getElementById(id);
 const LANG_STORAGE_KEY = "hourwing_lang_pref";
+const SVG_NS = "http://www.w3.org/2000/svg";
 
 const SITE_FILINGS = {
   hosts: ["hourwing.com", "www.hourwing.com"],
@@ -82,12 +84,132 @@ function renderSiteFilings(container, hostname, config = SITE_FILINGS) {
   return !container.hidden;
 }
 
-const STATUS_META = {
-  verified: { en: "Verified in stated scope", zh: "已在注明范围验证" },
-  validating: { en: "Under validation", zh: "候选验证中" },
-  open: { en: "Open", zh: "仍开放" },
-  planned: { en: "Planned", zh: "规划中" },
-};
+const SCORE_LEVELS = [
+  { score: 0, en: "Design / no evidence", zh: "仅设计或缺证", shortEn: "Design / no evidence", shortZh: "仅设计或缺证" },
+  { score: 1, en: "Partial implementation", zh: "局部实现", shortEn: "Partial", shortZh: "局部实现" },
+  { score: 2, en: "Scoped env pass", zh: "受限环境跑通", shortEn: "Scoped env pass", shortZh: "受限环境跑通" },
+  { score: 3, en: "Full check pending", zh: "整项待验", shortEn: "Full check pending", shortZh: "整项待验" },
+  { score: 4, en: "Verified in scope", zh: "指定范围已验", shortEn: "Verified in scope", shortZh: "指定范围已验" },
+];
+
+const MATURITY_TRACKS = [
+  {
+    id: "m1-preview",
+    tone: "tone-m1",
+    name: {
+      en: "M1 · Metrics Engine & Developer Preview",
+      zh: "M1 · 指标引擎与预览版工程",
+    },
+    remaining: {
+      en: "Integrated-build CI, same-build memory/query re-tests, first-start readback after restore, shared-WAL target reconciliation; tenant isolation deferred.",
+      zh: "整合版回归与同版 CI、同版历史内存与固定窗复测、恢复后首启读回收敛、共享 WAL 公开目标核对；租户隔离后移。",
+    },
+    note: {
+      en: "PromQL suites (2,434/2,434 replay, 539/539 compliance), alert pushdown, and governance are verified within their stated scopes. Write-path score reflects approved engineering criteria while the published shared-WAL 0.95× target remains open (0.948×). Tenant isolation remains deferred. Remaining before preview: integrated-build CI, same-build history/query re-tests, and first-start readback after restore.",
+      zh: "PromQL 双模式固定语料（2,434/2,434 回放、539/539 合规）、告警下推与基数治理已在注明范围验证；写路径按已批准工程口径计分，公开共享 WAL 0.95× 目标仍待核对（公开记录 0.948×）；租户尾延迟隔离后移。预览版剩余：整合版回归与同版 CI、同版历史内存与固定窗查询复测、恢复后首启读回收敛。",
+    },
+    items: [
+      { score: 3, en: "High-cardinality memory & soaks", zh: "高基数内存与长测" },
+      { score: 4, en: "Write path & WAL compaction", zh: "写入路径与压缩" },
+      { score: 4, en: "Distributed alert pushdown & freshness", zh: "分布式告警下推与新鲜度" },
+      { score: 4, en: "PromQL dual-mode replay & compliance", zh: "PromQL 双模式回放与合规" },
+      { score: 2, en: "Tenant & product tail-latency isolation", zh: "租户与产品隔离" },
+      { score: 3, en: "Crash recovery & slow-disk evacuation", zh: "故障恢复与慢盘疏散" },
+      { score: 3, en: "Preview packaging & release readiness", zh: "预览版交付与回归" },
+      { score: 4, en: "Cardinality governance & bilingual console", zh: "基数治理与双语控制台" },
+    ],
+  },
+  {
+    id: "m1-production",
+    tone: "tone-m1p",
+    name: {
+      en: "M1 · Production Hardening (v1.0)",
+      zh: "M1 · 生产化增量（v1.0）",
+    },
+    remaining: {
+      en: "Independent 3-host 10M series & real power-loss recovery, 6-host online expansion (balance ±10%, throughput ≥1.7× targets), cross-host backup/compatibility policy, cross-process tracing.",
+      zh: "独立三机千万序列与真实断电恢复、六机在线扩容（均衡 ±10%、吞吐 ≥1.7× 为目标）、跨机备份迁移与兼容策略、跨进程追踪。",
+    },
+    note: {
+      en: "Local multi-process and shared-cluster runs only earn scoped-environment credit (2/4). Independent multi-host hardware validation, real power-loss recovery, balance ±10% / ≥1.7× throughput targets, and published compatibility guarantees remain open.",
+      zh: "单机多进程与共享集群仅计受限环境分（2/4）；独立多机真实断电恢复、六机扩容（均衡 ±10%、吞吐 ≥1.7× 为目标）、跨机备份迁移与正式兼容政策仍待独立主机实测。",
+    },
+    items: [
+      { score: 2, en: "Independent 3-host 10M series & power-loss recovery", zh: "独立三机千万序列与真实断电恢复" },
+      { score: 2, en: "Independent 6-host online expansion", zh: "独立六机在线扩容" },
+      { score: 2, en: "Cross-host backup, migration & upgrade compatibility", zh: "跨机备份迁移与版本兼容" },
+      { score: 0, en: "Cross-process distributed tracing", zh: "跨进程追踪" },
+    ],
+  },
+  {
+    id: "m2-cold-storage",
+    tone: "tone-m2",
+    name: {
+      en: "M2 · Cold Storage & Scale",
+      zh: "M2 · 冷存储与规模",
+    },
+    remaining: {
+      en: "Real S3-compatible object offload boundary and large-scale cold indexing validation (no cloud production or 30M–100M series claim).",
+      zh: "真实 S3 兼容对象存储卸载边界与大规模冷索引验证（不含云端生产或 3,000 万至 1 亿序列声称）。",
+    },
+    note: {
+      en: "Local development tests already exercise archival, restore, caching, and tiered reads. S3-compatible object offload and larger-scale tiered indexing remain goals—no cloud production or 30M–100M series claim.",
+      zh: "已有本地归档、恢复、缓存与冷热读开发验证。优先补真实 S3 兼容对象存储边界，冷索引局部实现不等于 3,000 万至 1 亿序列验证或云端生产保证。",
+    },
+    items: [
+      { score: 2, en: "Archival, restore, caching & tiered hot/cold reads", zh: "归档恢复、缓存及冷热分层读" },
+      { score: 1, en: "Time-based placement & large-scale cold indexing", zh: "按时间放置与大规模冷索引" },
+    ],
+  },
+  {
+    id: "m3-entity-context",
+    tone: "tone-m3",
+    name: {
+      en: "M3 · Entity & Event Context",
+      zh: "M3 · 实体与事件",
+    },
+    remaining: {
+      en: "Persistent entity history service and unified online entity query endpoint.",
+      zh: "持久化实体历史服务与统一在线实体查询入口。",
+    },
+    note: {
+      en: "Offline development covers historical identity, pod replacement, IP reuse, late events, and external log/trace selectors. A persistent entity service and unified online query endpoint are still pending.",
+      zh: "已离线验证历史身份、Pod 换代、IP 复用、迟到事件与外部日志/链路检索条件；持久化实体服务与统一在线查询入口尚未交付。",
+    },
+    items: [
+      { score: 2, en: "Temporal identity & entity relationships", zh: "时态身份与实体关系" },
+      { score: 2, en: "Event correlation & historical metric lookup", zh: "事件关联与历史指标查询" },
+      { score: 2, en: "External log & trace selector generation", zh: "外部日志及链路检索条件生成" },
+    ],
+  },
+  {
+    id: "m4-multi-signal",
+    tone: "tone-m4",
+    name: {
+      en: "M4 · Native Multi-Signal Analytics",
+      zh: "M4 · 原生多信号",
+    },
+    remaining: {
+      en: "Design stage only: native log & trace storage/search and cross-signal joined queries follow M3.",
+      zh: "仅设计阶段：原生日志/链路存查与跨信号联合查询在 M3 之后推进。",
+    },
+    note: {
+      en: "Design stage only. Metric exemplars carry trace references and M3 selectors describe external lookups—neither counts as native log/span storage or a general three-signal JOIN.",
+      zh: "仅设计阶段。指标 Exemplar 仅保存外部链路引用，检索条件计在 M3，均不构成原生日志/Span 存储或通用三信号 JOIN。",
+    },
+    links: [
+      {
+        label: { en: "Entity correlation design proposal", zh: "实体关联设计提案" },
+        href: "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/design-proposals/entity-correlation-and-open-collectors.md",
+      },
+    ],
+    items: [
+      { score: 0, en: "Native log storage & search", zh: "原生日志存查" },
+      { score: 0, en: "Native trace storage & search", zh: "原生链路存查" },
+      { score: 0, en: "Native cross-signal joined queries", zh: "跨信号联合查询" },
+    ],
+  },
+];
 
 const TIMELINE_CATEGORIES = [
   { id: "all", en: "All", zh: "全部" },
@@ -95,124 +217,6 @@ const TIMELINE_CATEGORIES = [
   { id: "scale", en: "Scale & Memory", zh: "扩容与内存" },
   { id: "promql", en: "PromQL & Alerts", zh: "查询与告警" },
   { id: "governance", en: "Governance & Core", zh: "治理与源码" },
-];
-
-const REMAINING_ITEMS = [
-  { en: "Integrated-build tests and same-commit CI", zh: "整合版回归与同版 CI" },
-  { en: "Same-build history memory and fixed-window query re-tests", zh: "同版历史内存与固定窗查询复测" },
-  { en: "First-start readback convergence after restore", zh: "恢复后首次启动读回收敛" },
-  { en: "Reconciling write benchmarks with the public record", zh: "写入实测与公开记录核对" },
-];
-
-const CAPABILITIES = [
-  {
-    id: "promql-alerts-governance",
-    status: "verified",
-    publicReport: { en: "Published", zh: "已公开", tone: "verified" },
-    independentCheck: { en: "Scenario-verified", zh: "场景已验证", tone: "verified" },
-    title: {
-      en: "PromQL, Alerts & Cardinality Governance",
-      zh: "PromQL 查询、告警与基数治理",
-    },
-    summary: {
-      en: "Fixed PromQL suites pass in both single-node and local-cluster modes: 2,434/2,434 pinned Prometheus 3.16.0 replay directives and 539/539 scored Compliance cases, alongside alert pushdown, churn freshness, and cardinality rankings with churn attribution.",
-      zh: "单机与本地集群模式均已通过固定 PromQL 测试集：固定版本 Prometheus 3.16.0 回放 2,434/2,434 条指令、PromQL Compliance 计分项 539/539 项；同时验证了告警聚合下推、换代新鲜度以及基数排行与 Churn 归因。",
-    },
-    boundary: {
-      en: "Scoped strictly to pinned compliance and replay suites—not a claim of full Prometheus feature compatibility.",
-      zh: "仅代表上述固定测试集与对应场景通过，不代表全量兼容 Prometheus 所有特性。",
-    },
-  },
-  {
-    id: "write-durability-recovery",
-    status: "validating",
-    publicReport: { en: "Published", zh: "已公开", tone: "verified" },
-    independentCheck: { en: "Partial · Local", zh: "部分 · 本地", tone: "validating" },
-    title: {
-      en: "Write Durability & Crash Recovery",
-      zh: "写入持久性与故障恢复",
-    },
-    summary: {
-      en: "Evidence covers bounded TLA+ formal models, 1,000-seed / 100,000-step deterministic single-tablet fault simulation, local process restarts, and acknowledged-point readback audits.",
-      zh: "已有证据涵盖有界 TLA+ 形式化模型检验、1,000 种子 / 100,000 步单分片确定性故障仿真、本地进程重启及已确认样本的逐点核对。",
-    },
-    boundary: {
-      en: "Real power-loss recovery across independent physical hosts remains open.",
-      zh: "跨独立物理主机的真实断电恢复验证仍未完成。",
-    },
-  },
-  {
-    id: "expansion-backup-slowdisk",
-    status: "validating",
-    publicReport: { en: "Published", zh: "已公开", tone: "verified" },
-    independentCheck: { en: "Candidate checks", zh: "候选核验中", tone: "validating" },
-    title: {
-      en: "Expansion, Backup & Slow-Disk Recovery",
-      zh: "在线扩容、备份恢复与慢盘切主",
-    },
-    summary: {
-      en: "Online joins, draining, voter relocation, consistent online backup cuts, and primary evacuation from slow disks (5.87 s primary / 40.6 s secondary under an injected 85 ms sync stall; 2,459/2,459 acked samples verified) are implemented.",
-      zh: "已实现在线扩容加入、节点排空、投票者迁移、一致性在线备份切点及慢盘切主（注入 85 ms 同步停顿下主副本 5.87 s / 从副本 40.6 s 疏散，2,459/2,459 条已确认样本核对一致）。",
-    },
-    boundary: {
-      en: "Slow-disk timing is a single-scenario observation—not a recovery SLA. First-start readback convergence after restore remains under review.",
-      zh: "慢盘耗时为单场景实测观测值，不作为恢复 SLA；备份恢复后的首次启动读回收敛仍在复核中。",
-    },
-  },
-  {
-    id: "high-cardinality-memory",
-    status: "validating",
-    publicReport: { en: "Published", zh: "已公开", tone: "verified" },
-    independentCheck: { en: "Candidate checks", zh: "候选核验中", tone: "validating" },
-    title: {
-      en: "High-Cardinality Memory & Soaks",
-      zh: "高基数内存控制与稳态长测",
-    },
-    summary: {
-      en: "Large-series readback (10M active series on one development host) and scenario-specific fixed/rotating soaks have been exercised.",
-      zh: "已完成单台开发机 1,000 万活跃序列写入重启逐点核对，并跑过多场景固定/轮换稳态长测。",
-    },
-    boundary: {
-      en: "Same-build history memory and fixed-window query re-tests continue; 10% relative history RSS growth remains an optimization goal.",
-      zh: "同版历史内存与固定窗口查询复测仍在进行；历史内存相对增幅 ≤10% 仍为优化目标。",
-    },
-  },
-  {
-    id: "write-path-shared-wal",
-    status: "open",
-    publicReport: { en: "Open target", zh: "公开目标仍开放", tone: "open" },
-    independentCheck: { en: "Candidate runs", zh: "候选实测中", tone: "validating" },
-    title: {
-      en: "Write Path & Shared WAL",
-      zh: "写入路径与共享 WAL",
-    },
-    summary: {
-      en: "New candidate runs exercise 2M active series and shared-WAL write paths, but the published shared-WAL benchmark target (0.95× single-tablet baseline; Dec 15 run reached 0.948×, 11/12 checks) remains open.",
-      zh: "最新候选实测已覆盖 200 万序列与共享 WAL 写入路径，但已公开的共享 WAL 基准目标（相对单分片基线 0.95×；12 月 15 日实测为 0.948×、11/12 项通过）仍未闭环。",
-    },
-    boundary: {
-      en: "Candidate write runs are still being reconciled against the published public record.",
-      zh: "新候选写入实测数据仍需与公开记录统一核对。",
-    },
-  },
-  {
-    id: "tenant-isolation",
-    status: "open",
-    publicReport: { en: "Open", zh: "仍开放", tone: "open" },
-    independentCheck: { en: "Deferred", zh: "已后移", tone: "open" },
-    title: {
-      en: "Tenant Isolation",
-      zh: "多租户隔离",
-    },
-    summary: {
-      en: "Per-tenant quotas and overload protection controls are available in the codebase to bound runaway cardinality and burst writes.",
-      zh: "已提供多租户配额与过载保护控制能力，用于约束失控基数与突发写入。",
-    },
-    boundary: {
-      en: "Tail-latency isolation under noisy neighbors remains unverified; experimental scheduling is off by default and isolation validation is deferred.",
-      zh: "吵闹邻居下的尾延迟隔离尚未验证；实验性调度默认关闭，隔离验证已后移。",
-    },
-  },
 ];
 
 const TIMELINE_MILESTONES = [
@@ -573,144 +577,20 @@ const TIMELINE_MILESTONES = [
   },
 ];
 
-const ROADMAP_HORIZON = [
-  {
-    id: "stage-preview",
-    step: "01",
-    active: true,
-    status: "validating",
-    shortTitle: { en: "Developer Preview", zh: "开发者预览版" },
-    title: { en: "Developer Preview", zh: "开发者预览版" },
-    stageStatusLabel: { en: "Under validation", zh: "候选验证中" },
-    shortFocus: { en: "Core engine & local cluster baseline", zh: "核心引擎与本地集群基线" },
-    dependency: { en: "Active milestone · closing pre-release checks", zh: "当前推进阶段 · 收口发版前验证项" },
-    currentState: {
-      en: "Single-node and local-cluster PromQL suites, online expansion mechanics, backup cuts, and standalone console rankings are built; integrated-build CI, memory/query re-tests, restore convergence, and write benchmark reconciliation remain open.",
-      zh: "单机与本地集群 PromQL 测试集、在线扩容机制、备份切点与独立控制台双榜已就绪；整合版同版 CI、历史内存/固定窗复测、恢复首次启动读回收敛与写入基准核对仍在收口。",
-    },
-    goals: {
-      en: "Establishes the first rolling-upgrade compatibility baseline alongside verified single-node and local-cluster functionality.",
-      zh: "交付经过验证的单机与本地集群核心能力，并建立首个滚动升级兼容基线。",
-    },
-    nonClaims: {
-      en: "Not yet released. Tenant tail-latency isolation validation is deferred, and no release date has been announced.",
-      zh: "尚未发布；租户尾延迟隔离验证已后移，且不承诺具体发版日期。",
-    },
-  },
-  {
-    id: "stage-v1",
-    step: "02",
-    active: false,
-    status: "open",
-    shortTitle: { en: "v1.0 Production", zh: "v1.0 生产可用" },
-    title: { en: "v1.0 Production Readiness", zh: "v1.0 生产可用阶段" },
-    stageStatusLabel: { en: "Open", zh: "仍开放" },
-    shortFocus: { en: "3-host durability & 6-host expansion", zh: "三机耐久断电与六机在线扩容" },
-    dependency: { en: "Depends on Developer Preview closure", zh: "依赖开发者预览版验证闭环" },
-    currentState: {
-      en: "Multi-process single-host soaks and 3→6 expansion trials exist, while multi-host physical validation has not been completed.",
-      zh: "已完成单主机多进程稳态长测与 3→6 在线扩容试验，但跨独立物理主机的正式验证尚未完成。",
-    },
-    goals: {
-      en: "Independent 3-host 10M-series durability and real power-loss recovery, independent 6-host online expansion (balance ±10% and throughput ≥1.7× are targets, not yet measured), backup and migration workflows, and a published compatibility policy.",
-      zh: "完成三台独立主机 1,000 万序列耐久与真实断电恢复验证、六台独立主机在线扩容验证（均衡度 ±10% 与吞吐 ≥1.7× 为目标值，尚未实测）、备份迁移流程以及正式版本兼容策略。",
-    },
-    nonClaims: {
-      en: "Independent-host availability has not been established; 6-host balance and throughput figures are target criteria, not measured outcomes.",
-      zh: "当前尚无独立主机可用性保证；六主机均衡与吞吐数值均为目标门槛，非实测结果。",
-    },
-  },
-  {
-    id: "stage-m2",
-    step: "03",
-    active: false,
-    status: "validating",
-    shortTitle: { en: "M2 Cold Storage", zh: "M2 冷热分层存储" },
-    title: { en: "M2 · Cold Storage & Scale", zh: "M2 · 冷热分层存储与更大规模" },
-    stageStatusLabel: { en: "Local dev", zh: "本地开发验证" },
-    shortFocus: { en: "S3 offload & tiered historical reads", zh: "S3 归档卸载与冷热分层查询" },
-    dependency: { en: "Follows v1.0 storage stability", zh: "衔接 v1.0 存储格式与稳定性基线" },
-    currentState: {
-      en: "Local development tests already exercise archival, restore, caching, and tiered reads.",
-      zh: "本地开发测试已覆盖数据归档、恢复、本地缓存与冷热分层读取链路。",
-    },
-    goals: {
-      en: "S3-compatible object storage offload for cold blocks and larger-scale tiered indexing without bloating active-series resident memory.",
-      zh: "面向冷数据块提供 S3 兼容对象存储卸载，并在不膨胀活跃序列常驻内存的前提下支持更大规模分层索引。",
-    },
-    nonClaims: {
-      en: "No cloud production deployment claim and no 100M-series measurement.",
-      zh: "不含云端生产环境落地声称，也不包含亿级（100M）序列实测结论。",
-    },
-  },
-  {
-    id: "stage-m3",
-    step: "04",
-    active: false,
-    status: "validating",
-    shortTitle: { en: "M3 Entity Context", zh: "M3 实体上下文" },
-    title: { en: "M3 · Entity Context & Events", zh: "M3 · 实体上下文与生命周期事件" },
-    stageStatusLabel: { en: "Offline dev", zh: "离线开发验证" },
-    shortFocus: { en: "Entity history & external log/trace selectors", zh: "历史实体身份与外部日志/链路选择器" },
-    dependency: { en: "Builds on M2 & cardinality metadata", zh: "衔接 M2 与基数治理元数据体系" },
-    currentState: {
-      en: "Offline development covers historical identity tracking, pod replacement, IP reuse, late events, and selectors pointing to external log and trace backends.",
-      zh: "离线开发验证已覆盖历史实体身份追踪、Pod 替换、IP 复用、迟到事件以及指向外部日志与链路系统的查询选择器。",
-    },
-    goals: {
-      en: "Deliver a unified online entity query service and persistent historical entity timelines to correlate churned infrastructure back to workloads.",
-      zh: "构建统一的在线实体查询服务与持久化实体历史时间线，将高频换代的基础设施标签准确关联回业务工作负载。",
-    },
-    nonClaims: {
-      en: "Unified online entity query service and persistent entity history remain pending.",
-      zh: "统一在线实体查询服务与持久化实体历史尚未交付。",
-    },
-  },
-  {
-    id: "stage-m4",
-    step: "05",
-    active: false,
-    status: "planned",
-    shortTitle: { en: "M4 Cross-Signal", zh: "M4 跨信号统一分析" },
-    title: { en: "M4 · Native Logs, Traces & Cross-Signal Analytics", zh: "M4 · 原生日志、链路与跨信号统一分析" },
-    stageStatusLabel: { en: "In design", zh: "设计中" },
-    shortFocus: { en: "Design proposal · no native log/span engine yet", zh: "架构设计阶段 · 暂无原生日志/链路存储" },
-    dependency: { en: "Follows M3 entity correlation", zh: "依赖 M3 实体关联落地" },
-    currentState: {
-      en: "Design stage only. Today, exemplars carry trace references and entity selectors describe external lookups.",
-      zh: "仅处于设计阶段。当前仅支持通过 Exemplar 携带引用以及通过选择器生成外部系统查询条件。",
-    },
-    goals: {
-      en: "Explore native log and span storage with cross-signal correlation grounded in shared entity identity.",
-      zh: "探索基于统一实体身份的原生日志、Span 存储与跨信号关联分析能力。",
-    },
-    nonClaims: {
-      en: "Neither exemplars nor selectors provide native log/span storage or a general three-signal JOIN today.",
-      zh: "现有 Exemplar 与外部选择器均不提供原生日志/Span 存储，也不支持通用指标-日志-链路三信号 JOIN。",
-    },
-    links: [
-      {
-        label: { en: "Entity correlation design proposal", zh: "实体关联与开放采集设计提案" },
-        href: "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/design-proposals/entity-correlation-and-open-collectors.md",
-      },
-    ],
-  },
-];
-
 const UI_COPY = {
   en: {
     pageTitle: "Hourwing · Product Progress & Roadmap",
     navLabel: "Navigation",
-    stagesLabel: "Product stages",
+    rubricLabel: "Scoring rubric",
     filterLabel: "Filter milestones by category",
-    publicReport: "Public report:",
-    independentCheck: "Independent check:",
-    boundaryLabel: "Boundary:",
+    crosslinksLabel: "Related resources",
+    expandAll: "Expand all",
+    collapseAll: "Collapse all",
+    fractionSuffix: "",
+    rubricPrefix: "20 equal-weight areas",
+    totalLabel: "Total (20 equal-weight areas)",
+    totalRemaining: "Close Developer Preview first, then v1.0 multi-host validation, then M2 / M3 / M4 by dependency.",
     limitLabel: "Scope & limit:",
-    stagePrefix: "Stage",
-    currentStateLabel: "Current state",
-    goalsLabel: "Target goals",
-    nonClaimsLabel: "Scope & non-claims",
     sortNewest: "Newest first",
     sortOldest: "Chronological (Nov → Dec)",
     showingCount: (shown, total) => `Showing ${shown} of ${total} milestones`,
@@ -718,16 +598,16 @@ const UI_COPY = {
   zh: {
     pageTitle: "Hourwing · 产品进展与演进路线",
     navLabel: "导航",
-    stagesLabel: "产品演进阶段",
+    rubricLabel: "评分口径",
     filterLabel: "按类别筛选里程碑",
-    publicReport: "公开报告：",
-    independentCheck: "项目内独验：",
-    boundaryLabel: "边界：",
+    crosslinksLabel: "延伸阅读",
+    expandAll: "全部展开",
+    collapseAll: "全部收起",
+    fractionSuffix: " 分",
+    rubricPrefix: "20 项等权",
+    totalLabel: "总计（20 项等权）",
+    totalRemaining: "先完成预览版收口，再推进 v1.0 独立多机验证，随后按依赖依次推进 M2 / M3 / M4。",
     limitLabel: "范围与边界：",
-    stagePrefix: "阶段",
-    currentStateLabel: "当前状态",
-    goalsLabel: "阶段目标",
-    nonClaimsLabel: "边界与不声称范围",
     sortNewest: "最新优先",
     sortOldest: "按时间正序（11月 → 12月）",
     showingCount: (shown, total) => `显示 ${shown} / ${total} 个里程碑`,
@@ -745,6 +625,42 @@ function detectInitialLang(search, stored) {
   return { lang: "en", persist: false };
 }
 
+function formatPct(pct) {
+  const rounded = Math.round(pct * 10) / 10;
+  return (Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)) + "%";
+}
+
+function summarizeMaturity(tracks) {
+  let totalScore = 0;
+  let totalMax = 0;
+  let totalItems = 0;
+  const perTrack = tracks.map(track => {
+    const score = track.items.reduce((acc, item) => acc + item.score, 0);
+    const max = track.items.length * 4;
+    const pct = max > 0 ? (score / max) * 100 : 0;
+    totalScore += score;
+    totalMax += max;
+    totalItems += track.items.length;
+    return {
+      id: track.id,
+      score,
+      max,
+      pct,
+      pctText: formatPct(pct),
+      itemCount: track.items.length,
+    };
+  });
+  const totalPct = totalMax > 0 ? (totalScore / totalMax) * 100 : 0;
+  return {
+    totalScore,
+    totalMax,
+    totalItems,
+    totalPct,
+    totalPctText: formatPct(totalPct),
+    perTrack,
+  };
+}
+
 function filterAndSortMilestones(milestones, category, order) {
   const filtered = category && category !== "all"
     ? milestones.filter(item => item.category === category)
@@ -759,8 +675,48 @@ function el(tag, className, text) {
   return node;
 }
 
-function makeStatusPill(statusKey, labelText) {
-  return el("span", `status-pill is-${statusKey}`, labelText);
+function svgEl(tag, attrs) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    node.setAttribute(key, String(value));
+  }
+  return node;
+}
+
+function makeProgressBar(pct) {
+  const clamped = Math.max(0, Math.min(100, pct));
+  const widthAttr = Number(clamped.toFixed(3));
+  const track = el("span", "m-bar-track");
+  const svg = svgEl("svg", {
+    class: "m-bar",
+    viewBox: "0 0 100 8",
+    preserveAspectRatio: "none",
+    "aria-hidden": "true",
+  });
+  svg.append(
+    svgEl("rect", { class: "m-bar-bg", x: 0, y: 0, width: 100, height: 8 }),
+    svgEl("rect", { class: "m-bar-fill", x: 0, y: 0, width: widthAttr, height: 8 })
+  );
+  track.append(svg);
+  return track;
+}
+
+function makeChevron() {
+  const wrap = el("span", "track-chevron");
+  wrap.setAttribute("aria-hidden", "true");
+  const svg = svgEl("svg", {
+    width: 14,
+    height: 14,
+    viewBox: "0 0 16 16",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": 2,
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+  });
+  svg.append(svgEl("path", { d: "M6 3.5L10.5 8L6 12.5" }));
+  wrap.append(svg);
+  return wrap;
 }
 
 function makeExternalLink(href, label) {
@@ -784,6 +740,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
 
   let activeCategory = "all";
   let sortOrder = "desc";
+  const openTrackIds = new Set();
 
   const staticTranslations = Array.from(document.querySelectorAll("[data-zh]"), node => ({
     node,
@@ -791,88 +748,134 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
     zh: node.dataset.zh,
   }));
 
-  function renderHorizonTrack() {
-    const host = byId("horizon-track");
-    if (!host) return;
-    host.setAttribute("aria-label", UI_COPY[lang].stagesLabel);
-    const frag = document.createDocumentFragment();
-    for (const stage of ROADMAP_HORIZON) {
-      const card = el("a", "horizon-node" + (stage.active ? " is-active" : ""));
-      card.href = "#" + stage.id;
-      const top = el("div", "horizon-node-top");
-      top.append(
-        el("span", "horizon-step", stage.step),
-        makeStatusPill(stage.status, stage.stageStatusLabel[lang])
-      );
-      card.append(
-        top,
-        el("span", "horizon-node-title", stage.shortTitle[lang]),
-        el("span", "horizon-node-focus", stage.shortFocus[lang])
-      );
-      frag.append(card);
-    }
-    host.replaceChildren(frag);
+  function syncExpandAllButton() {
+    const btn = byId("toggle-all-tracks");
+    if (!btn) return;
+    const allOpen = openTrackIds.size === MATURITY_TRACKS.length;
+    btn.textContent = allOpen ? UI_COPY[lang].collapseAll : UI_COPY[lang].expandAll;
+    btn.setAttribute("aria-expanded", String(allOpen));
   }
 
-  function renderStatusLegend() {
-    const host = byId("status-legend");
-    if (!host) return;
-    const frag = document.createDocumentFragment();
-    for (const key of ["verified", "validating", "open", "planned"]) {
-      frag.append(makeStatusPill(key, STATUS_META[key][lang]));
-    }
-    host.replaceChildren(frag);
-  }
-
-  function renderCapabilities() {
-    const grid = byId("capabilities-grid");
+  function renderMaturityDashboard() {
+    const summary = summarizeMaturity(MATURITY_TRACKS);
     const copy = UI_COPY[lang];
-    if (grid) {
+
+    const pctEl = byId("maturity-pct");
+    if (pctEl) pctEl.textContent = summary.totalPctText;
+
+    const fracEl = byId("maturity-fraction");
+    if (fracEl) fracEl.textContent = `${summary.totalScore} / ${summary.totalMax}${copy.fractionSuffix}`;
+
+    const tracksHost = byId("maturity-tracks");
+    if (tracksHost) {
       const frag = document.createDocumentFragment();
-      for (const cap of CAPABILITIES) {
-        const card = el("article", "cap-card");
-        card.dataset.capability = cap.id;
+      MATURITY_TRACKS.forEach((track, idx) => {
+        const stats = summary.perTrack[idx];
+        const details = el("details", `track-row ${track.tone}`);
+        details.dataset.track = track.id;
+        details.open = openTrackIds.has(track.id);
+        details.addEventListener("toggle", () => {
+          if (details.open) openTrackIds.add(track.id);
+          else openTrackIds.delete(track.id);
+          syncExpandAllButton();
+        });
 
-        const head = el("div", "cap-head");
-        head.append(
-          el("h3", "cap-title", cap.title[lang]),
-          makeStatusPill(cap.status, STATUS_META[cap.status][lang])
+        const sum = el("summary", "track-summary");
+        const labelWrap = el("span", "track-label-wrap");
+        const dot = el("span", "track-dot");
+        dot.setAttribute("aria-hidden", "true");
+        labelWrap.append(dot, el("span", "track-name", track.name[lang]));
+
+        const bar = makeProgressBar(stats.pct);
+
+        const scoreWrap = el("span", "track-score");
+        scoreWrap.append(
+          el("span", "track-score-frac", `${stats.score} / ${stats.max}`),
+          el("span", "track-score-sep", "·"),
+          el("span", "track-score-pct", stats.pctText)
         );
 
-        const checks = el("div", "cap-checks");
-        const pubChip = el("span", `check-chip is-${cap.publicReport.tone}`);
-        pubChip.append(
-          el("span", "check-chip-label", copy.publicReport),
-          el("span", "check-chip-value", cap.publicReport[lang])
-        );
-        const indChip = el("span", `check-chip is-${cap.independentCheck.tone}`);
-        indChip.append(
-          el("span", "check-chip-label", copy.independentCheck),
-          el("span", "check-chip-value", cap.independentCheck[lang])
-        );
-        checks.append(pubChip, indChip);
+        sum.append(labelWrap, bar, scoreWrap, makeChevron());
 
-        const summary = el("p", "cap-summary", cap.summary[lang]);
+        const body = el("div", "track-body");
+        const list = el("ul", "subitem-list");
+        for (const item of track.items) {
+          const li = el("li", "subitem-row");
+          li.dataset.score = String(item.score);
+          const level = SCORE_LEVELS[item.score];
+          const right = el("span", "subitem-right");
+          right.append(
+            el("span", `score-pill score-${item.score}`, level[lang]),
+            el("span", "subitem-score", `${item.score}/4`)
+          );
+          li.append(el("span", "subitem-name", item[lang]), right);
+          list.append(li);
+        }
 
-        const boundary = el("p", "cap-boundary");
-        boundary.append(
-          el("span", "cap-boundary-label", copy.boundaryLabel),
-          document.createTextNode(cap.boundary[lang])
-        );
+        const noteBox = el("div", "track-note-box");
+        noteBox.append(el("p", "track-note-text", track.note[lang]));
+        if (Array.isArray(track.links) && track.links.length > 0) {
+          for (const linkSpec of track.links) {
+            noteBox.append(makeExternalLink(linkSpec.href, linkSpec.label[lang]));
+          }
+        }
 
-        card.append(head, checks, summary, boundary);
-        frag.append(card);
-      }
-      grid.replaceChildren(frag);
+        body.append(list, noteBox);
+        details.append(sum, body);
+        frag.append(details);
+      });
+      tracksHost.replaceChildren(frag);
     }
 
-    const remList = byId("remaining-list");
-    if (remList) {
+    syncExpandAllButton();
+
+    const rubricHost = byId("maturity-rubric");
+    if (rubricHost) {
+      rubricHost.setAttribute("aria-label", copy.rubricLabel);
       const frag = document.createDocumentFragment();
-      for (const item of REMAINING_ITEMS) {
-        frag.append(el("li", "", item[lang]));
+      frag.append(el("span", "rubric-head-item", copy.rubricPrefix));
+      for (const level of SCORE_LEVELS) {
+        const item = el("span", "rubric-item");
+        item.append(
+          el("span", `rubric-num score-${level.score}`, String(level.score)),
+          el("span", "", lang === "zh" ? level.shortZh : level.shortEn)
+        );
+        frag.append(item);
       }
-      remList.replaceChildren(frag);
+      rubricHost.replaceChildren(frag);
+    }
+
+    const tbody = byId("maturity-summary-body");
+    if (tbody) {
+      const frag = document.createDocumentFragment();
+      MATURITY_TRACKS.forEach((track, idx) => {
+        const stats = summary.perTrack[idx];
+        const tr = el("tr", track.tone);
+        tr.dataset.summaryTrack = track.id;
+
+        const tdTrack = el("td", "summary-col-track");
+        const cellWrap = el("span", "summary-track-cell");
+        const dot = el("span", "track-dot");
+        dot.setAttribute("aria-hidden", "true");
+        cellWrap.append(dot, el("span", "", track.name[lang]));
+        tdTrack.append(cellWrap);
+
+        const tdScore = el("td", "summary-col-score", `${stats.score} / ${stats.max} (${stats.pctText})`);
+        const tdWork = el("td", "summary-col-work", track.remaining[lang]);
+        tr.append(tdTrack, tdScore, tdWork);
+        frag.append(tr);
+      });
+
+      const totalTr = el("tr", "summary-row-total");
+      totalTr.dataset.summaryTotal = "true";
+      totalTr.append(
+        el("td", "summary-col-track", copy.totalLabel),
+        el("td", "summary-col-score", `${summary.totalScore} / ${summary.totalMax} (${summary.totalPctText})`),
+        el("td", "summary-col-work", copy.totalRemaining)
+      );
+      frag.append(totalTr);
+
+      tbody.replaceChildren(frag);
     }
   }
 
@@ -988,68 +991,14 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
     list.replaceChildren(frag);
   }
 
-  function renderHorizonCards() {
-    const list = byId("horizon-cards");
-    if (!list) return;
-    const copy = UI_COPY[lang];
-    const frag = document.createDocumentFragment();
-
-    for (const stage of ROADMAP_HORIZON) {
-      const li = el("li", "stage-card" + (stage.active ? " is-active" : ""));
-      li.id = stage.id;
-      li.dataset.stage = stage.id;
-
-      const aside = el("div", "stage-aside");
-      aside.append(
-        el("span", "stage-index", `${copy.stagePrefix} ${stage.step}`),
-        el("h3", "stage-title", stage.title[lang]),
-        makeStatusPill(stage.status, stage.stageStatusLabel[lang]),
-        el("p", "stage-dep", stage.dependency[lang])
-      );
-
-      const body = el("div", "stage-body");
-
-      const currentBlock = el("div", "stage-block");
-      currentBlock.append(
-        el("span", "stage-block-label", copy.currentStateLabel),
-        el("p", "", stage.currentState[lang])
-      );
-
-      const goalsBlock = el("div", "stage-block");
-      goalsBlock.append(
-        el("span", "stage-block-label", copy.goalsLabel),
-        el("p", "", stage.goals[lang])
-      );
-
-      const nonClaimBlock = el("div", "stage-block stage-nonclaim");
-      nonClaimBlock.append(
-        el("span", "stage-block-label", copy.nonClaimsLabel),
-        el("p", "", stage.nonClaims[lang])
-      );
-
-      body.append(currentBlock, goalsBlock, nonClaimBlock);
-
-      if (Array.isArray(stage.links) && stage.links.length > 0) {
-        const linksWrap = el("div", "stage-links");
-        for (const linkSpec of stage.links) {
-          linksWrap.append(makeExternalLink(linkSpec.href, linkSpec.label[lang]));
-        }
-        body.append(linksWrap);
-      }
-
-      li.append(aside, body);
-      frag.append(li);
-    }
-
-    list.replaceChildren(frag);
-  }
-
   function applyLanguage(persist = false) {
     document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
     document.title = UI_COPY[lang].pageTitle;
 
     const nav = document.querySelector(".site-nav");
     if (nav) nav.setAttribute("aria-label", UI_COPY[lang].navLabel);
+    const crosslinks = document.querySelector(".rm-crosslinks");
+    if (crosslinks) crosslinks.setAttribute("aria-label", UI_COPY[lang].crosslinksLabel);
 
     for (const item of staticTranslations) {
       item.node.textContent = item[lang];
@@ -1073,12 +1022,9 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
       }
     }
 
-    renderHorizonTrack();
-    renderStatusLegend();
-    renderCapabilities();
+    renderMaturityDashboard();
     renderTimelineControls();
     renderTimelineList();
-    renderHorizonCards();
   }
 
   const toggleBtn = byId("lang-toggle");
@@ -1086,6 +1032,21 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
     toggleBtn.addEventListener("click", () => {
       lang = lang === "en" ? "zh" : "en";
       applyLanguage(true);
+    });
+  }
+
+  const toggleAllBtn = byId("toggle-all-tracks");
+  if (toggleAllBtn) {
+    toggleAllBtn.addEventListener("click", () => {
+      const shouldOpen = openTrackIds.size < MATURITY_TRACKS.length;
+      openTrackIds.clear();
+      if (shouldOpen) {
+        for (const track of MATURITY_TRACKS) openTrackIds.add(track.id);
+      }
+      document.querySelectorAll("#maturity-tracks details.track-row").forEach(node => {
+        node.open = shouldOpen;
+      });
+      syncExpandAllButton();
     });
   }
 

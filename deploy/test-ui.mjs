@@ -513,10 +513,29 @@ try {
 
     if (spec.kind === 'roadmap') {
       assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicNavPaths);
-      assert.equal(await page.locator('#horizon-track .horizon-node').count(), 5);
-      assert.equal(await page.locator('#capabilities-grid .cap-card').count(), 6);
+      assert.equal(await page.locator('#maturity-pct').textContent(), '52.5%');
+      assert.equal(await page.locator('#maturity-fraction').textContent(), '42 / 80');
+      assert.match(await page.locator('#maturity-caveat-pill').textContent(), /Engineering maturity estimate/);
+      assert.equal(await page.locator('#maturity-tracks details.track-row').count(), 5);
+      assert.equal(await page.locator('#maturity-tracks details.track-row .subitem-row').count(), 20);
+      assert.equal(await page.locator('#maturity-tracks details.track-row[open]').count(), 0);
+      assert.equal(await page.locator('#maturity-tracks svg.m-bar rect.m-bar-fill').count(), 5);
+      assert.equal(await page.locator('#maturity-summary-body tr').count(), 6);
+      assert.equal(await page.locator('#maturity-rubric .rubric-item').count(), 5);
+      // Clicking a track expands its sub-items cleanly
+      const m2Row = page.locator('#maturity-tracks details[data-track="m2-cold-storage"]');
+      await m2Row.locator('summary').click();
+      assert.equal(await m2Row.evaluate(el => el.open), true);
+      assert.equal(await m2Row.locator('.subitem-row').count(), 2);
+      // Expand all / Collapse all toggles all 5 tracks
+      await page.locator('#toggle-all-tracks').click();
+      assert.equal(await page.locator('#maturity-tracks details.track-row[open]').count(), 5);
+      assert.equal(await page.locator('#toggle-all-tracks').getAttribute('aria-expanded'), 'true');
+      await page.locator('#toggle-all-tracks').click();
+      assert.equal(await page.locator('#maturity-tracks details.track-row[open]').count(), 0);
+      assert.equal(await page.locator('#toggle-all-tracks').getAttribute('aria-expanded'), 'false');
+      // Timeline milestones, filters, and sort toggle
       assert.equal(await page.locator('#timeline-list .tl-item').count(), 12);
-      assert.equal(await page.locator('#horizon-cards .stage-card').count(), 5);
       assert.equal(await page.locator('#timeline-list .tl-item').first().getAttribute('data-date'), '2026-12-28');
       assert.equal(await page.locator('#timeline-list .tl-item').last().getAttribute('data-date'), '2026-11-09');
       assert.equal(await page.locator('#timeline-count').textContent(), 'Showing 12 of 12 milestones');
@@ -529,14 +548,27 @@ try {
       assert.equal(await page.locator('#timeline-sort-btn').getAttribute('aria-pressed'), 'true');
       assert.equal(await page.locator('#timeline-list .tl-item').first().getAttribute('data-date'), '2026-11-09');
       assert.equal(await page.locator('#timeline-list .tl-item').last().getAttribute('data-date'), '2026-12-28');
+      // Language toggle updates BOTH maturity dashboard and timeline & persists preference
+      await m2Row.locator('summary').click();
       await page.locator('#lang-toggle').click();
       assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
-      assert.equal(await page.locator('#roadmap-title').textContent(), '公开记录每一步进展与实测证据');
+      assert.equal(await page.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'zh');
+      assert.equal(await page.locator('#roadmap-title').textContent(), '产品进展与演进路线');
+      assert.equal(await page.locator('#maturity-pct').textContent(), '52.5%');
+      assert.equal(await page.locator('#maturity-fraction').textContent(), '42 / 80 分');
+      assert.match(await page.locator('#maturity-caveat-pill').textContent(), /研发阶段估计/);
+      assert.equal(await page.locator('#maturity-tracks details[data-track="m2-cold-storage"]').evaluate(el => el.open), true);
+      assert.match(await page.locator('#maturity-tracks details[data-track="m2-cold-storage"] .track-name').textContent(), /M2 · 冷存储与规模/);
+      assert.match(await page.locator('#maturity-tracks details[data-track="m2-cold-storage"] .subitem-name').first().textContent(), /归档恢复/);
+      assert.match(await page.locator('#maturity-summary-body tr[data-summary-total="true"]').textContent(), /总计（20 项等权）/);
       assert.equal(await page.locator('#timeline-count').textContent(), '显示 12 / 12 个里程碑');
       assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicZhNavPaths);
+      assert.equal(await page.locator('.rm-crosslinks a[data-blog-link]').getAttribute('href'), '/blog/zh/');
       assert.equal(await page.locator('#timeline-list .tl-item').first().getAttribute('data-date'), '2026-11-09');
       await page.locator('#lang-toggle').click();
       assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+      assert.equal(await page.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'en');
+      await m2Row.locator('summary').click();
       await page.locator('#timeline-sort-btn').click();
       assert.equal(await page.locator('#timeline-list .tl-item').first().getAttribute('data-date'), '2026-12-28');
     } else if (spec.kind === 'index') {

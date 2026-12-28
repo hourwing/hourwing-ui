@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>Hourwing · Product Progress &amp; Roadmap</title>
-  <meta name="description" content="Current engineering progress, measured evidence timeline, and dependency-driven product roadmap for Hourwing, an open-source time series database in Rust.">
+  <meta name="description" content="Engineering maturity dashboard across 5 product tracks and 20 areas, plus dated measured evidence timeline for Hourwing, an open-source time series database in Rust.">
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
   <meta name="theme-color" content="#fafbf8">
   <meta property="og:title" content="Hourwing · Product Progress &amp; Roadmap">
-  <meta property="og:description" content="Current capability status, verified milestone evidence over time, and dependency-driven roadmap for Hourwing.">
+  <meta property="og:description" content="5-track engineering maturity dashboard (20 equal-weight areas) and verified milestone evidence timeline for Hourwing.">
   <meta property="og:image" content="/brand/hourwing-og.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="/roadmap/roadmap.css">
@@ -34,51 +34,65 @@
 </header>
 
 <main>
-  <section class="rm-masthead" aria-labelledby="roadmap-title">
+  <section id="maturity" class="rm-dashboard-section" aria-labelledby="roadmap-title">
     <div class="rm-wrap">
-      <div class="rm-eyebrow">
-        <span class="rm-eyebrow-dot" aria-hidden="true"></span>
-        <span data-zh="产品进展与演进路线 · 核对截至 2026-12-28">PRODUCT PROGRESS &amp; ROADMAP · VERIFIED 2026-12-28</span>
-      </div>
-      <h1 id="roadmap-title" data-zh="公开记录每一步进展与实测证据">Building a verified time series database, in the open</h1>
-      <p class="rm-lead" data-zh="Hourwing 是面向高基数和频繁序列更替的开源指标数据库。开发者预览版正在验证，尚未发布。单机在本地 WAL 同步后确认写入，集群在涉及的每个分片的两个副本都完成 WAL 同步后确认。请求超时不等于写入必然失败。">Hourwing is an open-source metrics database for high cardinality and frequent series churn. The developer preview is under validation and has not been released. A single node acknowledges after syncing its local WAL; a cluster waits for both replicas of every affected tablet to sync their WALs. A timeout leaves the outcome uncertain.</p>
-
-      <nav id="horizon-track" class="horizon-track" aria-label="Product stages"></nav>
-
-      <div class="taxonomy-bar" aria-label="Status taxonomy">
-        <div id="status-legend" class="taxonomy-legend"></div>
-        <p class="taxonomy-note" data-zh="「项目内独验」指项目内未参与实现的独立会话复核，并非第三方认证；每项能力分别标注「公开报告」与「项目内独验」两项状态。">“Independent check” means an independent session within the project that did not implement the code—not third-party certification. Public reports and internal independent checks are tracked separately.</p>
-      </div>
-    </div>
-  </section>
-
-  <section id="capabilities" class="rm-section" aria-labelledby="capabilities-heading">
-    <div class="rm-wrap">
-      <header class="rm-section-head">
-        <p class="rm-kicker" data-zh="01 · 当前进展">01 · CURRENT STATE</p>
-        <h2 id="capabilities-heading" data-zh="当前核心能力进展全景">Current capability matrix</h2>
-        <p class="rm-section-desc" data-zh="按六项核心能力拆分当前状态，分别标注「公开报告」与「项目内独验」，并明确保留未闭环边界。">Each capability tracks its published public report separately from internal project independent checks, alongside explicit open boundaries.</p>
+      <header class="rm-masthead">
+        <div class="rm-eyebrow">
+          <span class="rm-eyebrow-dot" aria-hidden="true"></span>
+          <span data-zh="产品进展与演进路线 · 2026-12-28">PRODUCT PROGRESS &amp; ROADMAP · 2026-12-28</span>
+        </div>
+        <h1 id="roadmap-title" data-zh="产品进展与演进路线">Product Progress &amp; Roadmap</h1>
+        <p class="rm-lead" data-zh="开发者预览版正在验证，尚未发布。单机在本地 WAL 同步后确认写入，集群在涉及的每个分片的两个副本都完成 WAL 同步后确认；请求超时不等于写入必然失败。">Developer preview under validation, not yet released. Single node syncs its local WAL; cluster syncs both replicas of every affected tablet; timeout leaves outcome uncertain.</p>
       </header>
 
-      <div id="capabilities-grid" class="cap-grid"></div>
+      <div class="maturity-panel" aria-labelledby="maturity-panel-title">
+        <div class="maturity-head">
+          <div class="maturity-score-group">
+            <div class="maturity-score-line">
+              <strong id="maturity-pct" class="maturity-pct">52.5%</strong>
+              <span id="maturity-fraction" class="maturity-fraction">42 / 80</span>
+            </div>
+            <span id="maturity-caveat-pill" class="maturity-caveat-pill" data-zh="研发阶段估计 · 非发版完成率">Engineering maturity estimate · Not a release gate</span>
+          </div>
 
-      <aside class="remaining-box" aria-labelledby="remaining-title">
-        <div class="remaining-head">
-          <h3 id="remaining-title" data-zh="预览版发版前剩余事项">Remaining before Developer Preview</h3>
-          <span class="remaining-tag" data-zh="无预定发版日期">No release date announced</span>
+          <div class="maturity-meta-group">
+            <div class="maturity-meta-copy">
+              <h2 id="maturity-panel-title" class="maturity-panel-title" data-zh="Hourwing · 全产品研发进度">Hourwing · Full Product Progress</h2>
+              <p id="maturity-panel-sub" class="maturity-panel-sub" data-zh="2026-12-28 基线 · 点击任意阶段展开 20 项明细">2026-12-28 baseline · Click any track to inspect 20 areas</p>
+            </div>
+            <button id="toggle-all-tracks" type="button" class="expand-all-btn" aria-expanded="false">Expand all</button>
+          </div>
         </div>
-        <ul id="remaining-list" class="remaining-list"></ul>
-        <p class="remaining-foot" data-zh="租户尾延迟隔离验证后移；目前不承诺具体发版日期。">Isolation validation is deferred. No release date has been announced.</p>
-      </aside>
-      <p class="candidate-note" data-zh="长测、扩容和备份恢复仍在候选验证，尚无独立主机可用性保证。">Soak, expansion and restore testing continues on candidate builds. Independent-host availability has not been established.</p>
+
+        <div id="maturity-tracks" class="maturity-tracks"></div>
+
+        <footer class="maturity-footer">
+          <div id="maturity-rubric" class="rubric-strip" aria-label="Scoring rubric"></div>
+          <p class="rubric-note" data-zh="以上百分比为研发阶段工程成熟度估计，不代表发版完成率或第三方认证；「项目内独验」指项目内未参与实现的独立会话复核，公开报告与项目内独验分别追踪，后续基线按日期递增记录、不篡改历史节点。">Engineering maturity estimate only—not a release gate or third-party certification. Public reports and project-internal independent checks are tracked separately; future snapshots preserve history rather than rewriting past dates.</p>
+        </footer>
+      </div>
+
+      <div class="summary-table-card">
+        <table id="maturity-summary-table" class="summary-table">
+          <caption class="sr-only" data-zh="各产品阶段当前成熟度与关键剩余事项">Product track maturity and key remaining work</caption>
+          <thead>
+            <tr>
+              <th scope="col" data-zh="产品阶段">Product track</th>
+              <th scope="col" data-zh="当前成熟度">Current maturity</th>
+              <th scope="col" data-zh="关键剩余事项">Key remaining work</th>
+            </tr>
+          </thead>
+          <tbody id="maturity-summary-body"></tbody>
+        </table>
+      </div>
     </div>
   </section>
 
   <section id="timeline" class="rm-section rm-section-tinted" aria-labelledby="timeline-heading">
     <div class="rm-wrap">
       <header class="rm-section-head">
-        <p class="rm-kicker" data-zh="02 · 演进时间轴">02 · EVOLUTION TIMELINE</p>
-        <h2 id="timeline-heading" data-zh="按时间演进的节点与实测数据">Milestones &amp; measured evidence</h2>
+        <p class="rm-kicker" data-zh="演进时间轴 · 实测证据">EVOLUTION TIMELINE · MEASURED EVIDENCE</p>
+        <h2 id="timeline-heading" data-zh="按时间演进的功能节点与实测数据">Milestones &amp; measured evidence</h2>
         <p class="rm-section-desc" data-zh="日期对应证据发布日、公开提交日或测试执行日，不将测试日期等同于功能首次实现日期；所有数据均附带环境、分母、适用边界与公开证据链接。">Dates record evidence publication, public source commits, or test run dates—never claiming a test date as the first implementation date. Every figure carries its workload, environment, denominator, limit, and public link.</p>
       </header>
 
@@ -91,18 +105,19 @@
       </div>
 
       <ol id="timeline-list" class="timeline-list"></ol>
-    </div>
-  </section>
 
-  <section id="future-roadmap" class="rm-section" aria-labelledby="future-heading">
-    <div class="rm-wrap">
-      <header class="rm-section-head">
-        <p class="rm-kicker" data-zh="03 · 未来演进路线">03 · FORWARD ROADMAP</p>
-        <h2 id="future-heading" data-zh="按依赖推进的演进预期">Dependency-driven roadmap</h2>
-        <p class="rm-section-desc" data-zh="各阶段按验证依赖逐项推进，不承诺日历日期；每个阶段同时列出当前状态、目标与明确不声称的范围。">Stages advance when their verification dependencies close, not on calendar dates. Each stage lists its current state, target goals, and explicit non-claims.</p>
-      </header>
-
-      <ol id="horizon-cards" class="horizon-cards"></ol>
+      <nav class="rm-crosslinks" aria-label="Related resources">
+        <a class="crosslink-card" href="/blog/" data-blog-link>
+          <span class="crosslink-kicker" data-zh="深入阅读">DEEP DIVES</span>
+          <strong class="crosslink-title" data-zh="工程博客 ↗">Engineering Blog ↗</strong>
+          <span class="crosslink-desc" data-zh="阅读高基数内存剖析、AI 协同研发手记与底层架构复盘。">Read storage internals, high-cardinality memory analyses, and engineering logs.</span>
+        </a>
+        <a class="crosslink-card" href="https://github.com/hourwing/hourwing" target="_blank" rel="noopener noreferrer">
+          <span class="crosslink-kicker" data-zh="开源仓库">OPEN SOURCE</span>
+          <strong class="crosslink-title" data-zh="GitHub 代码与证据报告 ↗">GitHub Repository &amp; Evidence ↗</strong>
+          <span class="crosslink-desc" data-zh="查看完整 Rust 源码、原始实测报告、设计提案与最新提交记录。">Browse the Rust source tree, raw evidence reports, design proposals, and commits.</span>
+        </a>
+      </nav>
     </div>
   </section>
 </main>
