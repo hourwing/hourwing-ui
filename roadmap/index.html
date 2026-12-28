@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>Hourwing · Product Progress &amp; Roadmap</title>
-  <meta name="description" content="Engineering maturity dashboard across 5 product tracks and 20 areas, plus dated measured evidence timeline for Hourwing, an open-source time series database in Rust.">
+  <meta name="description" content="Current v0.1.0 Developer Preview milestone board, 5-track 20-area engineering maturity dashboard, and dated measured evidence timeline for Hourwing, an open-source time series database in Rust.">
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
   <meta name="theme-color" content="#fafbf8">
   <meta property="og:title" content="Hourwing · Product Progress &amp; Roadmap">
-  <meta property="og:description" content="5-track engineering maturity dashboard (20 equal-weight areas) and verified milestone evidence timeline for Hourwing.">
+  <meta property="og:description" content="v0.1.0 milestone board, 5-track engineering maturity dashboard (20 equal-weight areas), and verified milestone evidence timeline for Hourwing.">
   <meta property="og:image" content="/brand/hourwing-og.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="/roadmap/roadmap.css">
@@ -34,7 +34,7 @@
 </header>
 
 <main>
-  <section id="maturity" class="rm-dashboard-section" aria-labelledby="roadmap-title">
+  <section id="milestone-board" class="rm-dashboard-section rm-board-section" aria-labelledby="roadmap-title">
     <div class="rm-wrap">
       <header class="rm-masthead">
         <div class="rm-eyebrow">
@@ -43,6 +43,56 @@
         </div>
         <h1 id="roadmap-title" data-zh="产品进展与演进路线">Product Progress &amp; Roadmap</h1>
         <p class="rm-lead" data-zh="开发者预览版正在验证，尚未发布。单机在本地 WAL 同步后确认写入，集群在涉及的每个分片的两个副本都完成 WAL 同步后确认；请求超时不等于写入必然失败。">Developer preview under validation, not yet released. Single node syncs its local WAL; cluster syncs both replicas of every affected tablet; timeout leaves outcome uncertain.</p>
+      </header>
+
+      <div id="roadmap-load-error" class="load-error-banner" role="alert" hidden></div>
+
+      <div class="board-panel" aria-labelledby="board-heading">
+        <div class="board-head">
+          <div class="board-head-top">
+            <div class="board-title-group">
+              <p id="board-kicker" class="board-kicker" data-zh="当前里程碑 · v0.1.0 开发者预览版">CURRENT MILESTONE · v0.1.0 DEVELOPER PREVIEW</p>
+              <div class="board-count-line">
+                <h2 id="board-heading" class="sr-only" data-zh="v0.1.0 开发者预览版里程碑看板">v0.1.0 Developer Preview Milestone Board</h2>
+                <strong id="board-done-count" class="board-done-count">5 / 15 completed</strong>
+                <span id="board-tally" class="board-tally">2 in progress · 8 up next · 5 completed</span>
+                <span id="board-deferred-tally" class="board-deferred-tally">1 deferred (excluded)</span>
+              </div>
+            </div>
+            <div id="board-legend" class="board-legend" aria-hidden="true"></div>
+          </div>
+          <div id="board-step-bar" class="board-step-bar" aria-label="Milestone card completion progress"></div>
+        </div>
+
+        <div id="board-active-band" class="board-active-band"></div>
+
+        <div id="board-split-band" class="board-split-band"></div>
+
+        <div id="progress-history" class="board-history-band" aria-labelledby="history-heading">
+          <div class="history-head">
+            <div class="history-title-group">
+              <h3 id="history-heading" class="history-kicker" data-zh="历史进展曲线">PROGRESS HISTORY</h3>
+              <div id="history-legend" class="history-legend"></div>
+            </div>
+            <div id="history-granularity" class="history-toggle" role="group" aria-label="History granularity"></div>
+          </div>
+          <div id="history-chart" class="history-chart-wrap"></div>
+          <p id="history-note" class="history-note"></p>
+        </div>
+
+        <footer class="board-footer">
+          <div id="board-deferred-strip" class="board-deferred-strip"></div>
+          <p id="board-scope-note" class="board-scope-note"></p>
+        </footer>
+      </div>
+    </div>
+  </section>
+
+  <section id="maturity" class="rm-section rm-maturity-section" aria-labelledby="maturity-section-heading">
+    <div class="rm-wrap">
+      <header class="rm-section-head rm-section-head-compact">
+        <p class="rm-kicker" data-zh="全产品长期路线 · 5 个阶段 · 20 项能力">LONG-TERM ROADMAP · 5 TRACKS · 20 AREAS</p>
+        <h2 id="maturity-section-heading" data-zh="全产品工程成熟度与长期路线">Full-product engineering maturity &amp; long-term roadmap</h2>
       </header>
 
       <div class="maturity-panel" aria-labelledby="maturity-panel-title">
@@ -58,7 +108,7 @@
 
           <div class="maturity-meta-group">
             <div class="maturity-meta-copy">
-              <h2 id="maturity-panel-title" class="maturity-panel-title" data-zh="Hourwing · 全产品研发进度">Hourwing · Full Product Progress</h2>
+              <h3 id="maturity-panel-title" class="maturity-panel-title" data-zh="Hourwing · 全产品研发进度">Hourwing · Full Product Progress</h3>
               <p id="maturity-panel-sub" class="maturity-panel-sub" data-zh="最近动态 2026-12-28 · 首期计分基线 · 点击任意阶段展开 20 项明细">Latest activity 2026-12-28 · Baseline snapshot · Click any track to inspect</p>
             </div>
             <button id="toggle-all-tracks" type="button" class="expand-all-btn" aria-expanded="false">Expand all</button>

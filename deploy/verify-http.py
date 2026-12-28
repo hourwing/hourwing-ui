@@ -101,11 +101,15 @@ BLOG_POST00_ROUTES = {
     "/blog/zh/building-hourwing-with-ai/": "blog/zh/building-hourwing-with-ai/index.html",
 }
 BLOG_ROUTES = {**BLOG_CORE_ROUTES, **BLOG_POST00_ROUTES}
-ROADMAP_ROUTES = {
+ROADMAP_CORE_ROUTES = {
     "/roadmap/": "roadmap/index.html",
     "/roadmap/roadmap.css": "roadmap/roadmap.css",
     "/roadmap/roadmap.js": "roadmap/roadmap.js",
 }
+ROADMAP_DATA_ROUTE = {
+    "/roadmap/data.json": "roadmap/data.json",
+}
+ROADMAP_ROUTES = {**ROADMAP_CORE_ROUTES, **ROADMAP_DATA_ROUTE}
 
 
 def verify_static(http):
@@ -143,6 +147,9 @@ def verify_static(http):
             require(content == (SOURCE / name).read_bytes(), f"Published roadmap asset differs: {name}")
             if name.endswith(".html"):
                 require(headers.get("Content-Security-Policy") == STRICT_CSP, f"Roadmap CSP mismatch: {route}")
+            elif name.endswith(".json"):
+                require(headers.get_content_type() == "application/json", f"Wrong roadmap JSON MIME: {route}")
+                require(headers.get("Content-Security-Policy") == STRICT_CSP, f"Roadmap JSON CSP mismatch: {route}")
     redirect(http, "/graph?g0.expr=up", "/query?g0.expr=up", 302)
     html = (STATIC_UI / "index.html").read_bytes()
     require(b"<title>Prometheus" in html and b"/user/index.html" in html, "Original Prometheus UI or Consoles link missing")
@@ -413,7 +420,9 @@ def verify_rollback_routes(release, http, legacy_proxy, has_bench=True):
         if b'/blog/building-hourwing-with-ai/' in (release / "blog/index.html").read_bytes():
             files.update(BLOG_POST00_ROUTES)
     if (release / "roadmap/index.html").is_file():
-        files.update(ROADMAP_ROUTES)
+        files.update(ROADMAP_CORE_ROUTES)
+        if (release / "roadmap/data.json").is_file():
+            files.update(ROADMAP_DATA_ROUTE)
     dated = "report-2026-11-24.html"
     if has_bench and (release / dated).is_file():
         files["/bench/" + dated] = dated

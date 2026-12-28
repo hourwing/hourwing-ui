@@ -21,7 +21,7 @@ BLOG = {
     "blog/churn-memory/index.html", "blog/zh/churn-memory/index.html",
     "blog/blog.css", "blog/blog.js",
 }
-ROADMAP = {"roadmap/index.html", "roadmap/roadmap.css", "roadmap/roadmap.js"}
+ROADMAP = {"roadmap/index.html", "roadmap/roadmap.css", "roadmap/roadmap.js", "roadmap/data.json"}
 RUNTIME = {
     "server.py", "remote_write.py", "live_benchmark.py", "benchmark_workload.py",
     "benchmark_queries.py", "benchmark_observability.py", "portal.html", "portal.css",

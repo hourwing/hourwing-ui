@@ -438,18 +438,106 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(blogSandbox.parseCollectionHash("#unknown-col", cols), null);
 }
 
-// Roadmap data-driven model & language helper unit tests
+// Roadmap pure static projection (roadmap/data.json) & renderer helper unit tests
 {
   const roadmapSource = path.join(__dirname, "roadmap", "roadmap.js");
+  const roadmapDataPath = path.join(__dirname, "roadmap", "data.json");
+  const roadmapDataRaw = fs.readFileSync(roadmapDataPath, "utf8");
+  const roadmapData = JSON.parse(roadmapDataRaw);
   const roadmapSandbox = {
     URLSearchParams,
     document: { body: null },
   };
   vm.runInNewContext(fs.readFileSync(roadmapSource, "utf8"), roadmapSandbox, { filename: roadmapSource });
-  const tracks = vm.runInContext("MATURITY_TRACKS", roadmapSandbox);
-  const milestones = vm.runInContext("TIMELINE_MILESTONES", roadmapSandbox);
+
+  // Validate pure static projection schema & editorial boundaries
+  roadmapSandbox.validateRoadmapData(roadmapData);
+  assert.equal(roadmapData.schemaVersion, 1);
+  assert.equal(roadmapData.updatedAt, "2026-12-28");
+  assert.ok(!roadmapDataRaw.includes("33.3%"), "Milestone board must never convert 5/15 into a 33.3% release percentage");
+
+  // Validate 16 exact v0.1.0 milestone board cards (5 done + 2 in_progress + 8 up_next + 1 deferred excluded)
+  const boardSummary = roadmapSandbox.summarizeMilestoneBoard(roadmapData.milestoneBoard);
+  assert.equal(roadmapData.milestoneBoard.id, "v0.1.0-preview");
+  assert.equal(roadmapData.milestoneBoard.cards.length, 16);
+  assert.equal(boardSummary.activeTotal, 15);
+  assert.equal(boardSummary.doneCount, 5);
+  assert.equal(boardSummary.inProgressCount, 2);
+  assert.equal(boardSummary.upNextCount, 8);
+  assert.equal(boardSummary.deferredCount, 1);
+  assert.deepEqual(
+    roadmapData.milestoneBoard.cards.map(c => `${c.id}:${c.status}`),
+    [
+      "alert-pushdown-check:done",
+      "promql-replay:done",
+      "console-compat:done",
+      "series-key-storage:done",
+      "rolling-restore:done",
+      "recovery-regression:in_progress",
+      "preview-regression:in_progress",
+      "history-window:up_next",
+      "wal-validation:up_next",
+      "scale-write-continuity:up_next",
+      "backup-cut-consistency:up_next",
+      "cluster-attribution:up_next",
+      "cluster-comparison:up_next",
+      "release-rehearsal:up_next",
+      "preview-signoff:up_next",
+      "tenant-isolation-check:deferred",
+    ]
+  );
+
+  // Validate progressHistory initial anchor & multi-point SVG curve builder (1h & 1d)
+  assert.equal(roadmapData.progressHistory.timezone, "Asia/Shanghai");
+  assert.equal(roadmapData.progressHistory.hourly.length, 1);
+  assert.equal(roadmapData.progressHistory.daily.length, 1);
+  assert.equal(roadmapData.progressHistory.hourly[0].ts, "2026-12-28T16:00+08:00");
+  assert.equal(roadmapData.progressHistory.daily[0].date, "2026-12-28");
+
+  const dailyBaseline = roadmapSandbox.buildProgressHistoryModel(roadmapData.progressHistory, "daily");
+  assert.equal(dailyBaseline.isBaselineOnly, true);
+  assert.equal(dailyBaseline.points.length, 1);
+  assert.equal(dailyBaseline.milestoneAreaPath, "");
+
+  const hourlyBaseline = roadmapSandbox.buildProgressHistoryModel(roadmapData.progressHistory, "hourly");
+  assert.equal(hourlyBaseline.isBaselineOnly, true);
+  assert.equal(hourlyBaseline.points.length, 1);
+  assert.equal(hourlyBaseline.latest.label, "12-28 16:00");
+
+  const multiPointFixture = {
+    timezone: "Asia/Shanghai",
+    hourly: [
+      { ts: "2026-12-28T16:00+08:00", label: "12-28 16:00", milestoneDone: 5, milestoneInProgress: 2, milestoneUpNext: 8, milestoneTotal: 15, maturityScore: 42, maturityMax: 80 },
+      { ts: "2026-12-28T17:00+08:00", label: "12-28 17:00", milestoneDone: 6, milestoneInProgress: 2, milestoneUpNext: 7, milestoneTotal: 15, maturityScore: 43, maturityMax: 80 },
+      { ts: "2026-12-28T18:00+08:00", label: "12-28 18:00", milestoneDone: 7, milestoneInProgress: 1, milestoneUpNext: 7, milestoneTotal: 15, maturityScore: 44, maturityMax: 80 },
+    ],
+    daily: [
+      { date: "2026-12-28", label: "12-28", milestoneDone: 5, milestoneInProgress: 2, milestoneUpNext: 8, milestoneTotal: 15, maturityScore: 42, maturityMax: 80 },
+      { date: "2026-12-29", label: "12-29", milestoneDone: 8, milestoneInProgress: 2, milestoneUpNext: 5, milestoneTotal: 15, maturityScore: 45, maturityMax: 80 },
+      { date: "2026-12-30", label: "12-30", milestoneDone: 11, milestoneInProgress: 1, milestoneUpNext: 3, milestoneTotal: 15, maturityScore: 48, maturityMax: 80 },
+    ],
+  };
+  const multiHourly = roadmapSandbox.buildProgressHistoryModel(multiPointFixture, "hourly");
+  assert.equal(multiHourly.isBaselineOnly, false);
+  assert.equal(multiHourly.coords.length, 3);
+  assert.equal(multiHourly.deltaDone, 2);
+  assert.equal(multiHourly.deltaScore, 2);
+  assert.match(multiHourly.milestoneAreaPath, /^M .* Z$/);
+  assert.equal(multiHourly.milestonePolyline.split(" ").length, 3);
+  assert.equal(multiHourly.maturityPolyline.split(" ").length, 3);
+
+  const multiDaily = roadmapSandbox.buildProgressHistoryModel(multiPointFixture, "daily");
+  assert.equal(multiDaily.isBaselineOnly, false);
+  assert.equal(multiDaily.coords.length, 3);
+  assert.equal(multiDaily.deltaDone, 6);
+  assert.equal(multiDaily.deltaScore, 6);
+
+  // Validate middle-layer maturity model & bottom-layer 12-milestone timeline
+  const tracks = roadmapData.maturity.tracks;
+  const maturityMeta = roadmapData.maturity.meta;
+  const milestones = roadmapData.timeline;
   const scoreLevels = vm.runInContext("SCORE_LEVELS", roadmapSandbox);
-  const baselines = vm.runInContext("BASELINE_SNAPSHOTS", roadmapSandbox);
+  const baselines = roadmapData.maturity.baselineSnapshots;
   assert.equal(tracks.length, 5);
   assert.equal(scoreLevels.length, 5);
   assert.equal(milestones.length, 12);
@@ -509,11 +597,11 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.ok(allItems.every(item => typeof item.activeNow === "boolean"),
     "Every roadmap area must declare an explicit boolean activeNow field");
 
-  const allFiltered = roadmapSandbox.filterMaturityTracks(tracks, "all");
+  const allFiltered = roadmapSandbox.filterMaturityTracks(tracks, "all", maturityMeta);
   assert.equal(allFiltered.tracks.length, 5);
   assert.equal(allFiltered.matchedItems, 20);
 
-  const activeNow = roadmapSandbox.filterMaturityTracks(tracks, "active-now");
+  const activeNow = roadmapSandbox.filterMaturityTracks(tracks, "active-now", maturityMeta);
   assert.equal(activeNow.tracks.length, 1);
   assert.equal(activeNow.tracks[0].track.id, "m1-preview");
   assert.equal(activeNow.matchedItems, 2);
@@ -534,12 +622,12 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(writePathWal.activityLabel.en, "Targeted check done");
   assert.equal(writePathWal.activityLabel.zh, "专项验证完成");
 
-  const recent7d = roadmapSandbox.filterMaturityTracks(tracks, "recent-7d");
+  const recent7d = roadmapSandbox.filterMaturityTracks(tracks, "recent-7d", maturityMeta);
   assert.equal(recent7d.tracks.length, 4);
   assert.equal(recent7d.matchedItems, 16);
   assert.ok(!recent7d.tracks.some(entry => entry.track.id === "m4-multi-signal"));
 
-  const needsAttn = roadmapSandbox.filterMaturityTracks(tracks, "needs-attention");
+  const needsAttn = roadmapSandbox.filterMaturityTracks(tracks, "needs-attention", maturityMeta);
   assert.equal(needsAttn.tracks.length, 5);
   assert.equal(needsAttn.matchedItems, 16);
 

@@ -41,8 +41,10 @@ jobs:
           export HOURWING_PLAYWRIGHT="$RUNNER_TEMP/ui/node_modules/playwright-core"
           export HOURWING_CHROMIUM="$(command -v google-chrome)"
           node deploy/test-ui.mjs
-      - name: Validate evolution.json
-        run: python3 -m json.tool evolution.json >/dev/null
+      - name: Validate JSON projections
+        run: |
+          python3 -m json.tool evolution.json >/dev/null
+          python3 -m json.tool roadmap/data.json >/dev/null
       - name: Run Python unit tests
         run: python3 -m unittest test_ui_release.py test_http_rollback.py test_live_benchmark.py -v
 

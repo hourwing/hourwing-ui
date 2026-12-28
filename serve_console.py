@@ -47,6 +47,7 @@ STATIC_ROUTES = {
     "/roadmap/": ("roadmap/index.html", "text/html; charset=utf-8"),
     "/roadmap/roadmap.css": ("roadmap/roadmap.css", "text/css; charset=utf-8"),
     "/roadmap/roadmap.js": ("roadmap/roadmap.js", "text/javascript; charset=utf-8"),
+    "/roadmap/data.json": ("roadmap/data.json", "application/json; charset=utf-8"),
     "/favicon.ico": ("brand/favicon.ico", "image/x-icon"),
     "/LICENSE": ("LICENSE", "text/plain; charset=utf-8"),
 }

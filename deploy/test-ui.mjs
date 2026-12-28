@@ -24,7 +24,8 @@ const assets = new Map([
   ['/blog/zh/building-hourwing-with-ai/', 'blog/zh/building-hourwing-with-ai/index.html'],
   ['/blog/churn-memory/', 'blog/churn-memory/index.html'], ['/blog/zh/churn-memory/', 'blog/zh/churn-memory/index.html'],
   ['/blog/blog.css', 'blog/blog.css'], ['/blog/blog.js', 'blog/blog.js'],
-  ['/roadmap/', 'roadmap/index.html'], ['/roadmap/roadmap.css', 'roadmap/roadmap.css'], ['/roadmap/roadmap.js', 'roadmap/roadmap.js'],
+  ['/roadmap/', 'roadmap/index.html'], ['/roadmap/roadmap.css', 'roadmap/roadmap.css'],
+  ['/roadmap/roadmap.js', 'roadmap/roadmap.js'], ['/roadmap/data.json', 'roadmap/data.json'],
   ['/bench/', 'index.html'], ['/bench/evolution.js', 'evolution.js'], ['/bench/live.css', 'live.css'],
 ]);
 const browser = await chromium.launch({ executablePath: process.env.HOURWING_CHROMIUM });
@@ -513,6 +514,64 @@ try {
 
     if (spec.kind === 'roadmap') {
       assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicNavPaths);
+      // Layer 1: Top v0.1.0 Current Milestone Board loaded from /roadmap/data.json
+      assert.equal(await page.locator('#roadmap-load-error').isHidden(), true);
+      assert.equal(await page.locator('#board-done-count').textContent(), '5 / 15 completed');
+      assert.equal(await page.locator('#board-tally').textContent(), '2 in progress · 8 up next · 5 completed');
+      assert.equal(await page.locator('#board-deferred-tally').textContent(), '1 deferred (excluded)');
+      const boardText = await page.locator('#milestone-board').textContent();
+      assert.ok(!boardText.includes('33.3%'), 'Milestone board must never display 33.3% pass-rate');
+      assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect').count(), 15);
+      assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-done').count(), 5);
+      assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-in-progress').count(), 2);
+      assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-up-next').count(), 8);
+      assert.equal(await page.locator('#milestone-board [data-card-id]').count(), 16);
+      assert.equal(await page.locator('#board-active-band [data-status="in_progress"]').count(), 2);
+      assert.equal(await page.locator('#board-split-band [data-status="done"]').count(), 5);
+      assert.equal(await page.locator('#board-split-band [data-status="up_next"]').count(), 8);
+      assert.equal(await page.locator('#board-deferred-strip [data-card-id="tenant-isolation-check"][data-status="deferred"]').count(), 1);
+      assert.match(await page.locator('#board-scope-note').textContent(), /dates on Up Next cards are not ETAs/i);
+
+      // Layer 1b: Calm 1h / 1d Progress History strip (baseline anchor + multi-point fixture rendering)
+      assert.equal(await page.locator('#history-granularity button[data-history-granularity="daily"]').getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('#history-chart svg.history-svg circle.history-dot-milestone').count(), 1);
+      assert.equal(await page.locator('#history-chart svg.history-svg polyline').count(), 0,
+        'Single baseline snapshot must not fabricate polyline segments');
+      assert.match(await page.locator('#history-note').textContent(), /Baseline snapshot recorded at 2026-12-28 16:00 \(UTC\+8\)/);
+      await page.locator('#history-granularity button[data-history-granularity="hourly"]').click();
+      assert.equal(await page.locator('#history-granularity button[data-history-granularity="hourly"]').getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('#history-chart').getAttribute('data-granularity'), 'hourly');
+      assert.equal(await page.locator('#history-chart svg.history-svg text.history-axis-label').last().textContent(), '12-28 16:00');
+      // Multi-point progressHistory verification (>= 3 hourly & daily points, without mutating data.json)
+      await page.evaluate(() => {
+        window.__hourwingRoadmap.previewProgressHistory({
+          timezone: 'Asia/Shanghai',
+          hourly: [
+            { ts: '2026-12-28T16:00+08:00', label: '12-28 16:00', milestoneDone: 5, milestoneInProgress: 2, milestoneUpNext: 8, milestoneTotal: 15, maturityScore: 42, maturityMax: 80 },
+            { ts: '2026-12-28T17:00+08:00', label: '12-28 17:00', milestoneDone: 6, milestoneInProgress: 2, milestoneUpNext: 7, milestoneTotal: 15, maturityScore: 43, maturityMax: 80 },
+            { ts: '2026-12-28T18:00+08:00', label: '12-28 18:00', milestoneDone: 7, milestoneInProgress: 1, milestoneUpNext: 7, milestoneTotal: 15, maturityScore: 44, maturityMax: 80 },
+          ],
+          daily: [
+            { date: '2026-12-28', label: '12-28', milestoneDone: 5, milestoneInProgress: 2, milestoneUpNext: 8, milestoneTotal: 15, maturityScore: 42, maturityMax: 80 },
+            { date: '2026-12-29', label: '12-29', milestoneDone: 8, milestoneInProgress: 2, milestoneUpNext: 5, milestoneTotal: 15, maturityScore: 45, maturityMax: 80 },
+            { date: '2026-12-30', label: '12-30', milestoneDone: 11, milestoneInProgress: 1, milestoneUpNext: 3, milestoneTotal: 15, maturityScore: 48, maturityMax: 80 },
+          ],
+        });
+      });
+      assert.equal(await page.locator('#history-chart svg.history-svg polyline.history-line-milestone').count(), 1);
+      assert.equal(await page.locator('#history-chart svg.history-svg polyline.history-line-maturity').count(), 1);
+      assert.equal(await page.locator('#history-chart svg.history-svg path.history-area-milestone').count(), 1);
+      assert.equal(await page.locator('#history-chart svg.history-svg circle.history-dot-milestone').count(), 3);
+      assert.match(await page.locator('#history-note').textContent(), /3 hourly \(1h\) snapshots.*7 \/ 15 completed \(\+2\)/);
+      await page.locator('#history-granularity button[data-history-granularity="daily"]').click();
+      assert.equal(await page.locator('#history-chart').getAttribute('data-granularity'), 'daily');
+      assert.equal(await page.locator('#history-chart svg.history-svg polyline.history-line-milestone').count(), 1);
+      assert.equal(await page.locator('#history-chart svg.history-svg circle.history-dot-milestone').count(), 3);
+      assert.match(await page.locator('#history-note').textContent(), /3 daily \(1d\) snapshots.*11 \/ 15 completed \(\+6\)/);
+      await page.evaluate(() => window.__hourwingRoadmap.resetProgressHistory());
+      assert.equal(await page.locator('#history-chart svg.history-svg polyline').count(), 0);
+      assert.equal(await page.locator('#history-chart svg.history-svg circle.history-dot-milestone').count(), 1);
+
       assert.equal(await page.locator('#maturity-pct').textContent(), '52.5%');
       assert.equal(await page.locator('#maturity-fraction').textContent(), '42 / 80');
       assert.match(await page.locator('#maturity-caveat-pill').textContent(), /Engineering maturity estimate/);
@@ -673,6 +732,12 @@ try {
       assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
       assert.equal(await page.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'zh');
       assert.equal(await page.locator('#roadmap-title').textContent(), '产品进展与演进路线');
+      assert.equal(await page.locator('#board-done-count').textContent(), '已完成 5 / 15 项');
+      assert.equal(await page.locator('#board-tally').textContent(), '进行中 2 · 待验证 8 · 已完成 5');
+      assert.equal(await page.locator('#board-deferred-tally').textContent(), '另 1 项延期不计分母');
+      assert.ok(!(await page.locator('#milestone-board').textContent()).includes('33.3%'));
+      assert.match(await page.locator('#history-note').textContent(), /首期快照记录于 2026-12-28 16:00（北京时间）/);
+      assert.match(await page.locator('#board-scope-note').textContent(), /日期为完成日或最近实质更新日/);
       assert.equal(await page.locator('#maturity-pct').textContent(), '52.5%');
       assert.equal(await page.locator('#maturity-fraction').textContent(), '42 / 80 分');
       assert.match(await page.locator('#maturity-caveat-pill').textContent(), /研发阶段估计/);

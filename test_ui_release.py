@@ -63,7 +63,7 @@ class ReleaseTest(unittest.TestCase):
                          "blog/blog.css", "blog/blog.js"):
                 self.assertEqual((self.stage / name).read_bytes(), (root / name).read_bytes())
         if b'href="/roadmap/"' in (root / "portal.html").read_bytes():
-            for name in ("roadmap/index.html", "roadmap/roadmap.css", "roadmap/roadmap.js"):
+            for name in ("roadmap/index.html", "roadmap/roadmap.css", "roadmap/roadmap.js", "roadmap/data.json"):
                 self.assertEqual((self.stage / name).read_bytes(), (root / name).read_bytes())
         for path in self.stage.rglob("*"):
             if path.is_file():
@@ -159,7 +159,7 @@ class HttpScopeTest(unittest.TestCase):
             self.assertIn(f'alias "{ROOT}/blog/{asset}";', preview)
         self.assertIn("location = /roadmap { return 308 /roadmap/$is_args$args; }", preview)
         self.assertIn(f'root "{ROOT}";\n        try_files /roadmap/index.html =404;', preview)
-        for asset in ("roadmap.css", "roadmap.js"):
+        for asset in ("roadmap.css", "roadmap.js", "data.json"):
             self.assertIn(f"location = /roadmap/{asset} {{", preview)
             self.assertIn(f'alias "{ROOT}/roadmap/{asset}";', preview)
         self.assertIn('location = /r/hourwing-internal/api/v1/query {\n'
