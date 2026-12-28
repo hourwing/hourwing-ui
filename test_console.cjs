@@ -456,14 +456,15 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(roadmapData.updatedAt, "2026-12-28");
   assert.ok(!roadmapDataRaw.includes("33.3%"), "Milestone board must never convert 5/15 into a 33.3% release percentage");
 
-  // Validate 16 exact v0.1.0 milestone board cards (5 done + 2 in_progress + 8 up_next + 1 deferred excluded)
+  // Validate 16 exact v0.1.0 milestone board cards (5 done + 0 in_progress + 10 up_next + 1 deferred excluded)
   const boardSummary = roadmapSandbox.summarizeMilestoneBoard(roadmapData.milestoneBoard);
   assert.equal(roadmapData.milestoneBoard.id, "v0.1.0-preview");
+  assert.equal(roadmapData.milestoneBoard.activeNote, null);
   assert.equal(roadmapData.milestoneBoard.cards.length, 16);
   assert.equal(boardSummary.activeTotal, 15);
   assert.equal(boardSummary.doneCount, 5);
-  assert.equal(boardSummary.inProgressCount, 2);
-  assert.equal(boardSummary.upNextCount, 8);
+  assert.equal(boardSummary.inProgressCount, 0);
+  assert.equal(boardSummary.upNextCount, 10);
   assert.equal(boardSummary.deferredCount, 1);
   assert.deepEqual(
     roadmapData.milestoneBoard.cards.map(c => `${c.id}:${c.status}`),
@@ -473,8 +474,8 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
       "console-compat:done",
       "series-key-storage:done",
       "rolling-restore:done",
-      "recovery-regression:in_progress",
-      "preview-regression:in_progress",
+      "recovery-regression:up_next",
+      "preview-regression:up_next",
       "history-window:up_next",
       "wal-validation:up_next",
       "scale-write-continuity:up_next",
@@ -492,7 +493,19 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(roadmapData.progressHistory.hourly.length, 1);
   assert.equal(roadmapData.progressHistory.daily.length, 1);
   assert.equal(roadmapData.progressHistory.hourly[0].ts, "2026-12-28T16:00+08:00");
+  assert.equal(roadmapData.progressHistory.hourly[0].milestoneDone, 5);
+  assert.equal(roadmapData.progressHistory.hourly[0].milestoneInProgress, 0);
+  assert.equal(roadmapData.progressHistory.hourly[0].milestoneUpNext, 10);
+  assert.equal(roadmapData.progressHistory.hourly[0].milestoneTotal, 15);
+  assert.equal(roadmapData.progressHistory.hourly[0].maturityScore, 42);
+  assert.equal(roadmapData.progressHistory.hourly[0].maturityMax, 80);
   assert.equal(roadmapData.progressHistory.daily[0].date, "2026-12-28");
+  assert.equal(roadmapData.progressHistory.daily[0].milestoneDone, 5);
+  assert.equal(roadmapData.progressHistory.daily[0].milestoneInProgress, 0);
+  assert.equal(roadmapData.progressHistory.daily[0].milestoneUpNext, 10);
+  assert.equal(roadmapData.progressHistory.daily[0].milestoneTotal, 15);
+  assert.equal(roadmapData.progressHistory.daily[0].maturityScore, 42);
+  assert.equal(roadmapData.progressHistory.daily[0].maturityMax, 80);
 
   const dailyBaseline = roadmapSandbox.buildProgressHistoryModel(roadmapData.progressHistory, "daily");
   assert.equal(dailyBaseline.isBaselineOnly, true);
@@ -602,19 +615,22 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(allFiltered.matchedItems, 20);
 
   const activeNow = roadmapSandbox.filterMaturityTracks(tracks, "active-now", maturityMeta);
-  assert.equal(activeNow.tracks.length, 1);
-  assert.equal(activeNow.tracks[0].track.id, "m1-preview");
-  assert.equal(activeNow.matchedItems, 2);
-  assert.deepEqual(
-    Array.from(activeNow.tracks[0].items, item => item.id),
-    ["crash-recovery", "preview-readiness"]
-  );
-  assert.equal(activeNow.tracks[0].items[0].score, 3);
-  assert.equal(activeNow.tracks[0].items[1].score, 3);
-  assert.equal(activeNow.tracks[0].items[0].activityLabel.en, "Integrated regression");
-  assert.equal(activeNow.tracks[0].items[0].activityLabel.zh, "整合回归中");
-  assert.equal(activeNow.tracks[0].items[1].activityLabel.en, "Integrated regression");
-  assert.equal(activeNow.tracks[0].items[1].activityLabel.zh, "整合回归中");
+  assert.equal(activeNow.tracks.length, 0);
+  assert.equal(activeNow.matchedItems, 0);
+
+  const crashRecovery = tracks[0].items.find(item => item.id === "crash-recovery");
+  assert.equal(crashRecovery.score, 3);
+  assert.equal(crashRecovery.activeNow, false);
+  assert.equal(crashRecovery.activityKind, "engineering");
+  assert.equal(crashRecovery.activityLabel.en, "Needs re-check");
+  assert.equal(crashRecovery.activityLabel.zh, "待复核");
+
+  const previewReadiness = tracks[0].items.find(item => item.id === "preview-readiness");
+  assert.equal(previewReadiness.score, 3);
+  assert.equal(previewReadiness.activeNow, false);
+  assert.equal(previewReadiness.activityKind, "blocked");
+  assert.equal(previewReadiness.activityLabel.en, "Blocked");
+  assert.equal(previewReadiness.activityLabel.zh, "回归受阻");
 
   const writePathWal = tracks[0].items.find(item => item.id === "write-path-wal");
   assert.equal(writePathWal.score, 4);
@@ -632,6 +648,22 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(needsAttn.matchedItems, 16);
 
   const uiCopy = vm.runInContext("UI_COPY", roadmapSandbox);
+  assert.equal(
+    uiCopy.en.boardIdleNote(10),
+    "No verification runs are currently active; 10 items are queued in Up Next."
+  );
+  assert.equal(
+    uiCopy.zh.boardIdleNote(10),
+    "当前无正在执行的验证，10 项处于待验证队列中。"
+  );
+  assert.equal(
+    uiCopy.en.dashFilterStatus("active-now", 0, 20),
+    "Showing 0 of 20 areas · No active checks or regressions underway right now."
+  );
+  assert.equal(
+    uiCopy.zh.dashFilterStatus("active-now", 0, 20),
+    "显示 0 / 20 项 · 当前暂无正在执行的复核或回归。"
+  );
   assert.equal(
     uiCopy.zh.dashFilterStatus("needs-attention", 16, 20),
     "显示 16 / 20 项 · 待推进列出尚未满分的能力；查看当前工作请切换「正在验证」或「近 7 天工程」（包含已验范围内的持续优化）。"

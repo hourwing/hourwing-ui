@@ -130,6 +130,9 @@ const UI_COPY = {
     boardStepBarAria: (done, inProgress, upNext, total) =>
       `${done} of ${total} active milestone cards completed, ${inProgress} in progress, ${upNext} up next`,
     boardActiveHeading: count => `Active Now · ${count} in progress`,
+    boardIdleNote: upNext => upNext > 0
+      ? `No verification runs are currently active; ${upNext} items are queued in Up Next.`
+      : "No verification runs are currently active.",
     boardDoneHeading: "Completed",
     boardUpNextHeading: "Up Next",
     boardDeferredLabel: total => `Deferred (excluded from ${total}-item denominator):`,
@@ -162,8 +165,12 @@ const UI_COPY = {
     baselineNoneOption: "Current snapshot only",
     backToDashboardPrefix: "↑ ",
     backToDashboardAria: name => `Jump back to dashboard area: ${name}`,
+    dashEmptyActive: "No areas have active verification runs right now. Switch to “All” or “Active (7d)” to inspect recent updates.",
     dashFilterStatus: (filterId, shown, total) => {
       if (filterId === "active-now") {
+        if (shown === 0) {
+          return `Showing 0 of ${total} areas · No active checks or regressions underway right now.`;
+        }
         return `Showing ${shown} of ${total} areas · Active checks or regressions underway (includes ongoing optimization in verified areas).`;
       }
       if (filterId === "recent-7d") {
@@ -193,6 +200,9 @@ const UI_COPY = {
     boardStepBarAria: (done, inProgress, upNext, total) =>
       `共 ${total} 项当前里程碑卡片：已完成 ${done} 项，进行中 ${inProgress} 项，待验证 ${upNext} 项`,
     boardActiveHeading: count => `此刻进行中 · ${count} 项`,
+    boardIdleNote: upNext => upNext > 0
+      ? `当前无正在执行的验证，${upNext} 项处于待验证队列中。`
+      : "当前无正在执行的验证。",
     boardDoneHeading: "已完成",
     boardUpNextHeading: "待验证",
     boardDeferredLabel: total => `延期（不计入 ${total} 项分母）：`,
@@ -225,8 +235,12 @@ const UI_COPY = {
     baselineNoneOption: "仅看当前快照",
     backToDashboardPrefix: "↑ ",
     backToDashboardAria: name => `返回进度仪表盘对应项：${name}`,
+    dashEmptyActive: "当前暂无正在执行的验证项。可切换至「全部」或「近 7 天工程」查看近期进展。",
     dashFilterStatus: (filterId, shown, total) => {
       if (filterId === "active-now") {
+        if (shown === 0) {
+          return `显示 0 / ${total} 项 · 当前暂无正在执行的复核或回归。`;
+        }
         return `显示 ${shown} / ${total} 项 · 当前正在复核或回归的工作（包含已验范围内的持续优化）。`;
       }
       if (filterId === "recent-7d") {
@@ -762,6 +776,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
     if (!btn) return;
     const visible = visibleTrackIds();
     const allOpen = visible.length > 0 && visible.every(id => openTrackIds.has(id));
+    btn.disabled = visible.length === 0;
     btn.textContent = allOpen ? UI_COPY[lang].collapseAll : UI_COPY[lang].expandAll;
     btn.setAttribute("aria-expanded", String(allOpen));
   }
@@ -834,21 +849,31 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
 
     const activeBand = byId("board-active-band");
     if (activeBand) {
+      const isIdle = summary.inProgressCount === 0;
+      activeBand.hidden = false;
+      activeBand.className = isIdle ? "board-active-band is-idle" : "board-active-band";
+      activeBand.dataset.state = isIdle ? "idle" : "active";
+
       const head = el("div", "board-band-head");
       const title = el("h3", "board-band-title");
-      const dot = el("span", "board-status-dot is-active");
+      const dot = el("span", `board-status-dot ${isIdle ? "is-idle" : "is-active"}`);
       dot.setAttribute("aria-hidden", "true");
       title.append(dot, el("span", "", copy.boardActiveHeading(summary.inProgressCount)));
       head.append(title);
-      if (board.activeNote && board.activeNote[lang]) {
-        head.append(el("span", "board-band-note", board.activeNote[lang]));
+
+      if (isIdle) {
+        head.append(el("p", "board-idle-note", copy.boardIdleNote(summary.upNextCount)));
+        activeBand.replaceChildren(head);
+      } else {
+        if (board.activeNote && board.activeNote[lang]) {
+          head.append(el("span", "board-band-note", board.activeNote[lang]));
+        }
+        const grid = el("div", "board-active-grid");
+        for (const card of summary.inProgress) {
+          grid.append(makeBoardCard(card, true));
+        }
+        activeBand.replaceChildren(head, grid);
       }
-      const grid = el("div", "board-active-grid");
-      for (const card of summary.inProgress) {
-        grid.append(makeBoardCard(card, true));
-      }
-      activeBand.replaceChildren(head, grid);
-      activeBand.hidden = summary.inProgressCount === 0;
     }
 
     const splitBand = byId("board-split-band");
@@ -1171,6 +1196,11 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
 
     const tracksHost = byId("maturity-tracks");
     if (tracksHost) {
+      if (filtered.tracks.length === 0) {
+        const empty = el("div", "maturity-empty", copy.dashEmptyActive);
+        empty.setAttribute("role", "status");
+        tracksHost.replaceChildren(empty);
+      } else {
       const frag = document.createDocumentFragment();
       for (const { track, items } of filtered.tracks) {
         const stats = statsById.get(track.id);
@@ -1303,6 +1333,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
         frag.append(details);
       }
       tracksHost.replaceChildren(frag);
+      }
     }
 
     syncExpandAllButton();

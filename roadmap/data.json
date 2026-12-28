@@ -11,10 +11,7 @@
       "en": "v0.1.0 Developer Preview",
       "zh": "v0.1.0 开发者预览版"
     },
-    "activeNote": {
-      "en": "Both share the current integrated regression run.",
-      "zh": "两张进行中共用同一轮整合回归。"
-    },
+    "activeNote": null,
     "scopeFootnote": {
       "en": "Dates reflect completion or latest substantive update; dates on Up Next cards are not ETAs. Completed applies only to each card's stated build and scope. Completing all cards does not automatically trigger a release; cluster comparison is parallel public evidence, not a release blocker.",
       "zh": "日期为完成日或最近实质更新日，待验证卡日期不代表预计完成日；「已完成」仅适用于卡片写明的版本与场景；卡片收齐不自动宣告发布；性能对照为并行公开证据，不增加发布硬门槛。"
@@ -107,7 +104,7 @@
       },
       {
         "id": "recovery-regression",
-        "status": "in_progress",
+        "status": "up_next",
         "date": "2026-12-28",
         "domain": {
           "en": "Fault Recovery",
@@ -118,13 +115,13 @@
           "zh": "故障切换与节点疏散回归"
         },
         "note": {
-          "en": "Primary failover, node drain, and expansion writes passed targeted tests and are under parallel regression on the integrated build; slow-disk evacuation and full recovery await end-to-end verification.",
-          "zh": "主节点故障、节点疏散与扩容写入通过定向测试，正在整合版并行回归中复核，慢盘迁移等恢复场景仍待整体验收。"
+          "en": "Primary failover passed in this run, while expansion writes and node drain still had failures and await investigation and re-check.",
+          "zh": "主节点故障切换场景本轮通过，扩容写入和节点疏散仍有失败，待定位后复核。"
         }
       },
       {
         "id": "preview-regression",
-        "status": "in_progress",
+        "status": "up_next",
         "date": "2026-12-28",
         "domain": {
           "en": "Preview Delivery",
@@ -135,8 +132,8 @@
           "zh": "成员变更、在线备份与全量回归"
         },
         "note": {
-          "en": "Membership changes and online backup passed targeted tests, and integrated formatting and static checks passed; full test suites are still running.",
-          "zh": "成员变更和在线备份已通过定向测试，整合版格式与静态检查通过，完整测试仍在进行。"
+          "en": "Full parallel regression on the integrated build did not pass; online backup and cluster membership changes still require verification, and the developer preview is not cleared for release.",
+          "zh": "整合版完整并行回归未通过，在线备份和集群成员调整仍需核实，预览版尚未放行。"
         }
       },
       {
@@ -301,8 +298,8 @@
         "ts": "2026-12-28T16:00+08:00",
         "label": "12-28 16:00",
         "milestoneDone": 5,
-        "milestoneInProgress": 2,
-        "milestoneUpNext": 8,
+        "milestoneInProgress": 0,
+        "milestoneUpNext": 10,
         "milestoneTotal": 15,
         "maturityScore": 42,
         "maturityMax": 80
@@ -313,8 +310,8 @@
         "date": "2026-12-28",
         "label": "12-28",
         "milestoneDone": 5,
-        "milestoneInProgress": 2,
-        "milestoneUpNext": 8,
+        "milestoneInProgress": 0,
+        "milestoneUpNext": 10,
         "milestoneTotal": 15,
         "maturityScore": 42,
         "maturityMax": 80
@@ -488,17 +485,17 @@
             "prevScore": null,
             "delta": null,
             "updatedAt": "2026-12-28",
-            "activeNow": true,
+            "activeNow": false,
             "activityKind": "engineering",
             "activityLabel": {
-              "en": "Integrated regression",
-              "zh": "整合回归中"
+              "en": "Needs re-check",
+              "zh": "待复核"
             },
             "en": "Crash recovery & slow-disk evacuation",
             "zh": "故障恢复与慢盘疏散",
             "recentNote": {
-              "en": "Writes during expansion, node drain, and primary failover passed targeted regressions; full parallel verification continues on the integrated build.",
-              "zh": "扩容、节点疏散和主节点故障切换时的写入已通过定向回归，正在随整合版做完整并行复核。"
+              "en": "Primary failover passed in this run, while expansion writes and node drain still had failures and await investigation and re-check.",
+              "zh": "主节点故障切换场景本轮通过，扩容写入和节点疏散仍有失败，待定位后复核。"
             },
             "timelineId": "m-2026-12-08"
           },
@@ -508,17 +505,17 @@
             "prevScore": null,
             "delta": null,
             "updatedAt": "2026-12-28",
-            "activeNow": true,
-            "activityKind": "engineering",
+            "activeNow": false,
+            "activityKind": "blocked",
             "activityLabel": {
-              "en": "Integrated regression",
-              "zh": "整合回归中"
+              "en": "Blocked",
+              "zh": "回归受阻"
             },
             "en": "Preview packaging & release readiness",
             "zh": "预览版交付与回归",
             "recentNote": {
-              "en": "Membership changes and online backup passed targeted regressions, and integrated formatting/static checks are green; full test suites are still running and the preview has not been released.",
-              "zh": "成员变更和在线备份已通过定向回归，整合版格式与静态检查通过，完整测试仍在进行，预览版尚未放行。"
+              "en": "Full parallel regression on the integrated build did not pass; online backup and cluster membership changes still require verification, and the developer preview is not cleared for release.",
+              "zh": "整合版完整并行回归未通过，在线备份和集群成员调整仍需核实，预览版尚未放行。"
             },
             "timelineId": null
           },

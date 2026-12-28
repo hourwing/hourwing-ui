@@ -517,18 +517,28 @@ try {
       // Layer 1: Top v0.1.0 Current Milestone Board loaded from /roadmap/data.json
       assert.equal(await page.locator('#roadmap-load-error').isHidden(), true);
       assert.equal(await page.locator('#board-done-count').textContent(), '5 / 15 completed');
-      assert.equal(await page.locator('#board-tally').textContent(), '2 in progress · 8 up next · 5 completed');
+      assert.equal(await page.locator('#board-tally').textContent(), '0 in progress · 10 up next · 5 completed');
       assert.equal(await page.locator('#board-deferred-tally').textContent(), '1 deferred (excluded)');
       const boardText = await page.locator('#milestone-board').textContent();
       assert.ok(!boardText.includes('33.3%'), 'Milestone board must never display 33.3% pass-rate');
+      assert.ok(!boardText.includes('Both share the current integrated regression run.'),
+        'Stale joint-run activeNote must not render when in_progress === 0');
       assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect').count(), 15);
       assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-done').count(), 5);
-      assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-in-progress').count(), 2);
-      assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-up-next').count(), 8);
+      assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-in-progress').count(), 0);
+      assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-up-next').count(), 10);
       assert.equal(await page.locator('#milestone-board [data-card-id]').count(), 16);
-      assert.equal(await page.locator('#board-active-band [data-status="in_progress"]').count(), 2);
+      assert.ok(await page.locator('#board-active-band').isVisible(),
+        'Row A should render a calm idle status strip when in_progress === 0');
+      assert.equal(await page.locator('#board-active-band').getAttribute('data-state'), 'idle');
+      assert.equal(await page.locator('#board-active-band .board-band-title').textContent(), 'Active Now · 0 in progress');
+      assert.equal(await page.locator('#board-active-band .board-idle-note').textContent(),
+        'No verification runs are currently active; 10 items are queued in Up Next.');
+      assert.equal(await page.locator('#board-active-band .board-active-grid').count(), 0);
+      assert.equal(await page.locator('#board-active-band .board-band-note').count(), 0);
+      assert.equal(await page.locator('#board-active-band [data-status="in_progress"]').count(), 0);
       assert.equal(await page.locator('#board-split-band [data-status="done"]').count(), 5);
-      assert.equal(await page.locator('#board-split-band [data-status="up_next"]').count(), 8);
+      assert.equal(await page.locator('#board-split-band [data-status="up_next"]').count(), 10);
       assert.equal(await page.locator('#board-deferred-strip [data-card-id="tenant-isolation-check"][data-status="deferred"]').count(), 1);
       assert.match(await page.locator('#board-scope-note').textContent(), /dates on Up Next cards are not ETAs/i);
 
@@ -592,8 +602,10 @@ try {
         '12-28 · Design update');
       assert.equal(await page.locator('#maturity-tracks details[data-track="m1-production"] .subitem-row[data-activity-kind="none"] .subitem-date').textContent(),
         'No updates yet');
-      assert.equal(await page.locator('#maturity-tracks details[data-track="m1-preview"] .subitem-row[data-activity-kind="blocked"] .activity-tag').textContent(),
+      assert.equal(await page.locator('#maturity-tracks details[data-track="m1-preview"] .subitem-row[data-area-id="tenant-isolation"] .activity-tag').textContent(),
         'Validation blocked');
+      assert.equal(await page.locator('#maturity-tracks details[data-track="m1-preview"] .subitem-row[data-area-id="preview-readiness"][data-activity-kind="blocked"] .activity-tag').textContent(),
+        'Blocked');
       assert.equal(await page.locator('#maturity-summary-table').count(), 0,
         'Duplicate 6-row summary table below dashboard must be removed');
       assert.equal(await page.locator('#maturity-rubric .rubric-item').count(), 5);
@@ -623,7 +635,7 @@ try {
       assert.ok(await page.locator('#maturity-total-delta').isHidden());
       assert.equal(await page.locator('#maturity-tracks svg.m-bar rect.m-bar-delta').count(), 0);
 
-      // Dashboard quick filter bar: All 20 -> Active now 2 -> Active (7d) 16 -> Open (<4/4) 16 -> All 20
+      // Dashboard quick filter bar: All 20 -> Active now 0 -> Active (7d) 16 -> Open (<4/4) 16 -> All 20
       assert.equal(await page.locator('#dashboard-filters button[data-dash-filter]').count(), 4);
       assert.deepEqual(
         await page.locator('#dashboard-filters button[data-dash-filter]').evaluateAll(btns => btns.map(b => b.dataset.dashFilter)),
@@ -632,26 +644,21 @@ try {
       assert.ok(await page.locator('#dashboard-filter-status').isHidden());
       await page.locator('#dashboard-filters button[data-dash-filter="active-now"]').click();
       assert.equal(await page.locator('#dashboard-filters button[data-dash-filter="active-now"]').getAttribute('aria-pressed'), 'true');
-      assert.equal(await page.locator('#maturity-tracks details.track-row').count(), 1);
-      assert.equal(await page.locator('#maturity-tracks details.track-row[open]').count(), 1);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row').count(), 2);
-      assert.deepEqual(
-        await page.locator('#maturity-tracks .subitem-row').evaluateAll(rows => rows.map(r => r.dataset.areaId)),
-        ['crash-recovery', 'preview-readiness']
+      assert.equal(await page.locator('#dashboard-filters button[data-dash-filter="active-now"] .dash-filter-count').textContent(), '0');
+      assert.equal(await page.locator('#maturity-tracks details.track-row').count(), 0);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row').count(), 0);
+      assert.ok(await page.locator('#maturity-tracks .maturity-empty').isVisible());
+      assert.match(await page.locator('#maturity-tracks .maturity-empty').textContent(),
+        /No areas have active verification runs right now/);
+      assert.equal(await page.locator('#toggle-all-tracks').isDisabled(), true);
+      assert.equal(
+        await page.locator('#dashboard-filter-status').textContent(),
+        'Showing 0 of 20 areas · No active checks or regressions underway right now.'
       );
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"]').count(), 0);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row .active-now-inline').count(), 2);
-      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"] .active-now-inline').textContent(), /^Active now$/);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"] .activity-tag').textContent(), 'Integrated regression');
-      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"] .subitem-summary').textContent(),
-        /Writes during expansion, node drain, and primary failover passed targeted regressions/);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="preview-readiness"] .activity-tag').textContent(), 'Integrated regression');
-      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="preview-readiness"] .subitem-summary').textContent(),
-        /Membership changes and online backup passed targeted regressions/);
-      assert.match(await page.locator('#dashboard-filter-status').textContent(), /Showing 2 of 20 areas/);
 
       await page.locator('#dashboard-filters button[data-dash-filter="recent-7d"]').click();
       assert.equal(await page.locator('#dashboard-filters button[data-dash-filter="recent-7d"]').getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('#toggle-all-tracks').isDisabled(), false);
       assert.equal(await page.locator('#maturity-tracks details.track-row').count(), 4);
       assert.equal(await page.locator('#maturity-tracks details.track-row[open]').count(), 4);
       assert.equal(await page.locator('#maturity-tracks .subitem-row').count(), 16);
@@ -659,9 +666,17 @@ try {
       assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"] .activity-tag').textContent(), 'Targeted check done');
       assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"] .subitem-summary').textContent(),
         /Series-key compression passed single-host checks/);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"][data-score="3"][data-active-now="false"]').count(), 1);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"] .activity-tag').textContent(), 'Needs re-check');
+      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"] .subitem-summary').textContent(),
+        /Primary failover passed in this run, while expansion writes and node drain still had failures/);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="preview-readiness"][data-score="3"][data-active-now="false"][data-activity-kind="blocked"]').count(), 1);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="preview-readiness"] .activity-tag').textContent(), 'Blocked');
+      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="preview-readiness"] .subitem-summary').textContent(),
+        /Full parallel regression on the integrated build did not pass/);
       assert.equal(await page.locator('#maturity-tracks .subitem-row[data-activity-kind="design"]').count(), 0);
       assert.equal(await page.locator('#maturity-tracks .subitem-row[data-activity-kind="none"]').count(), 0);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-activity-kind="blocked"]').count(), 1);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-activity-kind="blocked"]').count(), 2);
       assert.match(await page.locator('#dashboard-filter-status').textContent(), /Showing 16 of 20 areas/);
 
       await page.locator('#dashboard-filters button[data-dash-filter="needs-attention"]').click();
@@ -733,9 +748,14 @@ try {
       assert.equal(await page.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'zh');
       assert.equal(await page.locator('#roadmap-title').textContent(), '产品进展与演进路线');
       assert.equal(await page.locator('#board-done-count').textContent(), '已完成 5 / 15 项');
-      assert.equal(await page.locator('#board-tally').textContent(), '进行中 2 · 待验证 8 · 已完成 5');
+      assert.equal(await page.locator('#board-tally').textContent(), '进行中 0 · 待验证 10 · 已完成 5');
       assert.equal(await page.locator('#board-deferred-tally').textContent(), '另 1 项延期不计分母');
-      assert.ok(!(await page.locator('#milestone-board').textContent()).includes('33.3%'));
+      assert.equal(await page.locator('#board-active-band .board-band-title').textContent(), '此刻进行中 · 0 项');
+      assert.equal(await page.locator('#board-active-band .board-idle-note').textContent(),
+        '当前无正在执行的验证，10 项处于待验证队列中。');
+      const boardTextZh = await page.locator('#milestone-board').textContent();
+      assert.ok(!boardTextZh.includes('33.3%'));
+      assert.ok(!boardTextZh.includes('两张进行中共用同一轮整合回归'));
       assert.match(await page.locator('#history-note').textContent(), /首期快照记录于 2026-12-28 16:00（北京时间）/);
       assert.match(await page.locator('#board-scope-note').textContent(), /日期为完成日或最近实质更新日/);
       assert.equal(await page.locator('#maturity-pct').textContent(), '52.5%');
@@ -747,31 +767,37 @@ try {
         '12-28 · 仅设计');
       assert.equal(await page.locator('#maturity-tracks details[data-track="m1-production"] .subitem-row[data-activity-kind="none"] .subitem-date').textContent(),
         '暂无更新');
-      assert.equal(await page.locator('#maturity-tracks details[data-track="m1-preview"] .subitem-row[data-activity-kind="blocked"] .activity-tag').textContent(),
+      assert.equal(await page.locator('#maturity-tracks details[data-track="m1-preview"] .subitem-row[data-area-id="tenant-isolation"] .activity-tag').textContent(),
         '验证受阻');
+      assert.equal(await page.locator('#maturity-tracks details[data-track="m1-preview"] .subitem-row[data-area-id="preview-readiness"] .activity-tag').textContent(),
+        '回归受阻');
       assert.equal(await page.locator('#maturity-tracks details[data-track="m2-cold-storage"]').evaluate(el => el.open), true);
       assert.match(await page.locator('#maturity-tracks details[data-track="m2-cold-storage"] .track-name').textContent(), /M2 · 冷存储与规模/);
       assert.match(await page.locator('#maturity-tracks details[data-track="m2-cold-storage"] .subitem-name').first().textContent(), /归档恢复/);
       assert.match(await page.locator('#maturity-tracks details[data-track="m2-cold-storage"] .subitem-summary').first().textContent(), /离线规划/);
-      // Verify ZH Active now 2, write-path-wal Targeted check done, & Open (<4/4) PM clarification copy
+      // Verify ZH Active now 0 empty state, crash-recovery Needs re-check, preview-readiness Blocked, & write-path-wal Targeted check done
       await page.locator('#dashboard-filters button[data-dash-filter="active-now"]').click();
-      assert.equal(await page.locator('#maturity-tracks .subitem-row').count(), 2);
-      assert.deepEqual(
-        await page.locator('#maturity-tracks .subitem-row').evaluateAll(rows => rows.map(r => r.dataset.areaId)),
-        ['crash-recovery', 'preview-readiness']
+      assert.equal(await page.locator('#maturity-tracks .subitem-row').count(), 0);
+      assert.ok(await page.locator('#maturity-tracks .maturity-empty').isVisible());
+      assert.match(await page.locator('#maturity-tracks .maturity-empty').textContent(),
+        /当前暂无正在执行的验证项/);
+      assert.equal(
+        await page.locator('#dashboard-filter-status').textContent(),
+        '显示 0 / 20 项 · 当前暂无正在执行的复核或回归。'
       );
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"] .active-now-inline').textContent(), '正在验证');
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"] .activity-tag').textContent(), '整合回归中');
-      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"] .subitem-summary').textContent(),
-        /扩容、节点疏散和主节点故障切换时的写入已通过定向回归/);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="preview-readiness"] .activity-tag').textContent(), '整合回归中');
-      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="preview-readiness"] .subitem-summary').textContent(),
-        /成员变更和在线备份已通过定向回归/);
       await page.locator('#dashboard-filters button[data-dash-filter="recent-7d"]').click();
       assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"][data-active-now="false"]').count(), 1);
       assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"] .activity-tag').textContent(), '专项验证完成');
       assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"] .subitem-summary').textContent(),
         /序列键压缩已完成单机对照/);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"][data-active-now="false"]').count(), 1);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"] .activity-tag').textContent(), '待复核');
+      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"] .subitem-summary').textContent(),
+        /主节点故障切换场景本轮通过，扩容写入和节点疏散仍有失败/);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="preview-readiness"][data-active-now="false"][data-activity-kind="blocked"]').count(), 1);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="preview-readiness"] .activity-tag').textContent(), '回归受阻');
+      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="preview-readiness"] .subitem-summary').textContent(),
+        /整合版完整并行回归未通过/);
       await page.locator('#dashboard-filters button[data-dash-filter="needs-attention"]').click();
       assert.equal(
         await page.locator('#dashboard-filter-status').textContent(),

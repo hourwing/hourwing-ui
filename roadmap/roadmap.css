@@ -309,11 +309,15 @@ body[data-standalone] .site-nav a[href*="grafana/"] { display: none; }
 .step-seg-in-progress { fill: var(--board-active); }
 .step-seg-up-next { fill: #e3ebe6; }
 
-/* Row A: Active Now Spotlight Band (2 side-by-side cards) */
+/* Row A: Active Now Spotlight Band (active cards or quiet idle strip) */
 .board-active-band {
   padding: 18px 28px 20px;
   border-bottom: 1px solid var(--line-soft);
   background: #fbfdfb;
+}
+.board-active-band.is-idle {
+  padding: 13px 28px;
+  background: #f9fbfa;
 }
 .board-band-head {
   display: flex;
@@ -322,6 +326,11 @@ body[data-standalone] .site-nav a[href*="grafana/"] { display: none; }
   justify-content: space-between;
   gap: 6px 16px;
   margin-bottom: 12px;
+}
+.board-active-band.is-idle .board-band-head {
+  margin-bottom: 0;
+  align-items: center;
+  gap: 6px 18px;
 }
 .board-band-title {
   display: inline-flex;
@@ -342,6 +351,9 @@ body[data-standalone] .site-nav a[href*="grafana/"] { display: none; }
   background: var(--green);
   box-shadow: 0 0 0 3px #dff2e7;
 }
+.board-status-dot.is-idle {
+  background: #a4b4ab;
+}
 .board-status-dot.is-done { background: var(--green); }
 .board-status-dot.is-up-next { background: #9db0a5; }
 
@@ -354,6 +366,11 @@ body[data-standalone] .site-nav a[href*="grafana/"] { display: none; }
   font-size: 12.6px;
   line-height: 1.45;
   color: var(--faint);
+}
+.board-idle-note {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
 }
 .board-active-grid {
   display: grid;
@@ -778,10 +795,14 @@ body[data-standalone] .site-nav a[href*="grafana/"] { display: none; }
   flex-shrink: 0;
   transition: border-color .14s ease, color .14s ease, background .14s ease;
 }
-.expand-all-btn:hover {
+.expand-all-btn:hover:not(:disabled) {
   border-color: var(--green);
   color: var(--green);
   background: var(--green-soft);
+}
+.expand-all-btn:disabled {
+  opacity: .52;
+  cursor: default;
 }
 
 /* Compact Dashboard Segmented Control & Restrained Baseline Strip */
@@ -894,6 +915,13 @@ body[data-standalone] .site-nav a[href*="grafana/"] { display: none; }
 .maturity-tracks {
   display: flex;
   flex-direction: column;
+}
+.maturity-empty {
+  padding: 20px 28px;
+  font-size: 13.4px;
+  line-height: 1.6;
+  color: var(--muted);
+  background: var(--surface);
 }
 .track-row {
   border-bottom: 1px solid var(--line-soft);
@@ -1764,6 +1792,7 @@ body[data-standalone] .site-nav a[href*="grafana/"] { display: none; }
   }
   .maturity-head,
   .maturity-toolbar,
+  .maturity-empty,
   .maturity-footer {
     padding-inline: 22px;
   }
@@ -1895,6 +1924,7 @@ body[data-standalone] .site-nav a[href*="grafana/"] { display: none; }
   .board-footer,
   .maturity-head,
   .maturity-toolbar,
+  .maturity-empty,
   .maturity-footer {
     padding-inline: 16px;
   }
