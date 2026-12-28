@@ -564,9 +564,29 @@ try {
       assert.ok(await page.locator('#maturity-total-delta').isHidden());
       assert.equal(await page.locator('#maturity-tracks svg.m-bar rect.m-bar-delta').count(), 0);
 
-      // Dashboard quick filter bar: All 20 -> Active engineering (7d) -> Needs attention (<4/4) -> All 20
-      assert.equal(await page.locator('#dashboard-filters button[data-dash-filter]').count(), 3);
+      // Dashboard quick filter bar: All 20 -> Active now 3 -> Active (7d) 16 -> Open (<4/4) 16 -> All 20
+      assert.equal(await page.locator('#dashboard-filters button[data-dash-filter]').count(), 4);
+      assert.deepEqual(
+        await page.locator('#dashboard-filters button[data-dash-filter]').evaluateAll(btns => btns.map(b => b.dataset.dashFilter)),
+        ['all', 'active-now', 'recent-7d', 'needs-attention']
+      );
       assert.ok(await page.locator('#dashboard-filter-status').isHidden());
+      await page.locator('#dashboard-filters button[data-dash-filter="active-now"]').click();
+      assert.equal(await page.locator('#dashboard-filters button[data-dash-filter="active-now"]').getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('#maturity-tracks details.track-row').count(), 1);
+      assert.equal(await page.locator('#maturity-tracks details.track-row[open]').count(), 1);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row').count(), 3);
+      assert.deepEqual(
+        await page.locator('#maturity-tracks .subitem-row').evaluateAll(rows => rows.map(r => r.dataset.areaId)),
+        ['write-path-wal', 'crash-recovery', 'preview-readiness']
+      );
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"][data-score="4"][data-active-now="true"]').count(), 1);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row .active-now-inline').count(), 3);
+      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"] .active-now-inline').textContent(), /^Active now$/);
+      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"] .subitem-summary').textContent(),
+        /Series-key compression completed local same-workload comparisons/);
+      assert.match(await page.locator('#dashboard-filter-status').textContent(), /Showing 3 of 20 areas/);
+
       await page.locator('#dashboard-filters button[data-dash-filter="recent-7d"]').click();
       assert.equal(await page.locator('#dashboard-filters button[data-dash-filter="recent-7d"]').getAttribute('aria-pressed'), 'true');
       assert.equal(await page.locator('#maturity-tracks details.track-row').count(), 4);
@@ -582,7 +602,10 @@ try {
       assert.equal(await page.locator('#maturity-tracks details.track-row[open]').count(), 5);
       assert.equal(await page.locator('#maturity-tracks .subitem-row').count(), 16);
       assert.equal(await page.locator('#maturity-tracks .subitem-row[data-score="4"]').count(), 0);
-      assert.match(await page.locator('#dashboard-filter-status').textContent(), /Showing 16 of 20 areas/);
+      assert.equal(
+        await page.locator('#dashboard-filter-status').textContent(),
+        'Showing 16 of 20 areas · Lists areas below 4/4; switch to “Active now” or “Active (7d)” to see current work, including ongoing optimization in verified areas.'
+      );
 
       await page.locator('#dashboard-filters button[data-dash-filter="all"]').click();
       assert.equal(await page.locator('#maturity-tracks details.track-row').count(), 5);
@@ -657,6 +680,18 @@ try {
       assert.match(await page.locator('#maturity-tracks details[data-track="m2-cold-storage"] .track-name').textContent(), /M2 · 冷存储与规模/);
       assert.match(await page.locator('#maturity-tracks details[data-track="m2-cold-storage"] .subitem-name').first().textContent(), /归档恢复/);
       assert.match(await page.locator('#maturity-tracks details[data-track="m2-cold-storage"] .subitem-summary').first().textContent(), /离线规划/);
+      // Verify ZH Active now 3 & Open (<4/4) PM clarification copy
+      await page.locator('#dashboard-filters button[data-dash-filter="active-now"]').click();
+      assert.equal(await page.locator('#maturity-tracks .subitem-row').count(), 3);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"] .active-now-inline').textContent(), '正在验证');
+      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"] .subitem-summary').textContent(),
+        /序列键压缩优化已完成本地同负载对照/);
+      await page.locator('#dashboard-filters button[data-dash-filter="needs-attention"]').click();
+      assert.equal(
+        await page.locator('#dashboard-filter-status').textContent(),
+        '显示 16 / 20 项 · 待推进列出尚未满分的能力；查看当前工作请切换「正在验证」或「近 7 天工程」（包含已验范围内的持续优化）。'
+      );
+      await page.locator('#dashboard-filters button[data-dash-filter="all"]').click();
       assert.equal(await page.locator('#timeline-count').textContent(), '显示 12 / 12 个里程碑');
       assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicZhNavPaths);
       assert.equal(await page.locator('.rm-crosslinks a[data-blog-link]').getAttribute('href'), '/blog/zh/');

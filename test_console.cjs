@@ -501,10 +501,27 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(areaMap.get("m-2026-12-20")[0].itemId, "alert-pushdown");
   assert.equal(areaMap.get("m-2026-12-15").length, 2);
 
-  // Verify 2026-12-28 dashboard filters & M4/null-date calibration
+  // Verify 2026-12-28 dashboard filters, explicit activeNow state, & M4/null-date calibration
+  const dashFilters = vm.runInContext("DASHBOARD_FILTERS", roadmapSandbox);
+  assert.deepEqual(Array.from(dashFilters, f => f.id), ["all", "active-now", "recent-7d", "needs-attention"]);
+
+  const allItems = tracks.flatMap(t => t.items);
+  assert.ok(allItems.every(item => typeof item.activeNow === "boolean"),
+    "Every roadmap area must declare an explicit boolean activeNow field");
+
   const allFiltered = roadmapSandbox.filterMaturityTracks(tracks, "all");
   assert.equal(allFiltered.tracks.length, 5);
   assert.equal(allFiltered.matchedItems, 20);
+
+  const activeNow = roadmapSandbox.filterMaturityTracks(tracks, "active-now");
+  assert.equal(activeNow.tracks.length, 1);
+  assert.equal(activeNow.tracks[0].track.id, "m1-preview");
+  assert.equal(activeNow.matchedItems, 3);
+  assert.deepEqual(
+    Array.from(activeNow.tracks[0].items, item => item.id),
+    ["write-path-wal", "crash-recovery", "preview-readiness"]
+  );
+  assert.equal(activeNow.tracks[0].items[0].score, 4);
 
   const recent7d = roadmapSandbox.filterMaturityTracks(tracks, "recent-7d");
   assert.equal(recent7d.tracks.length, 4);
@@ -514,6 +531,16 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   const needsAttn = roadmapSandbox.filterMaturityTracks(tracks, "needs-attention");
   assert.equal(needsAttn.tracks.length, 5);
   assert.equal(needsAttn.matchedItems, 16);
+
+  const uiCopy = vm.runInContext("UI_COPY", roadmapSandbox);
+  assert.equal(
+    uiCopy.zh.dashFilterStatus("needs-attention", 16, 20),
+    "显示 16 / 20 项 · 待推进列出尚未满分的能力；查看当前工作请切换「正在验证」或「近 7 天工程」（包含已验范围内的持续优化）。"
+  );
+  assert.equal(
+    uiCopy.en.dashFilterStatus("needs-attention", 16, 20),
+    "Showing 16 of 20 areas · Lists areas below 4/4; switch to “Active now” or “Active (7d)” to see current work, including ongoing optimization in verified areas."
+  );
 
   assert.equal(tracks[4].updateKind, "design");
   const crossProcess = tracks[1].items[3];

@@ -137,6 +137,7 @@ const BASELINE_SNAPSHOTS = [
 
 const DASHBOARD_FILTERS = [
   { id: "all", en: "All", zh: "全部" },
+  { id: "active-now", en: "Active now", zh: "正在验证" },
   { id: "recent-7d", en: "Active (7d)", zh: "近 7 天工程" },
   { id: "needs-attention", en: "Open (<4/4)", zh: "待推进" },
 ];
@@ -176,6 +177,7 @@ const MATURITY_TRACKS = [
         prevScore: null,
         delta: null,
         updatedAt: "2026-12-28",
+        activeNow: false,
         activityKind: "engineering",
         activityLabel: { en: "Review", zh: "复核" },
         en: "High-cardinality memory & soaks",
@@ -192,13 +194,14 @@ const MATURITY_TRACKS = [
         prevScore: null,
         delta: null,
         updatedAt: "2026-12-28",
+        activeNow: true,
         activityKind: "engineering",
         activityLabel: { en: "Development", zh: "开发" },
         en: "Write path & WAL compaction",
         zh: "写入路径与压缩",
         recentNote: {
-          en: "Completed ingest-path CPU and disk footprint profiling; currently validating real gains from series-key compression optimizations.",
-          zh: "已完成写入期 CPU 和落盘占用分析，正在验证序列键压缩优化的实际收益。",
+          en: "Series-key compression completed local same-workload comparisons; disk, CPU, and write-latency checks are underway with no formal cluster verdict yet.",
+          zh: "序列键压缩优化已完成本地同负载对照，正在复核磁盘、CPU 与写入延迟，尚未形成正式集群结论。",
         },
         timelineId: "m-2026-12-15",
       },
@@ -208,6 +211,7 @@ const MATURITY_TRACKS = [
         prevScore: null,
         delta: null,
         updatedAt: "2026-12-28",
+        activeNow: false,
         activityKind: "engineering",
         activityLabel: { en: "Tool regression", zh: "工具回归" },
         en: "Distributed alert pushdown & freshness",
@@ -224,6 +228,7 @@ const MATURITY_TRACKS = [
         prevScore: null,
         delta: null,
         updatedAt: "2026-12-25",
+        activeNow: false,
         activityKind: "verified",
         activityLabel: { en: "Independent check", zh: "独立验证" },
         en: "PromQL dual-mode replay & compliance",
@@ -240,6 +245,7 @@ const MATURITY_TRACKS = [
         prevScore: null,
         delta: null,
         updatedAt: "2026-12-26",
+        activeNow: false,
         activityKind: "blocked",
         activityLabel: { en: "Validation blocked", zh: "验证受阻" },
         en: "Tenant & product tail-latency isolation",
@@ -256,13 +262,14 @@ const MATURITY_TRACKS = [
         prevScore: null,
         delta: null,
         updatedAt: "2026-12-28",
+        activeNow: true,
         activityKind: "check",
         activityLabel: { en: "Partial check", zh: "部分验证" },
         en: "Crash recovery & slow-disk evacuation",
         zh: "故障恢复与慢盘疏散",
         recentNote: {
-          en: "After restoring with rotated certificates, first reads and continued write readback matched expectations across all three entry points; writes during failover remain under review.",
-          zh: "换用新证书恢复后，三个入口的首次读取和续写读回均符合预期，故障切换期间的写入仍在复核。",
+          en: "Targeted regressions passed for writes during expansion and primary failover; full integrated regression is still running.",
+          zh: "扩容和主节点故障切换期间的写入场景已通过定向回归，整体回归仍在进行。",
         },
         timelineId: "m-2026-12-08",
       },
@@ -272,13 +279,14 @@ const MATURITY_TRACKS = [
         prevScore: null,
         delta: null,
         updatedAt: "2026-12-28",
+        activeNow: true,
         activityKind: "engineering",
         activityLabel: { en: "In regression", zh: "回归中" },
         en: "Preview packaging & release readiness",
         zh: "预览版交付与回归",
         recentNote: {
-          en: "Mainline CI passed; the integrated build is still investigating handoff timeouts and write refusals under parallel tests, and the preview has not been released.",
-          zh: "主干持续集成已通过，整合版仍在复核并行测试中的换票超时和拒写问题，预览版尚未放行。",
+          en: "Targeted regressions passed for voter-change timeouts and write refusals; default parallel full-suite checks are still running and the preview has not been released.",
+          zh: "投票成员变更超时和写入拒绝相关用例已通过定向回归，默认并行全套检查仍在进行，预览版尚未放行。",
         },
         timelineId: null,
       },
@@ -288,6 +296,7 @@ const MATURITY_TRACKS = [
         prevScore: null,
         delta: null,
         updatedAt: "2026-12-28",
+        activeNow: false,
         activityKind: "check",
         activityLabel: { en: "Partial check", zh: "部分验证" },
         en: "Cardinality governance & bilingual console",
@@ -326,6 +335,7 @@ const MATURITY_TRACKS = [
         prevScore: null,
         delta: null,
         updatedAt: "2026-12-28",
+        activeNow: false,
         activityKind: "engineering",
         activityLabel: { en: "Tool regression", zh: "工具回归" },
         en: "Independent 3-host 10M series & power-loss recovery",
@@ -342,6 +352,7 @@ const MATURITY_TRACKS = [
         prevScore: null,
         delta: null,
         updatedAt: "2026-12-28",
+        activeNow: false,
         activityKind: "check",
         activityLabel: { en: "Scoped env check", zh: "受限环境验证" },
         en: "Independent 6-host online expansion",
@@ -358,6 +369,7 @@ const MATURITY_TRACKS = [
         prevScore: null,
         delta: null,
         updatedAt: "2026-12-28",
+        activeNow: false,
         activityKind: "check",
         activityLabel: { en: "Scoped env check", zh: "受限环境验证" },
         en: "Cross-host backup, migration & upgrade compatibility",
@@ -374,6 +386,7 @@ const MATURITY_TRACKS = [
         prevScore: null,
         delta: null,
         updatedAt: null,
+        activeNow: false,
         activityKind: "none",
         activityLabel: { en: "No updates", zh: "无更新" },
         en: "Cross-process distributed tracing",
@@ -412,6 +425,7 @@ const MATURITY_TRACKS = [
         prevScore: null,
         delta: null,
         updatedAt: "2026-12-28",
+        activeNow: false,
         activityKind: "check",
         activityLabel: { en: "Offline check", zh: "离线验证" },
         en: "Archival, restore, caching & tiered hot/cold reads",
@@ -428,6 +442,7 @@ const MATURITY_TRACKS = [
         prevScore: null,
         delta: null,
         updatedAt: "2026-12-28",
+        activeNow: false,
         activityKind: "engineering",
         activityLabel: { en: "Partial impl", zh: "局部实现" },
         en: "Time-based placement & large-scale cold indexing",
@@ -466,6 +481,7 @@ const MATURITY_TRACKS = [
         prevScore: null,
         delta: null,
         updatedAt: "2026-12-28",
+        activeNow: false,
         activityKind: "check",
         activityLabel: { en: "Offline check", zh: "离线验证" },
         en: "Temporal identity & entity relationships",
@@ -482,6 +498,7 @@ const MATURITY_TRACKS = [
         prevScore: null,
         delta: null,
         updatedAt: "2026-12-28",
+        activeNow: false,
         activityKind: "check",
         activityLabel: { en: "Local check", zh: "本地验证" },
         en: "Event correlation & historical metric lookup",
@@ -498,6 +515,7 @@ const MATURITY_TRACKS = [
         prevScore: null,
         delta: null,
         updatedAt: "2026-12-28",
+        activeNow: false,
         activityKind: "engineering",
         activityLabel: { en: "Merged & tested", zh: "合入与回归" },
         en: "External log & trace selector generation",
@@ -542,6 +560,7 @@ const MATURITY_TRACKS = [
         prevScore: null,
         delta: null,
         updatedAt: "2026-12-28",
+        activeNow: false,
         activityKind: "design",
         activityLabel: { en: "Design only", zh: "仅设计" },
         en: "Native log storage & search",
@@ -558,6 +577,7 @@ const MATURITY_TRACKS = [
         prevScore: null,
         delta: null,
         updatedAt: "2026-12-28",
+        activeNow: false,
         activityKind: "design",
         activityLabel: { en: "Design only", zh: "仅设计" },
         en: "Native trace storage & search",
@@ -574,6 +594,7 @@ const MATURITY_TRACKS = [
         prevScore: null,
         delta: null,
         updatedAt: "2026-12-28",
+        activeNow: false,
         activityKind: "design",
         activityLabel: { en: "Design only", zh: "仅设计" },
         en: "Native cross-signal joined queries",
@@ -973,6 +994,7 @@ const UI_COPY = {
     sortOldest: "Chronological (Nov → Dec)",
     showingCount: (shown, total) => `Showing ${shown} of ${total} milestones`,
     noUpdatesYet: "No updates yet",
+    activeNowLabel: "Active now",
     updatedPrefix: "Updated ",
     designUpdateTag: "Design update",
     timelineLink: "Timeline ↓",
@@ -982,11 +1004,14 @@ const UI_COPY = {
     backToDashboardPrefix: "↑ ",
     backToDashboardAria: name => `Jump back to dashboard area: ${name}`,
     dashFilterStatus: (filterId, shown, total) => {
+      if (filterId === "active-now") {
+        return `Showing ${shown} of ${total} areas · Active checks or regressions underway (includes ongoing optimization in verified areas).`;
+      }
       if (filterId === "recent-7d") {
         return `Showing ${shown} of ${total} areas · Beijing last 7 calendar days (excluding design-only)`;
       }
       if (filterId === "needs-attention") {
-        return `Showing ${shown} of ${total} areas · Scored below 4/4`;
+        return `Showing ${shown} of ${total} areas · Lists areas below 4/4; switch to “Active now” or “Active (7d)” to see current work, including ongoing optimization in verified areas.`;
       }
       return "";
     },
@@ -1009,6 +1034,7 @@ const UI_COPY = {
     sortOldest: "按时间正序（11月 → 12月）",
     showingCount: (shown, total) => `显示 ${shown} / ${total} 个里程碑`,
     noUpdatesYet: "暂无更新",
+    activeNowLabel: "正在验证",
     updatedPrefix: "更新 ",
     designUpdateTag: "仅设计",
     timelineLink: "时间轴 ↓",
@@ -1018,11 +1044,14 @@ const UI_COPY = {
     backToDashboardPrefix: "↑ ",
     backToDashboardAria: name => `返回进度仪表盘对应项：${name}`,
     dashFilterStatus: (filterId, shown, total) => {
+      if (filterId === "active-now") {
+        return `显示 ${shown} / ${total} 项 · 当前正在复核或回归的工作（包含已验范围内的持续优化）。`;
+      }
       if (filterId === "recent-7d") {
         return `显示 ${shown} / ${total} 项 · 北京时间近 7 个自然日（不含纯设计更新）`;
       }
       if (filterId === "needs-attention") {
-        return `显示 ${shown} / ${total} 项 · 当前得分低于 4 分`;
+        return `显示 ${shown} / ${total} 项 · 待推进列出尚未满分的能力；查看当前工作请切换「正在验证」或「近 7 天工程」（包含已验范围内的持续优化）。`;
       }
       return "";
     },
@@ -1052,6 +1081,9 @@ function formatShortDate(isoDate) {
 
 function matchesDashboardFilter(item, filterId, meta = MATURITY_META) {
   if (!filterId || filterId === "all") return true;
+  if (filterId === "active-now") {
+    return item.activeNow === true;
+  }
   if (filterId === "recent-7d") {
     if (!item.updatedAt) return false;
     if (item.activityKind === "design" || item.activityKind === "none") return false;
@@ -1525,6 +1557,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
           li.dataset.areaId = item.id || "";
           li.dataset.score = String(item.score);
           li.dataset.activityKind = item.activityKind;
+          li.dataset.activeNow = item.activeNow === true ? "true" : "false";
           if (item.updatedAt) li.dataset.updatedAt = item.updatedAt;
 
           const mainCol = el("div", "subitem-main");
@@ -1545,7 +1578,22 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
           const level = SCORE_LEVELS[item.score];
           const right = el("div", "subitem-right");
 
-          const activityWrap = el("span", `subitem-activity${item.activityKind === "blocked" ? " is-blocked" : ""}`);
+          const activityClasses = ["subitem-activity"];
+          if (item.activityKind === "blocked") activityClasses.push("is-blocked");
+          if (item.activeNow === true) activityClasses.push("is-active-now");
+          const activityWrap = el("span", activityClasses.join(" "));
+          if (item.activeNow === true) {
+            const activeTag = el("span", "active-now-inline");
+            const activeDot = el("span", "active-now-dot");
+            activeDot.setAttribute("aria-hidden", "true");
+            activeTag.append(activeDot, document.createTextNode(copy.activeNowLabel));
+            activityWrap.append(activeTag);
+            if (item.updatedAt) {
+              const activeSep = el("span", "subitem-activity-sep", "·");
+              activeSep.setAttribute("aria-hidden", "true");
+              activityWrap.append(activeSep);
+            }
+          }
           if (item.updatedAt) {
             const dateNode = el("time", "subitem-date", formatShortDate(item.updatedAt));
             dateNode.setAttribute("datetime", item.updatedAt);
@@ -1553,7 +1601,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
             sep.setAttribute("aria-hidden", "true");
             const activityTag = el("span", `activity-tag kind-${item.activityKind}`, item.activityLabel[lang]);
             activityWrap.append(dateNode, sep, activityTag);
-          } else {
+          } else if (item.activeNow !== true) {
             activityWrap.append(el("span", "subitem-date is-none", copy.noUpdatesYet));
           }
 
