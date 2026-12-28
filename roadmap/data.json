@@ -56,8 +56,8 @@
   "workstreams": [
     {
       "id": "high-cardinality",
-      "nameZh": "高基数内存与长测",
-      "nameEn": "High-Cardinality Memory & Soak",
+      "nameZh": "高基数内存、窗口查询与新序列写入",
+      "nameEn": "High-Cardinality Memory, Window Queries & New Series Ingestion",
       "primaryMilestone": "m1",
       "milestones": [
         "m1"
@@ -67,8 +67,10 @@
       "v100SummaryZh": "v1.0.0 规划：独立三机千万序列长测与稳态验证（待独立环境，与 v0.1.0 单机/共享证据分开计项）。",
       "v100SummaryEn": "v1.0.0 plan: dedicated 3-node 10M-series soak and steady-state verification (awaiting dedicated hosts; tracked separately from v0.1.0).",
       "code": "W1",
-      "shortZh": "高基数",
-      "shortEn": "High cardinality"
+      "shortZh": "高基数性能",
+      "shortEn": "High-cardinality performance",
+      "stageSummaryZh": "长测关注长历史下的内存占用、固定窗口查询成本和新序列写入能力。新增序列的来源归因与配额由基数治理单独核验。",
+      "stageSummaryEn": "Soak tests focus on memory with long histories, fixed-window query costs and new series ingestion. Source attribution and quotas are tracked separately under cardinality governance."
     },
     {
       "id": "write-path",
@@ -85,16 +87,16 @@
     },
     {
       "id": "distributed-alerts",
-      "nameZh": "分布式告警与新鲜度",
-      "nameEn": "Distributed Alerts & Freshness",
+      "nameZh": "分布式查询",
+      "nameEn": "Distributed Query",
       "primaryMilestone": "m1",
       "milestones": [
         "m1"
       ],
       "stage": "active",
       "code": "W3",
-      "shortZh": "分布式告警",
-      "shortEn": "Distributed alerts"
+      "shortZh": "分布式查询",
+      "shortEn": "Distributed Query"
     },
     {
       "id": "promql-query",
@@ -130,8 +132,8 @@
     },
     {
       "id": "cluster-resilience",
-      "nameZh": "故障恢复、扩容与在线备份",
-      "nameEn": "Fault Recovery, Scaling & Online Backup",
+      "nameZh": "集群恢复、扩容、升级、节点迁移与在线备份",
+      "nameEn": "Cluster Recovery, Scaling, Upgrades, Node Migration & Online Backup",
       "primaryMilestone": "m1",
       "milestones": [
         "m1"
@@ -141,8 +143,8 @@
       "v100SummaryZh": "v1.0.0 规划：独立三机真实断电恢复、六机在线扩容（均衡 ±10%、吞吐 ≥1.7× 目标）、换机预检、网关升级顺序与拒绝边界及跨版本备份恢复（待独立环境，与 v0.1.0 分开计项）。",
       "v100SummaryEn": "v1.0.0 plan: dedicated 3-node power-loss recovery, 6-node online scaling, node-replacement precheck, gateway upgrade ordering/refusal boundaries, and cross-version backup restore.",
       "code": "W6",
-      "shortZh": "集群恢复",
-      "shortEn": "Cluster recovery"
+      "shortZh": "集群变更与恢复",
+      "shortEn": "Cluster changes & recovery"
     },
     {
       "id": "tenant-isolation",
@@ -175,8 +177,8 @@
     },
     {
       "id": "cold-storage",
-      "nameZh": "冷存储、按时间放置与规模索引",
-      "nameEn": "Cold Storage, Time Placement & Scale Indexing",
+      "nameZh": "冷存储、按时间分区放置与大规模索引",
+      "nameEn": "Cold Storage, Time-Based Partition Placement & Large-Scale Indexing",
       "primaryMilestone": "m2",
       "milestones": [
         "m2"
@@ -205,8 +207,8 @@
     },
     {
       "id": "multi-signal",
-      "nameZh": "原生多信号与跨进程诊断",
-      "nameEn": "Native Multi-Signal & Cross-Process Diagnostics",
+      "nameZh": "跨进程诊断与原生多信号联合查询",
+      "nameEn": "Cross-Process Diagnostics & Native Cross-Signal Queries",
       "primaryMilestone": "m4",
       "milestones": [
         "m1",
@@ -230,8 +232,8 @@
       "shortEn": "Multi-signal & diagnostics",
       "crossNameZh": "跨进程诊断",
       "crossNameEn": "Cross-process diagnostics",
-      "primaryNameZh": "原生多信号存查",
-      "primaryNameEn": "Native multi-signal storage & queries"
+      "primaryNameZh": "原生日志、链路存查与跨信号联合查询",
+      "primaryNameEn": "Native Log and Trace Storage & Cross-Signal Queries"
     }
   ],
   "taskItems": [
@@ -1257,7 +1259,7 @@
         "inProgress": 2,
         "upNext": 9,
         "total": 15,
-        "sampledAt": "2026-12-28T19:42:15+08:00",
+        "sampledAt": "2026-12-28T19:54:45+08:00",
         "ts": "2026-12-28T19:00+08:00",
         "label": "12-28 19:00"
       }
@@ -1268,7 +1270,7 @@
         "inProgress": 2,
         "upNext": 9,
         "total": 15,
-        "sampledAt": "2026-12-28T19:42:15+08:00",
+        "sampledAt": "2026-12-28T19:54:45+08:00",
         "date": "2026-12-28",
         "label": "12-28"
       }
