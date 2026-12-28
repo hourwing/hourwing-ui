@@ -449,9 +449,15 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   const tracks = vm.runInContext("MATURITY_TRACKS", roadmapSandbox);
   const milestones = vm.runInContext("TIMELINE_MILESTONES", roadmapSandbox);
   const scoreLevels = vm.runInContext("SCORE_LEVELS", roadmapSandbox);
+  const baselines = vm.runInContext("BASELINE_SNAPSHOTS", roadmapSandbox);
   assert.equal(tracks.length, 5);
   assert.equal(scoreLevels.length, 5);
   assert.equal(milestones.length, 12);
+  assert.equal(baselines.length, 1);
+  assert.equal(baselines[0].id, "2026-12-28");
+  assert.equal(Object.keys(baselines[0].scores).length, 20);
+  assert.equal(Object.values(baselines[0].scores).reduce((a, b) => a + b, 0), 42);
+  assert.equal(roadmapSandbox.resolveBaselineSnapshot(baselines, "2026-12-28"), null);
   assert.equal(milestones[0].date, "2026-12-28");
   assert.equal(milestones[milestones.length - 1].date, "2026-11-09");
 
@@ -468,13 +474,32 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   );
   assert.ok(summary.perTrack.every(t => t.delta === null && t.deltaPct === 0));
 
-  // Verify delta-ready scoring math when a future snapshot sets prevScore
-  const deltaSummary = roadmapSandbox.summarizeMaturity([
-    { id: "sample", items: [{ score: 4, prevScore: 3 }, { score: 2, prevScore: 2 }] },
-  ]);
-  assert.equal(deltaSummary.totalDelta, 1);
-  assert.equal(deltaSummary.perTrack[0].delta, 1);
-  assert.equal(deltaSummary.perTrack[0].deltaPct, 12.5);
+  // Verify multi-baseline snapshot comparison & dual-segment delta math
+  const syntheticEarlier = {
+    id: "2026-12-21",
+    date: "2026-12-21",
+    scores: {
+      ...baselines[0].scores,
+      "high-cardinality-memory": 2,
+      "s3-archival-tiered": 1,
+    },
+  };
+  const compared = roadmapSandbox.summarizeMaturity(tracks, syntheticEarlier);
+  assert.equal(compared.totalPrevScore, 40);
+  assert.equal(compared.totalDelta, 2);
+  assert.equal(compared.perTrack[0].delta, 1);
+  assert.equal(compared.perTrack[0].deltaPct, 3.125);
+  assert.equal(compared.perTrack[2].delta, 1);
+  assert.equal(compared.perTrack[2].deltaPct, 12.5);
+  assert.equal(compared.itemDeltas.get("high-cardinality-memory"), 1);
+  assert.equal(compared.itemDeltas.get("s3-archival-tiered"), 1);
+  assert.equal(compared.itemDeltas.get("write-path-wal"), 0);
+
+  // Verify bidirectional milestone <-> area mapping
+  const areaMap = roadmapSandbox.buildMilestoneAreaMap(tracks);
+  assert.equal(areaMap.get("m-2026-12-20").length, 1);
+  assert.equal(areaMap.get("m-2026-12-20")[0].itemId, "alert-pushdown");
+  assert.equal(areaMap.get("m-2026-12-15").length, 2);
 
   // Verify 2026-12-28 dashboard filters & M4/null-date calibration
   const allFiltered = roadmapSandbox.filterMaturityTracks(tracks, "all");

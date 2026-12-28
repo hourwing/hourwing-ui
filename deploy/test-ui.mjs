@@ -525,14 +525,44 @@ try {
         'First baseline snapshot must not show fake score delta segments');
       assert.equal(await page.locator('#maturity-tracks .track-delta-chip').count(), 0,
         'First baseline snapshot must not show fake score delta chips');
-      assert.equal(await page.locator('#maturity-tracks details[data-track="m4-multi-signal"] .track-date-chip').textContent(),
+      assert.ok(await page.locator('#maturity-total-delta').isHidden(),
+        'First baseline snapshot must hide total score delta');
+      assert.match(await page.locator('#baseline-control .baseline-pill').textContent(),
+        /2026-12-28 initial/);
+      assert.equal(await page.locator('#maturity-tracks details[data-track="m4-multi-signal"] .track-updated').textContent(),
         '12-28 · Design update');
       assert.equal(await page.locator('#maturity-tracks details[data-track="m1-production"] .subitem-row[data-activity-kind="none"] .subitem-date').textContent(),
         'No updates yet');
       assert.equal(await page.locator('#maturity-tracks details[data-track="m1-preview"] .subitem-row[data-activity-kind="blocked"] .activity-tag').textContent(),
         'Validation blocked');
-      assert.equal(await page.locator('#maturity-summary-body tr').count(), 6);
+      assert.equal(await page.locator('#maturity-summary-table').count(), 0,
+        'Duplicate 6-row summary table below dashboard must be removed');
       assert.equal(await page.locator('#maturity-rubric .rubric-item').count(), 5);
+
+      // Multi-baseline delta comparison infrastructure verification (zero fake deltas on live 1-snapshot state)
+      await page.evaluate(() => {
+        const current = window.__hourwingRoadmap.getSnapshots()[0];
+        const prior = {
+          id: '2026-12-21',
+          date: '2026-12-21',
+          label: { en: '2026-12-21 (Prior)', zh: '2026-12-21（上期）' },
+          scores: { ...current.scores, 'high-cardinality-memory': 2, 's3-archival-tiered': 1 },
+        };
+        window.__hourwingRoadmap.previewSnapshots([prior, current]);
+      });
+      assert.equal(await page.locator('#baseline-compare-select').count(), 1);
+      assert.ok(await page.locator('#maturity-total-delta').isVisible());
+      assert.match(await page.locator('#maturity-total-delta').textContent(), /^\+2 \(\+2\.5%\)$/);
+      assert.equal(await page.locator('#maturity-tracks svg.m-bar rect.m-bar-delta').count(), 2,
+        'Dual-segment delta SVG bars must render for the 2 tracks with score gains');
+      assert.equal(await page.locator('#maturity-tracks .track-delta-chip').count(), 2);
+      await page.locator('#baseline-compare-select').selectOption('none');
+      assert.ok(await page.locator('#maturity-total-delta').isHidden());
+      assert.equal(await page.locator('#maturity-tracks svg.m-bar rect.m-bar-delta').count(), 0);
+      await page.evaluate(() => window.__hourwingRoadmap.resetSnapshots());
+      assert.equal(await page.locator('#baseline-compare-select').count(), 0);
+      assert.ok(await page.locator('#maturity-total-delta').isHidden());
+      assert.equal(await page.locator('#maturity-tracks svg.m-bar rect.m-bar-delta').count(), 0);
 
       // Dashboard quick filter bar: All 20 -> Active engineering (7d) -> Needs attention (<4/4) -> All 20
       assert.equal(await page.locator('#dashboard-filters button[data-dash-filter]').count(), 3);
@@ -560,7 +590,7 @@ try {
       assert.equal(await page.locator('#maturity-tracks .subitem-row').count(), 20);
       assert.ok(await page.locator('#dashboard-filter-status').isHidden());
 
-      // Clicking a track expands its sub-items cleanly & Timeline anchor highlights target milestone
+      // Bidirectional Dashboard <-> Timeline jump and highlight linking
       const m1Row = page.locator('#maturity-tracks details[data-track="m1-preview"]');
       await m1Row.locator('summary').click();
       assert.equal(await m1Row.evaluate(el => el.open), true);
@@ -571,6 +601,14 @@ try {
         'Jumping to a filtered-out milestone must reset timeline category to all');
       assert.equal(await page.locator('#m-2026-12-20.is-highlighted').count(), 1,
         'Target timeline milestone must receive .is-highlighted class');
+      await m1Row.locator('summary').click();
+      assert.equal(await m1Row.evaluate(el => el.open), false);
+      // Reverse jump: Timeline card -> auto-opens parent track and highlights target sub-item
+      await page.locator('#m-2026-12-20 a.tl-back-link[data-area-target="alert-pushdown"]').click();
+      assert.equal(await m1Row.evaluate(el => el.open), true,
+        'Timeline reverse link must auto-open collapsed parent track');
+      assert.equal(await page.locator('#area-alert-pushdown.is-highlighted').count(), 1,
+        'Target dashboard sub-item must receive .is-highlighted class');
       await m1Row.locator('summary').click();
 
       const m2Row = page.locator('#maturity-tracks details[data-track="m2-cold-storage"]');
@@ -608,8 +646,9 @@ try {
       assert.equal(await page.locator('#maturity-fraction').textContent(), '42 / 80 分');
       assert.match(await page.locator('#maturity-caveat-pill').textContent(), /研发阶段估计/);
       assert.match(await page.locator('#maturity-panel-sub').textContent(), /^最近动态 2026-12-28/);
-      assert.equal(await page.locator('#maturity-tracks details[data-track="m4-multi-signal"] .track-date-chip').textContent(),
-        '12-28 · 设计更新');
+      assert.match(await page.locator('#baseline-control .baseline-pill').textContent(), /2026-12-28 首期/);
+      assert.equal(await page.locator('#maturity-tracks details[data-track="m4-multi-signal"] .track-updated').textContent(),
+        '12-28 · 仅设计');
       assert.equal(await page.locator('#maturity-tracks details[data-track="m1-production"] .subitem-row[data-activity-kind="none"] .subitem-date').textContent(),
         '暂无更新');
       assert.equal(await page.locator('#maturity-tracks details[data-track="m1-preview"] .subitem-row[data-activity-kind="blocked"] .activity-tag').textContent(),
@@ -618,7 +657,6 @@ try {
       assert.match(await page.locator('#maturity-tracks details[data-track="m2-cold-storage"] .track-name').textContent(), /M2 · 冷存储与规模/);
       assert.match(await page.locator('#maturity-tracks details[data-track="m2-cold-storage"] .subitem-name').first().textContent(), /归档恢复/);
       assert.match(await page.locator('#maturity-tracks details[data-track="m2-cold-storage"] .subitem-summary').first().textContent(), /离线规划/);
-      assert.match(await page.locator('#maturity-summary-body tr[data-summary-total="true"]').textContent(), /总计（20 项等权）/);
       assert.equal(await page.locator('#timeline-count').textContent(), '显示 12 / 12 个里程碑');
       assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicZhNavPaths);
       assert.equal(await page.locator('.rm-crosslinks a[data-blog-link]').getAttribute('href'), '/blog/zh/');

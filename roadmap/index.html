@@ -51,6 +51,7 @@
             <div class="maturity-score-line">
               <strong id="maturity-pct" class="maturity-pct">52.5%</strong>
               <span id="maturity-fraction" class="maturity-fraction">42 / 80</span>
+              <span id="maturity-total-delta" class="total-delta-chip" hidden></span>
             </div>
             <span id="maturity-caveat-pill" class="maturity-caveat-pill" data-zh="研发阶段估计 · 非发版完成率">Engineering maturity estimate · Not a release gate</span>
           </div>
@@ -65,7 +66,10 @@
         </div>
 
         <div class="maturity-toolbar">
-          <div id="dashboard-filters" class="dash-filter-group" role="group" aria-label="Filter product areas"></div>
+          <div class="maturity-toolbar-row">
+            <div id="dashboard-filters" class="dash-filter-group" role="group" aria-label="Filter product areas"></div>
+            <div id="baseline-control" class="baseline-control"></div>
+          </div>
           <span id="dashboard-filter-status" class="dash-filter-status" role="status" hidden></span>
         </div>
 
@@ -73,23 +77,9 @@
 
         <footer class="maturity-footer">
           <div id="maturity-rubric" class="rubric-strip" aria-label="Scoring rubric"></div>
-          <p class="rubric-note" data-zh="以上百分比为研发阶段工程成熟度估计，不代表发版完成率或第三方认证；「项目内独验」指项目内未参与实现的独立会话复核，公开报告与项目内独验分别追踪，后续基线按日期递增记录、不篡改历史节点。">Engineering maturity estimate only—not a release gate or third-party certification. Public reports and project-internal independent checks are tracked separately; future snapshots preserve history rather than rewriting past dates.</p>
+          <p class="rubric-note" data-zh="以上百分比为研发阶段工程成熟度估计，不代表发版完成率或第三方认证；「项目内独验」指项目内未参与实现的独立会话复核，公开报告与项目内独验分别追踪，后续基线按日期递增记录、不篡改历史节点。推进顺序：先完成预览版收口，再推进 v1.0 独立多机验证，随后按依赖依次推进 M2 / M3 / M4。">Engineering maturity estimate only—not a release gate or third-party certification. Public reports and project-internal independent checks are tracked separately; future snapshots preserve history rather than rewriting past dates. Sequence: close Developer Preview first, then v1.0 multi-host validation, then M2 / M3 / M4 by dependency.</p>
           <p class="rubric-note rubric-date-note" data-zh="日期记录具体工程事件（合入、回归、复核或设计提案），本身不代表重新验收或得分变动；首期计分基线不显示分数涨跌。">Activity dates mark concrete events (merges, regressions, reviews, or design proposals) and do not imply re-verification or score changes; this first scored baseline shows no score delta.</p>
         </footer>
-      </div>
-
-      <div class="summary-table-card">
-        <table id="maturity-summary-table" class="summary-table">
-          <caption class="sr-only" data-zh="各产品阶段当前成熟度与关键剩余事项">Product track maturity and key remaining work</caption>
-          <thead>
-            <tr>
-              <th scope="col" data-zh="产品阶段">Product track</th>
-              <th scope="col" data-zh="当前成熟度">Current maturity</th>
-              <th scope="col" data-zh="关键剩余事项">Key remaining work</th>
-            </tr>
-          </thead>
-          <tbody id="maturity-summary-body"></tbody>
-        </table>
       </div>
     </div>
   </section>

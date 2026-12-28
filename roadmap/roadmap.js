@@ -92,10 +92,53 @@ const MATURITY_META = {
   delta: null,
 };
 
+/**
+ * Multi-snapshot baseline registry (oldest -> newest).
+ *
+ * 2026-12-28 is the first scored baseline (delta === null; no +/- gains shown).
+ * To publish a future snapshot with zero code changes:
+ * 1. Update item scores & updatedAt in MATURITY_TRACKS.
+ * 2. Append a new entry to BASELINE_SNAPSHOTS with its date and 20 item scores.
+ *    The UI automatically activates the baseline comparison selector, total +Δ,
+ *    track +Δ chips, and dual-segment SVG progress bars (.m-bar-delta).
+ */
+const BASELINE_SNAPSHOTS = [
+  {
+    id: "2026-12-28",
+    date: "2026-12-28",
+    label: {
+      en: "2026-12-28 (Initial baseline)",
+      zh: "2026-12-28（首期基线）",
+    },
+    scores: {
+      "high-cardinality-memory": 3,
+      "write-path-wal": 4,
+      "alert-pushdown": 4,
+      "promql-compliance": 4,
+      "tenant-isolation": 2,
+      "crash-recovery": 3,
+      "preview-readiness": 3,
+      "cardinality-governance": 4,
+      "three-host-10m": 2,
+      "six-host-expansion": 2,
+      "cross-host-backup": 2,
+      "cross-process-tracing": 0,
+      "s3-archival-tiered": 2,
+      "cold-indexing": 1,
+      "temporal-identity": 2,
+      "event-correlation": 2,
+      "external-selectors": 2,
+      "native-logs": 0,
+      "native-traces": 0,
+      "native-cross-signal": 0,
+    },
+  },
+];
+
 const DASHBOARD_FILTERS = [
-  { id: "all", en: "All 20 areas", zh: "全部 20 项" },
-  { id: "recent-7d", en: "Active engineering (7d)", zh: "近 7 天工程动态" },
-  { id: "needs-attention", en: "Needs attention (<4/4)", zh: "待继续推进（<4 分）" },
+  { id: "all", en: "All", zh: "全部" },
+  { id: "recent-7d", en: "Active (7d)", zh: "近 7 天工程" },
+  { id: "needs-attention", en: "Open (<4/4)", zh: "待推进" },
 ];
 
 const SCORE_LEVELS = [
@@ -128,6 +171,7 @@ const MATURITY_TRACKS = [
     },
     items: [
       {
+        id: "high-cardinality-memory",
         score: 3,
         prevScore: null,
         delta: null,
@@ -143,6 +187,7 @@ const MATURITY_TRACKS = [
         timelineId: "m-2026-12-19",
       },
       {
+        id: "write-path-wal",
         score: 4,
         prevScore: null,
         delta: null,
@@ -158,6 +203,7 @@ const MATURITY_TRACKS = [
         timelineId: "m-2026-12-15",
       },
       {
+        id: "alert-pushdown",
         score: 4,
         prevScore: null,
         delta: null,
@@ -173,6 +219,7 @@ const MATURITY_TRACKS = [
         timelineId: "m-2026-12-20",
       },
       {
+        id: "promql-compliance",
         score: 4,
         prevScore: null,
         delta: null,
@@ -188,6 +235,7 @@ const MATURITY_TRACKS = [
         timelineId: "m-2026-12-15",
       },
       {
+        id: "tenant-isolation",
         score: 2,
         prevScore: null,
         delta: null,
@@ -203,6 +251,7 @@ const MATURITY_TRACKS = [
         timelineId: null,
       },
       {
+        id: "crash-recovery",
         score: 3,
         prevScore: null,
         delta: null,
@@ -218,6 +267,7 @@ const MATURITY_TRACKS = [
         timelineId: "m-2026-12-08",
       },
       {
+        id: "preview-readiness",
         score: 3,
         prevScore: null,
         delta: null,
@@ -233,6 +283,7 @@ const MATURITY_TRACKS = [
         timelineId: null,
       },
       {
+        id: "cardinality-governance",
         score: 4,
         prevScore: null,
         delta: null,
@@ -265,11 +316,12 @@ const MATURITY_TRACKS = [
       zh: "独立三机千万序列与真实断电恢复、六机在线扩容（均衡 ±10%、吞吐 ≥1.7× 为目标）、跨机备份迁移与兼容策略、跨进程追踪。",
     },
     note: {
-      en: "Local multi-process and shared-cluster runs only earn scoped-environment credit (2/4). Independent multi-host hardware validation, real power-loss recovery, balance ±10% / ≥1.7× throughput targets, and published compatibility guarantees remain open.",
-      zh: "单机多进程与共享集群仅计受限环境分（2/4）；独立多机真实断电恢复、六机扩容（均衡 ±10%、吞吐 ≥1.7× 为目标）、跨机备份迁移与正式兼容政策仍待独立主机实测。",
+      en: "Local multi-process and shared-cluster runs only earn scoped-environment credit (2/4). Independent 3-host 10M-series & real power-loss recovery, 6-host online expansion (balance ±10%, throughput ≥1.7× targets), cross-host backup/compatibility policy, and cross-process tracing remain open.",
+      zh: "单机多进程与共享集群仅计受限环境分（2/4）；独立三机千万序列与真实断电恢复、六机在线扩容（均衡 ±10%、吞吐 ≥1.7× 为目标）、跨机备份迁移与正式兼容政策，以及跨进程追踪仍待推进与独立主机实测。",
     },
     items: [
       {
+        id: "three-host-10m",
         score: 2,
         prevScore: null,
         delta: null,
@@ -285,6 +337,7 @@ const MATURITY_TRACKS = [
         timelineId: "m-2026-12-18",
       },
       {
+        id: "six-host-expansion",
         score: 2,
         prevScore: null,
         delta: null,
@@ -300,6 +353,7 @@ const MATURITY_TRACKS = [
         timelineId: "m-2026-12-12",
       },
       {
+        id: "cross-host-backup",
         score: 2,
         prevScore: null,
         delta: null,
@@ -315,6 +369,7 @@ const MATURITY_TRACKS = [
         timelineId: null,
       },
       {
+        id: "cross-process-tracing",
         score: 0,
         prevScore: null,
         delta: null,
@@ -352,6 +407,7 @@ const MATURITY_TRACKS = [
     },
     items: [
       {
+        id: "s3-archival-tiered",
         score: 2,
         prevScore: null,
         delta: null,
@@ -367,6 +423,7 @@ const MATURITY_TRACKS = [
         timelineId: null,
       },
       {
+        id: "cold-indexing",
         score: 1,
         prevScore: null,
         delta: null,
@@ -404,6 +461,7 @@ const MATURITY_TRACKS = [
     },
     items: [
       {
+        id: "temporal-identity",
         score: 2,
         prevScore: null,
         delta: null,
@@ -419,6 +477,7 @@ const MATURITY_TRACKS = [
         timelineId: null,
       },
       {
+        id: "event-correlation",
         score: 2,
         prevScore: null,
         delta: null,
@@ -434,6 +493,7 @@ const MATURITY_TRACKS = [
         timelineId: null,
       },
       {
+        id: "external-selectors",
         score: 2,
         prevScore: null,
         delta: null,
@@ -477,6 +537,7 @@ const MATURITY_TRACKS = [
     ],
     items: [
       {
+        id: "native-logs",
         score: 0,
         prevScore: null,
         delta: null,
@@ -492,6 +553,7 @@ const MATURITY_TRACKS = [
         timelineId: null,
       },
       {
+        id: "native-traces",
         score: 0,
         prevScore: null,
         delta: null,
@@ -507,6 +569,7 @@ const MATURITY_TRACKS = [
         timelineId: null,
       },
       {
+        id: "native-cross-signal",
         score: 0,
         prevScore: null,
         delta: null,
@@ -910,8 +973,14 @@ const UI_COPY = {
     sortOldest: "Chronological (Nov → Dec)",
     showingCount: (shown, total) => `Showing ${shown} of ${total} milestones`,
     noUpdatesYet: "No updates yet",
+    updatedPrefix: "Updated ",
     designUpdateTag: "Design update",
     timelineLink: "Timeline ↓",
+    baselineSingleNotice: date => `Baseline: ${date} initial (deltas start next snapshot)`,
+    baselineCompareLabel: "Compare vs",
+    baselineNoneOption: "Current snapshot only",
+    backToDashboardPrefix: "↑ ",
+    backToDashboardAria: name => `Jump back to dashboard area: ${name}`,
     dashFilterStatus: (filterId, shown, total) => {
       if (filterId === "recent-7d") {
         return `Showing ${shown} of ${total} areas · Beijing last 7 calendar days (excluding design-only)`;
@@ -940,8 +1009,14 @@ const UI_COPY = {
     sortOldest: "按时间正序（11月 → 12月）",
     showingCount: (shown, total) => `显示 ${shown} / ${total} 个里程碑`,
     noUpdatesYet: "暂无更新",
-    designUpdateTag: "设计更新",
-    timelineLink: "时间轴实测 ↓",
+    updatedPrefix: "更新 ",
+    designUpdateTag: "仅设计",
+    timelineLink: "时间轴 ↓",
+    baselineSingleNotice: date => `基线：${date} 首期（下期起支持对比）`,
+    baselineCompareLabel: "基线对比",
+    baselineNoneOption: "仅看当前快照",
+    backToDashboardPrefix: "↑ ",
+    backToDashboardAria: name => `返回进度仪表盘对应项：${name}`,
     dashFilterStatus: (filterId, shown, total) => {
       if (filterId === "recent-7d") {
         return `显示 ${shown} / ${total} 项 · 北京时间近 7 个自然日（不含纯设计更新）`;
@@ -1003,19 +1078,39 @@ function filterMaturityTracks(tracks, filterId, meta = MATURITY_META) {
   return { tracks: results, matchedItems, totalItems };
 }
 
-function summarizeMaturity(tracks) {
+function summarizeMaturity(tracks, baselineSnapshot = null) {
+  const baselineScores = baselineSnapshot && baselineSnapshot.scores ? baselineSnapshot.scores : null;
   let totalScore = 0;
   let totalMax = 0;
   let totalItems = 0;
   let hasPrevTotal = true;
   let totalPrevScore = 0;
+  const itemDeltas = new Map();
+
   const perTrack = tracks.map(track => {
     const score = track.items.reduce((acc, item) => acc + item.score, 0);
     const max = track.items.length * 4;
     const pct = max > 0 ? (score / max) * 100 : 0;
-    const trackHasPrev = track.items.every(item => typeof item.prevScore === "number");
+
+    let trackHasPrev = true;
+    let trackPrevSum = 0;
+    for (const item of track.items) {
+      let itemPrev = null;
+      if (baselineScores && item.id && typeof baselineScores[item.id] === "number") {
+        itemPrev = baselineScores[item.id];
+      } else if (typeof item.prevScore === "number") {
+        itemPrev = item.prevScore;
+      }
+      if (itemPrev !== null) {
+        trackPrevSum += itemPrev;
+        if (item.id) itemDeltas.set(item.id, item.score - itemPrev);
+      } else {
+        trackHasPrev = false;
+      }
+    }
+
     const prevScore = trackHasPrev
-      ? track.items.reduce((acc, item) => acc + item.prevScore, 0)
+      ? trackPrevSum
       : (typeof track.prevScore === "number" ? track.prevScore : null);
     const delta = prevScore !== null ? score - prevScore : (typeof track.delta === "number" ? track.delta : null);
     const deltaPct = delta !== null && delta > 0 && max > 0 ? (delta / max) * 100 : 0;
@@ -1038,6 +1133,7 @@ function summarizeMaturity(tracks) {
   });
   const totalPct = totalMax > 0 ? (totalScore / totalMax) * 100 : 0;
   const totalDelta = hasPrevTotal ? totalScore - totalPrevScore : null;
+  const totalDeltaPct = totalDelta !== null && totalMax > 0 ? (totalDelta / totalMax) * 100 : null;
   return {
     totalScore,
     totalMax,
@@ -1046,8 +1142,33 @@ function summarizeMaturity(tracks) {
     totalPctText: formatPct(totalPct),
     totalPrevScore: hasPrevTotal ? totalPrevScore : null,
     totalDelta,
+    totalDeltaPct,
+    itemDeltas,
     perTrack,
   };
+}
+
+function resolveBaselineSnapshot(snapshots, selectedId) {
+  if (!Array.isArray(snapshots) || snapshots.length < 2) return null;
+  if (!selectedId || selectedId === "none") return null;
+  return snapshots.find(snap => snap.id === selectedId) || null;
+}
+
+function buildMilestoneAreaMap(tracks) {
+  const map = new Map();
+  for (const track of tracks) {
+    for (const item of track.items) {
+      if (!item.timelineId || !item.id) continue;
+      if (!map.has(item.timelineId)) map.set(item.timelineId, []);
+      map.get(item.timelineId).push({
+        trackId: track.id,
+        itemId: item.id,
+        en: item.en,
+        zh: item.zh,
+      });
+    }
+  }
+  return map;
 }
 
 function filterAndSortMilestones(milestones, category, order) {
@@ -1137,9 +1258,12 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
   let activeDashFilter = "all";
   let activeCategory = "all";
   let sortOrder = "desc";
+  let activeSnapshots = BASELINE_SNAPSHOTS.slice();
+  let compareBaselineId = activeSnapshots.length >= 2 ? activeSnapshots[activeSnapshots.length - 2].id : "none";
   const openTrackIds = new Set();
   const savedAllOpenTrackIds = new Set();
   let highlightTimer = null;
+  let areaHighlightTimer = null;
 
   const staticTranslations = Array.from(document.querySelectorAll("[data-zh]"), node => ({
     node,
@@ -1188,6 +1312,84 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
     }, 2300);
   }
 
+  function jumpToDashboardArea(trackId, itemId) {
+    if (!trackId || !itemId) return;
+    let target = byId(`area-${itemId}`);
+    if (!target && activeDashFilter !== "all") {
+      activeDashFilter = "all";
+      openTrackIds.add(trackId);
+      savedAllOpenTrackIds.add(trackId);
+      renderMaturityDashboard();
+      target = byId(`area-${itemId}`);
+    } else {
+      openTrackIds.add(trackId);
+      if (activeDashFilter === "all") savedAllOpenTrackIds.add(trackId);
+      const trackNode = document.querySelector(`#maturity-tracks details[data-track="${trackId}"]`);
+      if (trackNode && !trackNode.open) {
+        trackNode.open = true;
+        syncExpandAllButton();
+      }
+      target = byId(`area-${itemId}`);
+    }
+    if (!target) return;
+
+    document.querySelectorAll("#maturity-tracks .subitem-row.is-highlighted").forEach(node => {
+      node.classList.remove("is-highlighted");
+    });
+    if (areaHighlightTimer) {
+      clearTimeout(areaHighlightTimer);
+      areaHighlightTimer = null;
+    }
+
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    void target.offsetWidth;
+    target.classList.add("is-highlighted");
+    areaHighlightTimer = setTimeout(() => {
+      target.classList.remove("is-highlighted");
+      areaHighlightTimer = null;
+    }, 2300);
+  }
+
+  function renderBaselineControl() {
+    const host = byId("baseline-control");
+    if (!host) return;
+    const copy = UI_COPY[lang];
+    if (activeSnapshots.length < 2) {
+      const firstDate = activeSnapshots[0]?.date || MATURITY_META.latestActivityDate;
+      const pill = el("span", "baseline-pill");
+      pill.dataset.baselineMode = "initial";
+      const dot = el("span", "baseline-pill-dot");
+      dot.setAttribute("aria-hidden", "true");
+      pill.append(dot, el("span", "", copy.baselineSingleNotice(firstDate)));
+      host.replaceChildren(pill);
+      return;
+    }
+
+    const label = el("label", "baseline-label", copy.baselineCompareLabel);
+    label.setAttribute("for", "baseline-compare-select");
+
+    const select = el("select", "baseline-select");
+    select.id = "baseline-compare-select";
+    const priorSnapshots = activeSnapshots.slice(0, -1).reverse();
+    for (const snap of priorSnapshots) {
+      const opt = el("option", "", snap.label ? snap.label[lang] : snap.date);
+      opt.value = snap.id;
+      opt.selected = snap.id === compareBaselineId;
+      select.append(opt);
+    }
+    const noneOpt = el("option", "", copy.baselineNoneOption);
+    noneOpt.value = "none";
+    noneOpt.selected = compareBaselineId === "none";
+    select.append(noneOpt);
+
+    select.addEventListener("change", () => {
+      compareBaselineId = select.value;
+      renderMaturityDashboard();
+    });
+
+    host.replaceChildren(label, select);
+  }
+
   function renderDashboardFilters() {
     const host = byId("dashboard-filters");
     const statusEl = byId("dashboard-filter-status");
@@ -1228,6 +1430,8 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
       host.replaceChildren(frag);
     }
 
+    renderBaselineControl();
+
     if (statusEl) {
       const text = copy.dashFilterStatus(activeDashFilter, filtered.matchedItems, filtered.totalItems);
       statusEl.textContent = text;
@@ -1236,7 +1440,8 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
   }
 
   function renderMaturityDashboard() {
-    const summary = summarizeMaturity(MATURITY_TRACKS);
+    const baselineSnap = resolveBaselineSnapshot(activeSnapshots, compareBaselineId);
+    const summary = summarizeMaturity(MATURITY_TRACKS, baselineSnap);
     const statsById = new Map(summary.perTrack.map(s => [s.id, s]));
     const filtered = filterMaturityTracks(MATURITY_TRACKS, activeDashFilter, MATURITY_META);
     const copy = UI_COPY[lang];
@@ -1246,6 +1451,22 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
 
     const fracEl = byId("maturity-fraction");
     if (fracEl) fracEl.textContent = `${summary.totalScore} / ${summary.totalMax}${copy.fractionSuffix}`;
+
+    const totalDeltaEl = byId("maturity-total-delta");
+    if (totalDeltaEl) {
+      if (typeof summary.totalDelta === "number") {
+        const sign = summary.totalDelta > 0 ? "+" : "";
+        const pctDelta = typeof summary.totalDeltaPct === "number"
+          ? ` (${sign}${formatPct(summary.totalDeltaPct)})`
+          : "";
+        totalDeltaEl.textContent = `${sign}${summary.totalDelta}${pctDelta}`;
+        totalDeltaEl.className = `total-delta-chip ${summary.totalDelta > 0 ? "is-positive" : summary.totalDelta < 0 ? "is-negative" : "is-flat"}`;
+        totalDeltaEl.hidden = false;
+      } else {
+        totalDeltaEl.textContent = "";
+        totalDeltaEl.hidden = true;
+      }
+    }
 
     renderDashboardFilters();
 
@@ -1271,17 +1492,16 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
         const labelWrap = el("span", "track-label-wrap");
         const dot = el("span", "track-dot");
         dot.setAttribute("aria-hidden", "true");
-        labelWrap.append(dot, el("span", "track-name", track.name[lang]));
-
-        const dateWrap = el("span", "track-date-wrap");
+        const titleStack = el("span", "track-title-stack");
         const shortDate = formatShortDate(track.updatedAt);
         const isDesignTrack = track.updateKind === "design";
-        const dateChipText = isDesignTrack
+        const updatedText = isDesignTrack
           ? `${shortDate} · ${copy.designUpdateTag}`
-          : shortDate;
-        const dateChip = el("span", `track-date-chip ${isDesignTrack ? "is-design" : "is-engineering"}`, dateChipText);
-        dateChip.dataset.updateKind = track.updateKind;
-        dateWrap.append(dateChip);
+          : `${copy.updatedPrefix}${shortDate}`;
+        const updatedMeta = el("span", `track-updated${isDesignTrack ? " is-design" : ""}`, updatedText);
+        updatedMeta.dataset.updateKind = track.updateKind;
+        titleStack.append(el("span", "track-name", track.name[lang]), updatedMeta);
+        labelWrap.append(dot, titleStack);
 
         const bar = makeProgressBar(stats.pct, stats.deltaPct);
 
@@ -1295,39 +1515,21 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
           scoreWrap.append(el("span", "track-delta-chip", `+${stats.delta}`));
         }
 
-        sum.append(labelWrap, dateWrap, bar, scoreWrap, makeChevron());
+        sum.append(labelWrap, bar, scoreWrap, makeChevron());
 
         const body = el("div", "track-body");
         const list = el("ul", "subitem-list");
         for (const item of items) {
           const li = el("li", "subitem-row");
+          if (item.id) li.id = `area-${item.id}`;
+          li.dataset.areaId = item.id || "";
           li.dataset.score = String(item.score);
           li.dataset.activityKind = item.activityKind;
           if (item.updatedAt) li.dataset.updatedAt = item.updatedAt;
 
-          const topLine = el("div", "subitem-top");
-          const level = SCORE_LEVELS[item.score];
-          const right = el("span", "subitem-right");
-
-          const activityTag = el("span", `activity-tag kind-${item.activityKind}`, item.activityLabel[lang]);
-          let dateNode;
-          if (item.updatedAt) {
-            dateNode = el("time", "subitem-date", item.updatedAt);
-            dateNode.setAttribute("datetime", item.updatedAt);
-          } else {
-            dateNode = el("span", "subitem-date is-none", copy.noUpdatesYet);
-          }
-
-          right.append(
-            activityTag,
-            dateNode,
-            el("span", `score-pill score-${item.score}`, level[lang]),
-            el("span", "subitem-score", `${item.score}/4`)
-          );
-          topLine.append(el("span", "subitem-name", item[lang]), right);
-
-          const detailLine = el("div", "subitem-detail");
-          detailLine.append(el("span", "subitem-summary", item.recentNote[lang]));
+          const mainCol = el("div", "subitem-main");
+          const headLine = el("div", "subitem-head");
+          headLine.append(el("span", "subitem-name", item[lang]));
           if (item.timelineId) {
             const tlLink = el("a", "subitem-tl-link", copy.timelineLink);
             tlLink.href = `#${item.timelineId}`;
@@ -1336,10 +1538,40 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
               event.preventDefault();
               jumpToTimelineMilestone(item.timelineId);
             });
-            detailLine.append(tlLink);
+            headLine.append(tlLink);
+          }
+          mainCol.append(headLine, el("p", "subitem-summary", item.recentNote[lang]));
+
+          const level = SCORE_LEVELS[item.score];
+          const right = el("div", "subitem-right");
+
+          const activityWrap = el("span", `subitem-activity${item.activityKind === "blocked" ? " is-blocked" : ""}`);
+          if (item.updatedAt) {
+            const dateNode = el("time", "subitem-date", formatShortDate(item.updatedAt));
+            dateNode.setAttribute("datetime", item.updatedAt);
+            const sep = el("span", "subitem-activity-sep", "·");
+            sep.setAttribute("aria-hidden", "true");
+            const activityTag = el("span", `activity-tag kind-${item.activityKind}`, item.activityLabel[lang]);
+            activityWrap.append(dateNode, sep, activityTag);
+          } else {
+            activityWrap.append(el("span", "subitem-date is-none", copy.noUpdatesYet));
           }
 
-          li.append(topLine, detailLine);
+          const scoreCell = el("span", "subitem-score-wrap");
+          scoreCell.append(el("span", "subitem-score", `${item.score}/4`));
+          const itemDelta = item.id && summary.itemDeltas.has(item.id) ? summary.itemDeltas.get(item.id) : null;
+          if (typeof itemDelta === "number" && itemDelta !== 0) {
+            const sign = itemDelta > 0 ? "+" : "";
+            scoreCell.append(el("span", `subitem-delta-chip${itemDelta < 0 ? " is-negative" : ""}`, `${sign}${itemDelta}`));
+          }
+
+          right.append(
+            activityWrap,
+            el("span", `score-pill score-${item.score}`, level[lang]),
+            scoreCell
+          );
+
+          li.append(mainCol, right);
           list.append(li);
         }
 
@@ -1374,39 +1606,6 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
         frag.append(item);
       }
       rubricHost.replaceChildren(frag);
-    }
-
-    const tbody = byId("maturity-summary-body");
-    if (tbody) {
-      const frag = document.createDocumentFragment();
-      MATURITY_TRACKS.forEach((track, idx) => {
-        const stats = summary.perTrack[idx];
-        const tr = el("tr", track.tone);
-        tr.dataset.summaryTrack = track.id;
-
-        const tdTrack = el("td", "summary-col-track");
-        const cellWrap = el("span", "summary-track-cell");
-        const dot = el("span", "track-dot");
-        dot.setAttribute("aria-hidden", "true");
-        cellWrap.append(dot, el("span", "", track.name[lang]));
-        tdTrack.append(cellWrap);
-
-        const tdScore = el("td", "summary-col-score", `${stats.score} / ${stats.max} (${stats.pctText})`);
-        const tdWork = el("td", "summary-col-work", track.remaining[lang]);
-        tr.append(tdTrack, tdScore, tdWork);
-        frag.append(tr);
-      });
-
-      const totalTr = el("tr", "summary-row-total");
-      totalTr.dataset.summaryTotal = "true";
-      totalTr.append(
-        el("td", "summary-col-track", copy.totalLabel),
-        el("td", "summary-col-score", `${summary.totalScore} / ${summary.totalMax} (${summary.totalPctText})`),
-        el("td", "summary-col-work", copy.totalRemaining)
-      );
-      frag.append(totalTr);
-
-      tbody.replaceChildren(frag);
     }
   }
 
@@ -1460,11 +1659,13 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
     if (!list) return;
 
     const categoryMap = new Map(TIMELINE_CATEGORIES.map(c => [c.id, c]));
+    const milestoneAreaMap = buildMilestoneAreaMap(MATURITY_TRACKS);
     const frag = document.createDocumentFragment();
 
     for (const item of items) {
       const li = el("li", "tl-item");
-      li.id = `m-${item.date}`;
+      const milestoneAnchorId = `m-${item.date}`;
+      li.id = milestoneAnchorId;
       li.dataset.milestone = item.id;
       li.dataset.category = item.category;
       li.dataset.date = item.date;
@@ -1487,6 +1688,24 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
       const catMeta = categoryMap.get(item.category);
       const catBadge = el("span", `tl-cat cat-${item.category}`, catMeta ? catMeta[lang] : item.category);
       top.append(mobileDate, catBadge);
+
+      const linkedAreas = milestoneAreaMap.get(milestoneAnchorId);
+      if (linkedAreas && linkedAreas.length > 0) {
+        const backWrap = el("div", "tl-area-links");
+        for (const area of linkedAreas) {
+          const backLink = el("a", "tl-back-link", copy.backToDashboardPrefix + area[lang]);
+          backLink.href = `#area-${area.itemId}`;
+          backLink.dataset.areaTarget = area.itemId;
+          backLink.dataset.trackTarget = area.trackId;
+          backLink.setAttribute("aria-label", copy.backToDashboardAria(area[lang]));
+          backLink.addEventListener("click", event => {
+            event.preventDefault();
+            jumpToDashboardArea(area.trackId, area.itemId);
+          });
+          backWrap.append(backLink);
+        }
+        top.append(backWrap);
+      }
 
       const title = el("h3", "tl-title", item.title[lang]);
       const summary = el("p", "tl-summary", item.summary[lang]);
@@ -1597,4 +1816,26 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
   }
 
   applyLanguage(false);
+
+  // Clean read/preview handle for offline automated verification of multi-baseline delta rendering
+  if (typeof window !== "undefined") {
+    window.__hourwingRoadmap = Object.freeze({
+      getSnapshots: () => activeSnapshots.slice(),
+      previewSnapshots: nextSnapshots => {
+        if (!Array.isArray(nextSnapshots) || nextSnapshots.length === 0) return;
+        activeSnapshots = nextSnapshots.slice();
+        compareBaselineId = activeSnapshots.length >= 2
+          ? activeSnapshots[activeSnapshots.length - 2].id
+          : "none";
+        renderMaturityDashboard();
+      },
+      resetSnapshots: () => {
+        activeSnapshots = BASELINE_SNAPSHOTS.slice();
+        compareBaselineId = activeSnapshots.length >= 2
+          ? activeSnapshots[activeSnapshots.length - 2].id
+          : "none";
+        renderMaturityDashboard();
+      },
+    });
+  }
 }
