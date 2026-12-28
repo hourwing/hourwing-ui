@@ -8,8 +8,6 @@
     "kickerEn": "CURRENT RELEASE · v0.1.0 DEVELOPER PREVIEW",
     "titleZh": "v0.1.0 开发者预览版",
     "titleEn": "v0.1.0 Developer Preview",
-    "activeNoteZh": "扩容、在线备份和故障恢复共用本轮整合回归，结果待核验。",
-    "activeNoteEn": "Scaling, online backup and recovery share one integrated regression run. Results are pending.",
     "scopeFootnoteZh": "完成只表示卡片所列场景已通过核验，不代表当前候选已获准发布。日期为完成日或最近更新日，不是交付承诺。性能对照单独公布。",
     "scopeFootnoteEn": "Completed checks cover only the scenarios listed on each card. Release approval is separate. Dates show completed work or updates. Benchmark results will be reported separately.",
     "review": {
@@ -51,7 +49,7 @@
       "interruptedEn": "Regression interrupted. Scale-out checks are still pending.",
       "checkingZh": "集群回归进行中，整版仍待验证",
       "checkingEn": "Cluster checks are underway. Full verification is pending.",
-      "phase": "running"
+      "phase": "checking"
     }
   },
   "milestones": [
@@ -390,8 +388,8 @@
       "updatedAt": "2026-12-28",
       "titleZh": "故障切换与节点疏散回归",
       "titleEn": "Failover & node drain regression",
-      "noteZh": "正在同版回归中核对在线扩容时的写入和新节点接管。",
-      "noteEn": "We’re checking writes and new-node takeover during online scale-out in the same-build regression run.",
+      "noteZh": "正在核对本项，结果尚未确认。",
+      "noteEn": "Checks are underway. Results are pending.",
       "verifiedScopeZh": "路由缓存过期判断修正通过了定向验证。两轮整合回归中的扩容失败仍需单独查明原因。",
       "verifiedScopeEn": "The route cache expiry fix passed targeted checks. The scale-out failures still need a separate investigation.",
       "evidenceLinks": [],
@@ -412,9 +410,7 @@
           "done": false
         }
       ],
-      "status": "in_progress",
-      "statusLabelZh": "回归中",
-      "statusLabelEn": "Regression in progress"
+      "status": "in_progress"
     },
     {
       "id": "preview-regression",
@@ -425,8 +421,8 @@
       "updatedAt": "2026-12-28",
       "titleZh": "成员变更、在线备份与全量回归",
       "titleEn": "Membership, online backup & full regression",
-      "noteZh": "正在同版复验在线备份和故障恢复，并运行整合版全检。",
-      "noteEn": "We’re retesting online backup and failover on the same build and running the full integration checks.",
+      "noteZh": "在线备份、故障恢复和整合版全检结果仍待核验。",
+      "noteEn": "Online backup, failover and the full integration results await verification.",
       "verifiedScopeZh": "在线备份专项曾通过。12 月 28 日 19:22 的默认并行回归仍有四项扩容用例失败，整版未通过。",
       "verifiedScopeEn": "A targeted backup check passed. Four scale-out cases failed in the Dec 28, 19:22 default-parallel run. The full build did not pass.",
       "evidenceLinks": [],
@@ -447,9 +443,7 @@
           "done": false
         }
       ],
-      "status": "in_progress",
-      "statusLabelZh": "复验中",
-      "statusLabelEn": "Retesting"
+      "status": "up_next"
     },
     {
       "id": "history-window",
@@ -1312,23 +1306,47 @@
         "sampledAt": "2026-12-28T20:28:06+08:00",
         "ts": "2026-12-28T20:00+08:00",
         "label": "12-28 20:00"
-      }
-    ],
-    "daily": [
+      },
       {
         "done": 4,
         "inProgress": 2,
         "upNext": 9,
         "total": 15,
-        "sampledAt": "2026-12-28T20:28:06+08:00",
+        "sampledAt": "2026-12-28T21:00:56+08:00",
+        "ts": "2026-12-28T21:00+08:00",
+        "label": "12-28 21:00"
+      },
+      {
+        "done": 4,
+        "inProgress": 1,
+        "upNext": 10,
+        "total": 15,
+        "sampledAt": "2026-12-28T22:00:56+08:00",
+        "ts": "2026-12-28T22:00+08:00",
+        "label": "12-28 22:00"
+      }
+    ],
+    "daily": [
+      {
+        "done": 4,
+        "inProgress": 1,
+        "upNext": 10,
+        "total": 15,
+        "sampledAt": "2026-12-28T22:00:56+08:00",
         "date": "2026-12-28",
         "label": "12-28"
       }
     ]
   },
   "observation": {
-    "at": "2026-12-28T20:28:06+08:00",
-    "previousAt": "2026-12-28T20:01:42+08:00",
-    "changes": []
+    "at": "2026-12-28T22:00:56+08:00",
+    "previousAt": "2026-12-28T21:00:56+08:00",
+    "changes": [
+      {
+        "id": "preview-regression",
+        "from": "in_progress",
+        "to": "up_next"
+      }
+    ]
   }
 }
