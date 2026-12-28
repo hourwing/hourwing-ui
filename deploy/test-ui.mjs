@@ -517,7 +517,14 @@ try {
 
       // Guardrail check: ZERO disconnected 42/80, 52.5%, 33.3%, 0%, 100%, or stale joint-run phrasing in live UI
       const pageBodyText = await page.locator('main').textContent();
-      for (const forbidden of ['42/80', '42 / 80', '52.5%', '33.3%', 'Both share the current integrated regression run']) {
+      for (const forbidden of [
+        '42/80',
+        '42 / 80',
+        '52.5%',
+        '33.3%',
+        'Both share the current integrated regression run',
+        'Both items share the current same-build integrated regression',
+      ]) {
         assert.ok(!pageBodyText.includes(forbidden), `Roadmap live UI must not contain "${forbidden}"`);
       }
 
@@ -533,14 +540,14 @@ try {
       assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-up-next').count(), 8);
       assert.equal(await page.locator('#delivery-view [data-item-id]').count(), 16);
 
-      // Active Now Spotlight: both items in same-build integrated regression (no pass verdict yet)
+      // Active Now Spotlight: two independent investigations on separate failure paths (neither meets completion criteria yet)
       assert.equal(await page.locator('#board-active-band').getAttribute('data-state'), 'active');
       assert.equal(await page.locator('#board-active-band .board-band-title').textContent(), 'Active Now · 2 in progress');
       assert.equal(await page.locator('#board-active-band .board-band-note').textContent(),
-        'Both items share the current same-build integrated regression (no pass verdict yet).');
+        'Two independent investigations are active on separate failure paths (neither meets completion criteria yet).');
       assert.equal(await page.locator('#board-active-band [data-status="in_progress"]').count(), 2);
-      assert.equal(await page.locator('#board-active-band [data-item-id="recovery-regression"] .board-status-chip').textContent(), 'Integrated regression');
-      assert.equal(await page.locator('#board-active-band [data-item-id="preview-regression"] .board-status-chip').textContent(), 'Integrated regression');
+      assert.equal(await page.locator('#board-active-band [data-item-id="recovery-regression"] .board-status-chip').textContent(), 'Investigating');
+      assert.equal(await page.locator('#board-active-band [data-item-id="preview-regression"] .board-status-chip').textContent(), 'Investigating');
       assert.equal(await page.locator('#board-active-band [data-item-id="recovery-regression"] .board-check-item').count(), 3);
       assert.equal(await page.locator('#board-active-band [data-item-id="preview-regression"] .board-check-item').count(), 3);
       assert.equal(await page.locator('#board-split-band [data-status="done"]').count(), 5);
@@ -571,19 +578,19 @@ try {
       assert.equal(await page.locator('#board-filtered-band').isHidden(), true);
       assert.equal(await page.locator('#board-split-band').isVisible(), true);
 
-      // Band 1b: TaskItem-only 1h / 1d Progress History SVG panel (1d baseline + 2 real 1h snapshots + multi-point fixture)
+      // Band 1b: TaskItem-only 1h / 1d Progress History SVG panel (1d baseline + 3 real 1h snapshots + multi-point fixture)
       assert.equal(await page.locator('#history-granularity button[data-history-granularity="daily"]').getAttribute('aria-pressed'), 'true');
       assert.equal(await page.locator('#history-chart svg.history-svg circle.history-dot-done').count(), 1);
       assert.equal(await page.locator('#history-chart svg.history-svg polyline').count(), 0,
         'Single daily baseline snapshot must not fabricate polyline segments');
-      assert.match(await page.locator('#history-note').textContent(), /Baseline snapshot recorded at 2026-12-28 17:00 \(UTC\+8\)/);
+      assert.match(await page.locator('#history-note').textContent(), /Baseline snapshot recorded at 2026-12-28 18:00 \(UTC\+8\)/);
       await page.locator('#history-granularity button[data-history-granularity="hourly"]').click();
       assert.equal(await page.locator('#history-granularity button[data-history-granularity="hourly"]').getAttribute('aria-pressed'), 'true');
       assert.equal(await page.locator('#history-chart').getAttribute('data-granularity'), 'hourly');
-      assert.equal(await page.locator('#history-chart svg.history-svg circle.history-dot-done').count(), 2);
+      assert.equal(await page.locator('#history-chart svg.history-svg circle.history-dot-done').count(), 3);
       assert.equal(await page.locator('#history-chart svg.history-svg polyline.history-line-done').count(), 1);
-      assert.equal(await page.locator('#history-chart svg.history-svg text.history-axis-label').last().textContent(), '12-28 17:00');
-      assert.match(await page.locator('#history-note').textContent(), /2 hourly \(1h\) snapshots.*5 \/ 15 completed \(±0\), 2 in progress, 8 up next/);
+      assert.equal(await page.locator('#history-chart svg.history-svg text.history-axis-label').last().textContent(), '12-28 18:00');
+      assert.match(await page.locator('#history-note').textContent(), /3 hourly \(1h\) snapshots.*5 \/ 15 completed \(±0\), 2 in progress, 8 up next/);
       await page.evaluate(() => {
         window.__hourwingRoadmap.previewProgressHistory({
           timezone: 'Asia/Shanghai',
@@ -668,14 +675,14 @@ try {
       assert.equal(await page.locator('#board-tally').textContent(), '进行中 2 · 待验证 8 · 已完成 5');
       assert.equal(await page.locator('#board-deferred-tally').textContent(), '另 1 项延期不计分母');
       assert.equal(await page.locator('#board-active-band .board-band-title').textContent(), '此刻进行中 · 2 项');
-      assert.equal(await page.locator('#board-active-band .board-band-note').textContent(), '两项共用本轮同版整合回归（尚无通过结论）。');
-      assert.equal(await page.locator('#board-active-band [data-item-id="recovery-regression"] .board-status-chip').textContent(), '整合回归中');
-      assert.equal(await page.locator('#board-active-band [data-item-id="preview-regression"] .board-status-chip').textContent(), '整合回归中');
+      assert.equal(await page.locator('#board-active-band .board-band-note').textContent(), '两项已分开独立排查不同失败路径（均未达完成标准）。');
+      assert.equal(await page.locator('#board-active-band [data-item-id="recovery-regression"] .board-status-chip').textContent(), '排查中');
+      assert.equal(await page.locator('#board-active-band [data-item-id="preview-regression"] .board-status-chip').textContent(), '排查中');
       const mainZh = await page.locator('main').textContent();
-      for (const forbidden of ['42/80', '42 / 80', '52.5%', '33.3%']) {
+      for (const forbidden of ['42/80', '42 / 80', '52.5%', '33.3%', '两项共用本轮同版整合回归']) {
         assert.ok(!mainZh.includes(forbidden), `ZH Roadmap UI must not contain "${forbidden}"`);
       }
-      assert.match(await page.locator('#history-note').textContent(), /首期快照记录于 2026-12-28 17:00（北京时间）/);
+      assert.match(await page.locator('#history-note').textContent(), /首期快照记录于 2026-12-28 18:00（北京时间）/);
       assert.equal(await page.locator('#product-milestones details[data-milestone="m1"] .ms-rollup-count').textContent(), '已完成 5 / 15 · 进行中 2');
       for (const emptyWs of ['tenant-isolation', 'cold-storage', 'entities-events', 'multi-signal']) {
         assert.ok((await page.locator(`#ws-${emptyWs}`).textContent()).includes('暂无本期任务'));

@@ -8,8 +8,8 @@
     "kickerEn": "CURRENT RELEASE · v0.1.0 DEVELOPER PREVIEW",
     "titleZh": "v0.1.0 开发者预览版",
     "titleEn": "v0.1.0 Developer Preview",
-    "activeNoteZh": "两项共用本轮同版整合回归（尚无通过结论）。",
-    "activeNoteEn": "Both items share the current same-build integrated regression (no pass verdict yet).",
+    "activeNoteZh": "两项已分开独立排查不同失败路径（均未达完成标准）。",
+    "activeNoteEn": "Two independent investigations are active on separate failure paths (neither meets completion criteria yet).",
     "scopeFootnoteZh": "日期为完成日或最近实质更新日，待验证卡日期不代表预计完成日；专项通过不代表整版放行；并行性能对照不增加发版硬门槛。",
     "scopeFootnoteEn": "Dates reflect completion or latest substantive update; dates on Up Next items are not ETAs. Targeted passes do not clear the full release; parallel benchmark comparisons do not add a release blocker."
   },
@@ -285,30 +285,30 @@
       "targetRelease": "v0.1.0",
       "type": "test",
       "status": "in_progress",
-      "statusLabelZh": "整合回归中",
-      "statusLabelEn": "Integrated regression",
+      "statusLabelZh": "排查中",
+      "statusLabelEn": "Investigating",
       "updatedAt": "2026-12-28",
       "titleZh": "故障切换与节点疏散回归",
       "titleEn": "Failover & node drain regression",
-      "noteZh": "分片续租及疏散探测改动进入同版回归。",
-      "noteEn": "Tablet lease-renewal and node-drain probe changes entered the same-build regression run.",
-      "verifiedScopeZh": "主节点故障切换已通过先前验证；分片续租与疏散探测改动正在同版回归验证，尚无通过结论。",
-      "verifiedScopeEn": "Primary failover passed in the prior run; tablet lease-renewal and drain probe changes are under same-build regression with no pass verdict yet.",
+      "noteZh": "续租和迁移探测专项通过，正在排查主节点故障后的写入拒绝和扩容时的副本确认问题。",
+      "noteEn": "Targeted lease-renewal and migration-probe checks passed; investigating write rejections after primary failover and replica acknowledgment during expansion.",
+      "verifiedScopeZh": "续租与迁移探测专项通过；正在排查主节点故障后的写入拒绝和扩容时的副本确认问题，尚无通过结论。",
+      "verifiedScopeEn": "Targeted lease-renewal and migration-probe checks passed; investigating write rejections after primary failover and replica acknowledgment during expansion, with no pass verdict yet.",
       "evidenceLinks": [],
       "checklist": [
         {
-          "labelZh": "主节点故障切换先前轮次通过",
-          "labelEn": "Primary failover passed in prior run",
+          "labelZh": "续租与迁移探测专项通过",
+          "labelEn": "Lease-renewal & migration-probe targeted checks passed",
           "done": true
         },
         {
-          "labelZh": "分片续租与疏散探测改动进入同版回归",
-          "labelEn": "Lease-renewal & drain probe changes entered regression",
+          "labelZh": "排查主节点故障后的写入拒绝",
+          "labelEn": "Investigate write rejections after primary failover",
           "done": false
         },
         {
-          "labelZh": "等待本轮回归复核结果（尚无通过结论）",
-          "labelEn": "Awaiting regression verification verdict (no pass verdict yet)",
+          "labelZh": "排查扩容时的副本确认并复核全检",
+          "labelEn": "Investigate replica acknowledgment during expansion & re-check",
           "done": false
         }
       ]
@@ -320,30 +320,30 @@
       "targetRelease": "v0.1.0",
       "type": "test",
       "status": "in_progress",
-      "statusLabelZh": "整合回归中",
-      "statusLabelEn": "Integrated regression",
+      "statusLabelZh": "排查中",
+      "statusLabelEn": "Investigating",
       "updatedAt": "2026-12-28",
       "titleZh": "成员变更、在线备份与全量回归",
       "titleEn": "Membership, online backup & full regression",
-      "noteZh": "已启动在线备份解冻确认和成员变更的整合回归。",
-      "noteEn": "Started integrated regression for online backup unfreeze confirmation and membership changes.",
-      "verifiedScopeZh": "格式与静态检查已通过；在线备份解冻确认与成员变更正在执行同版整合回归，尚无通过结论，预览版尚未放行。",
-      "verifiedScopeEn": "Formatting and static checks passed; online backup unfreeze confirmation and membership changes are in the same-build integrated regression run with no pass verdict yet.",
+      "noteZh": "在线备份专项通过，本轮整合全检仍受阻，正在排查指标写入接口的错误响应。",
+      "noteEn": "Targeted online backup checks passed, while full integrated regression remains blocked; investigating error responses on the metrics write endpoint.",
+      "verifiedScopeZh": "格式、静态检查与在线备份专项通过；本轮整合全检仍受阻，正在排查指标写入接口的错误响应，尚无通过结论，预览版尚未放行。",
+      "verifiedScopeEn": "Formatting, static checks, and targeted online backup checks passed; full integrated regression remains blocked while investigating error responses on the metrics write endpoint, with no pass verdict yet.",
       "evidenceLinks": [],
       "checklist": [
         {
-          "labelZh": "格式与静态检查通过",
-          "labelEn": "Formatting & static checks passed",
+          "labelZh": "格式、静态检查与在线备份专项通过",
+          "labelEn": "Formatting, static checks & online backup targeted checks passed",
           "done": true
         },
         {
-          "labelZh": "在线备份解冻确认与成员变更进入整合回归",
-          "labelEn": "Online backup unfreeze confirmation & membership changes in regression",
+          "labelZh": "排查指标写入接口的错误响应",
+          "labelEn": "Investigate metrics write endpoint error responses",
           "done": false
         },
         {
-          "labelZh": "等待整合版默认并行全量回归结果（尚无通过结论）",
-          "labelEn": "Awaiting integrated parallel regression verdict (no pass verdict yet)",
+          "labelZh": "修复后重跑整合版默认并行全量回归（尚无通过结论）",
+          "labelEn": "Re-run full parallel regression after fixes (no pass verdict yet)",
           "done": false
         }
       ]
@@ -531,6 +531,14 @@
       {
         "ts": "2026-12-28T17:00+08:00",
         "label": "12-28 17:00",
+        "done": 5,
+        "inProgress": 2,
+        "upNext": 8,
+        "total": 15
+      },
+      {
+        "ts": "2026-12-28T18:00+08:00",
+        "label": "12-28 18:00",
         "done": 5,
         "inProgress": 2,
         "upNext": 8,

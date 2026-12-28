@@ -458,7 +458,15 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(roadmapData.nextRelease, "v1.0.0");
   assert.ok(!("milestoneBoard" in roadmapData), "Legacy milestoneBoard must be replaced by unified M->W->I tree");
   assert.ok(!("maturity" in roadmapData), "Legacy maturity score model must be removed");
-  for (const forbidden of ["42/80", "42 / 80", "52.5%", "33.3%", "Both share the current integrated regression run"]) {
+  for (const forbidden of [
+    "42/80",
+    "42 / 80",
+    "52.5%",
+    "33.3%",
+    "Both share the current integrated regression run",
+    "Both items share the current same-build integrated regression",
+    "两项共用本轮同版整合回归",
+  ]) {
     assert.ok(!roadmapDataRaw.includes(forbidden), `roadmap/data.json must not contain "${forbidden}"`);
   }
 
@@ -516,14 +524,19 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
     ]
   );
 
-  // Check active integrated-regression items have statusLabel and checklists that never inflate 15
+  // Check active investigating items have statusLabel, separate-path caption, and checklists that never inflate 15
+  assert.equal(roadmapData.deliveryMeta.activeNoteZh, "两项已分开独立排查不同失败路径（均未达完成标准）。");
+  assert.equal(
+    roadmapData.deliveryMeta.activeNoteEn,
+    "Two independent investigations are active on separate failure paths (neither meets completion criteria yet)."
+  );
   const recoveryItem = roadmapData.taskItems.find(i => i.id === "recovery-regression");
   const previewItem = roadmapData.taskItems.find(i => i.id === "preview-regression");
-  assert.equal(recoveryItem.statusLabelZh, "整合回归中");
-  assert.equal(recoveryItem.statusLabelEn, "Integrated regression");
+  assert.equal(recoveryItem.statusLabelZh, "排查中");
+  assert.equal(recoveryItem.statusLabelEn, "Investigating");
   assert.equal(recoveryItem.checklist.length, 3);
-  assert.equal(previewItem.statusLabelZh, "整合回归中");
-  assert.equal(previewItem.statusLabelEn, "Integrated regression");
+  assert.equal(previewItem.statusLabelZh, "排查中");
+  assert.equal(previewItem.statusLabelEn, "Investigating");
   assert.equal(previewItem.checklist.length, 3);
 
   // Validate exact Workstream & Milestone rollups from the SAME taskItems array
@@ -562,9 +575,9 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(roadmapSandbox.filterTaskItems(roadmapData.taskItems, { status: "all", workstreamId: "cluster-resilience", release: "v0.1.0" }).length, 4);
   assert.equal(roadmapSandbox.filterTaskItems(roadmapData.taskItems, { status: "done", workstreamId: "cluster-resilience", release: "v0.1.0" }).length, 1);
 
-  // Validate TaskItem-only progressHistory (ZERO maturityScore/42/80; 2 real hourly points 16:00 & 17:00)
+  // Validate TaskItem-only progressHistory (ZERO maturityScore/42/80; 3 real hourly points 16:00, 17:00 & 18:00)
   assert.equal(roadmapData.progressHistory.timezone, "Asia/Shanghai");
-  assert.equal(roadmapData.progressHistory.hourly.length, 2);
+  assert.equal(roadmapData.progressHistory.hourly.length, 3);
   assert.equal(roadmapData.progressHistory.daily.length, 1);
   assert.deepEqual(roadmapData.progressHistory.hourly[0], {
     ts: "2026-12-28T16:00+08:00",
@@ -582,6 +595,14 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
     upNext: 8,
     total: 15,
   });
+  assert.deepEqual(roadmapData.progressHistory.hourly[2], {
+    ts: "2026-12-28T18:00+08:00",
+    label: "12-28 18:00",
+    done: 5,
+    inProgress: 2,
+    upNext: 8,
+    total: 15,
+  });
   assert.deepEqual(roadmapData.progressHistory.daily[0], {
     date: "2026-12-28",
     label: "12-28",
@@ -593,7 +614,7 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
 
   const liveHourly = roadmapSandbox.buildProgressHistoryModel(roadmapData.progressHistory, "hourly");
   assert.equal(liveHourly.isBaselineOnly, false);
-  assert.equal(liveHourly.points.length, 2);
+  assert.equal(liveHourly.points.length, 3);
   assert.equal(liveHourly.deltaDone, 0);
   assert.match(liveHourly.doneAreaPath, /^M .* Z$/);
 
