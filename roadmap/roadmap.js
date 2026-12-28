@@ -401,6 +401,30 @@ function validateRoadmapData(payload) {
       }
     }
   }
+  // Review times refer to actual test runs. Sampling must not roll them forward.
+  const record = payload.deliveryMeta?.review;
+  const obs = payload.observation;
+  const stamp = value => typeof value === "string" && value.endsWith("+08:00") && Number.isFinite(Date.parse(value));
+  const bilingual = (entry, key) => ["Zh", "En"].every(s =>
+    typeof entry[key+s] === "string" && entry[key+s].trim());
+  if (!record || record.release !== payload.currentRelease ||
+      !["running", "checking", "pending", "interrupted"].includes(record.phase) ||
+      !["running", "checking", "pending", "interrupted", "cause", "fix", "correction"].every(k => bilingual(record,k)) ||
+      !Array.isArray(record.rounds) || record.rounds.length !== 2 ||
+      !record.rounds.every(r => stamp(r.at) && Number.isInteger(r.failed) && r.failed > 0) ||
+      Date.parse(record.rounds[0].at) >= Date.parse(record.rounds[1].at) ||
+      !Array.isArray(record.issues) || !record.issues.every(i => bilingual(i,"label") && Number.isInteger(i.count) && i.count > 0) ||
+      record.issues.reduce((sum,i) => sum + i.count,0) !== record.rounds[1].failed ||
+      !stamp(record.targetedAt) || !stamp(obs?.at) ||
+      Math.max(Date.parse(record.rounds[1].at),Date.parse(record.targetedAt)) > Date.parse(obs.at) ||
+      (obs.previousAt !== null && (!stamp(obs.previousAt) || Date.parse(obs.previousAt) >= Date.parse(obs.at))) ||
+      !Array.isArray(obs.changes) || (!obs.previousAt && obs.changes.length) ||
+      new Set(obs.changes.map(c => c.id)).size !== obs.changes.length ||
+      !obs.changes.every(c => taskIds.has(c.id) && VALID_TASK_STATUSES.has(c.from) &&
+          c.from !== c.to && payload.taskItems.find(i => i.id === c.id).status === c.to) ||
+      ![payload.progressHistory.hourly,payload.progressHistory.daily].every(points => !points.length || points.at(-1).sampledAt === obs.at)) {
+    throw new Error("Inconsistent test record or observation");
+  }
   if (!Array.isArray(payload.timeline)) {
     throw new Error("Missing timeline array");
   }
@@ -831,6 +855,12 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
     );
 
     node.append(top, body);
+    const details = el("details", "board-verification");
+    const summary = el("summary", "", lang === "zh" ?
+      (item.checklist?.length ? "查看子项与验证范围" : "查看验证范围") :
+      (item.checklist?.length ? "Checks and scope" : "Verification scope"));
+    details.append(summary, el("p", "board-scope-text", pickText(item, "verifiedScope", lang)));
+    node.append(details);
 
     if (Array.isArray(item.checklist) && item.checklist.length > 0) {
       const clWrap = el("div", "board-checklist-wrap");
@@ -843,7 +873,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
         clList.append(li);
       }
       clWrap.append(clList, el("p", "board-checklist-caption", copy.checklistCaption));
-      node.append(clWrap);
+      details.append(clWrap);
     }
 
     if (Array.isArray(item.evidenceLinks) && item.evidenceLinks.length > 0) {
@@ -914,6 +944,57 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
     }
   }
 
+  function renderReview(meta) {
+    const zh = lang === "zh";
+    const review = meta.review;
+    const sample = roadmapData.observation;
+    const text = key => pickText(review, key, lang);
+    const clock = at => at.slice(11, 16);
+    byId("sample-stamp").textContent = (zh ? "采样于 " : "Sampled ") +
+      sample.at.slice(0, 19).replace("T", " ") + (zh ? " 北京时间" : " UTC+8");
+    byId("review-headline").textContent = text(review.phase);
+    const target = byId("review-target");
+    target.replaceChildren(el("span", "review-check", "✓"), document.createTextNode(
+      review.targetedAt.slice(5, 10) + " " + clock(review.targetedAt) + "  " + text("fix")
+    ));
+    byId("review-cause").textContent = text("cause");
+    const [first, second] = review.rounds;
+    const day = first.at.slice(5, 10);
+    byId("review-label").textContent = day + (zh ? " · 默认并行集群用例对照" : " · Cluster tests, default parallelism");
+    byId("review-outcome").textContent = zh ? "整版未通过" : "Full suite failed";
+    const row = byId("review-rounds");
+    row.replaceChildren();
+    for (const round of review.rounds) {
+      if (round === second) row.append(el("span", "review-arrow", "→"));
+      const cell = el("div", "review-result");
+      const date = el("time", "", (day === round.at.slice(5, 10) ? "" : round.at.slice(5, 10) + " ") + clock(round.at));
+      date.dateTime = round.at;
+      cell.append(date, el("strong", "", String(round.failed)), el("span", "", zh ? "项失败" : "failed"));
+      row.append(cell);
+    }
+    byId("review-issues").textContent = clock(second.at) + " · " + review.issues.map(issue =>
+      zh ? pickText(issue, "label", lang) + " " + issue.count + " 项" : issue.count + " " + pickText(issue, "label", lang)
+    ).join(zh ? "，" : " · ");
+    byId("review-correction").textContent = text("correction");
+    const change = byId("review-delta");
+    if (!sample.previousAt) {
+      change.textContent = zh ? "暂无同口径的上次采样" : "No comparable previous sample";
+      return;
+    }
+    const prev = sample.previousAt.slice(5, 19).replace("T", " ");
+    const label = zh ? "与上次采样 " + prev + " 相比" : "Since the " + prev + " sample";
+    change.replaceChildren(el("strong", "", label));
+    if (!sample.changes.length) {
+      change.append(document.createTextNode(zh ? "，任务状态无变化。" : ", no task status changed."));
+    } else {
+      for (const c of sample.changes) {
+        const task = roadmapData.taskItems.find(item => item.id === c.id);
+        const names = UI_COPY[lang].statusName;
+        change.append(el("span", "sample-change", pickText(task,"title",lang) + " · " + names[c.from] + " → " + names[c.to]));
+      }
+    }
+  }
+
   function renderDeliveryView() {
     if (!roadmapData) return;
     const copy = UI_COPY[lang];
@@ -922,6 +1003,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
     const summary = summarizeDelivery(activeTaskItems, release);
     const rollup = rollupWorkstreams(roadmapData.milestones, roadmapData.workstreams, activeTaskItems, release);
 
+    renderReview(meta);
     const kickerEl = byId("board-kicker");
     if (kickerEl && meta) kickerEl.textContent = pickText(meta, "kicker", lang);
 

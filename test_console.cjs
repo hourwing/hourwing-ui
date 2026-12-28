@@ -546,6 +546,13 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
     x => { x.milestones[0].code = "M9"; },
     x => { x.taskItems[0].milestoneId = "m2"; },
     x => { x.timeline[0].milestoneId = "m3"; },
+    x => { x.deliveryMeta.review.rounds.reverse(); },
+    x => { x.deliveryMeta.review.issues[0].count++; },
+    x => { delete x.deliveryMeta.review.fixEn; },
+    x => { x.deliveryMeta.review.phase = "approved"; },
+    x => { x.observation.previousAt = x.observation.at; },
+    x => { x.observation.changes = [{ id: "missing", from: "done", to: "in_progress" }]; },
+    x => { x.progressHistory.hourly.at(-1).sampledAt = "bad"; },
   ]) {
     const bad = structuredClone(roadmapData);
     mutate(bad);

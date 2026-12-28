@@ -539,6 +539,20 @@ try {
       const activeState = running ? 'active' : 'idle';
       const verifyLabels = async lang => {
         const zh = lang === 'zh';
+        const review = source.deliveryMeta.review;
+        const key = zh ? "Zh" : "En";
+        assert.equal(await page.locator("#review-headline").textContent(), review[review.phase+key]);
+        assert.ok((await page.locator("#sample-stamp").textContent()).includes(source.observation.at.slice(0,19).replace("T"," ")));
+        assert.deepEqual(await page.locator(".review-result strong").allTextContents(),review.rounds.map(x=>String(x.failed)));
+        assert.deepEqual(await page.locator(".review-result time").evaluateAll(ts => ts.map(t => t.dateTime)),review.rounds.map(x=>x.at));
+        assert.ok((await page.locator("#review-target").textContent()).includes(review["fix"+key]));
+        assert.equal(await page.locator("#review-correction").textContent(), review["correction"+key]);
+        assert.equal(await page.locator(".sample-change").count(), source.observation.changes.length);
+        const detail = page.locator('#delivery-view [data-item-id="recovery-regression"] details');
+        await detail.locator("summary").click();
+        assert.ok(await detail.locator(".board-scope-text").isVisible());
+        await detail.locator("summary").press("Enter");
+        assert.ok(await detail.locator(".board-scope-text").isHidden());
         const label = (w, m) => (m ? '[' + m.toUpperCase() + ']' : '') + '[' + w.code + ' ' + (zh ? w.shortZh : w.shortEn) + ']';
         for (const item of cards) {
           const row = page.locator('#delivery-view [data-item-id="' + item.id + '"]');
@@ -549,6 +563,9 @@ try {
           assert.ok((await row.textContent()).includes(zh ? item.noteZh : item.noteEn));
           if (item.status === 'in_progress' && item.statusLabelEn) {
             assert.equal(await row.locator('.board-status-chip').textContent(), zh ? item.statusLabelZh : item.statusLabelEn);
+          }
+          if (item.status !== 'deferred') {
+            assert.equal(await row.locator(".board-scope-text").textContent(),item["verifiedScope"+key]);
           }
           if (item.status === 'in_progress' && item.checklist) {
             assert.equal(await row.locator('.board-check-item').count(), item.checklist.length);

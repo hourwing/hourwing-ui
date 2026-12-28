@@ -37,31 +37,46 @@
   <section id="delivery-view" class="rm-dashboard-section rm-delivery-section" aria-labelledby="roadmap-title">
     <div class="rm-wrap">
       <header class="rm-masthead">
-        <div class="rm-eyebrow">
-          <span class="rm-eyebrow-dot" aria-hidden="true"></span>
-          <span data-zh="产品进展与演进路线 · 2026-12-28">PRODUCT PROGRESS &amp; ROADMAP · 2026-12-28</span>
-        </div>
         <h1 id="roadmap-title" data-zh="产品进展与演进路线">Product Progress &amp; Roadmap</h1>
-        <p class="rm-lead" data-zh="开发者预览版正在验证，尚未发布。单机在本地 WAL 同步后确认写入，集群在涉及的每个分片的两个副本都完成 WAL 同步后确认；请求超时不等于写入必然失败。">Developer preview under validation, not yet released. Single node syncs its local WAL; cluster syncs both replicas of every affected tablet; timeout leaves outcome uncertain.</p>
+        <span id="sample-stamp" class="sample-stamp"></span>
       </header>
 
       <div id="roadmap-load-error" class="load-error-banner" role="alert" hidden></div>
 
       <div class="board-panel" aria-labelledby="board-heading">
+        <section class="release-report" aria-labelledby="review-headline">
+          <div class="review-main">
+            <p id="board-kicker" class="board-kicker"></p>
+            <h2 id="review-headline"></h2>
+            <p id="review-target" class="review-target"></p>
+            <p id="review-cause"></p>
+          </div>
+          <div class="review-compare">
+            <div class="review-labels">
+              <h3 id="review-label"></h3>
+              <span id="review-outcome"></span>
+            </div>
+            <div id="review-rounds"></div>
+            <p id="review-issues"></p>
+          </div>
+        </section>
         <div class="board-head">
           <div class="board-head-top">
             <div class="board-title-group">
-              <p id="board-kicker" class="board-kicker" data-zh="当前版本 · v0.1.0 开发者预览版">CURRENT RELEASE · v0.1.0 DEVELOPER PREVIEW</p>
               <div class="board-count-line">
                 <h2 id="board-heading" class="sr-only" data-zh="v0.1.0 开发者预览版交付看板">v0.1.0 Developer Preview Delivery Board</h2>
-                <strong id="board-done-count" class="board-done-count">5 / 15 completed</strong>
-                <span id="board-tally" class="board-tally">2 in progress · 8 up next · 5 completed</span>
-                <span id="board-deferred-tally" class="board-deferred-tally">1 deferred (excluded)</span>
+                <strong id="board-done-count" class="board-done-count"></strong>
+                <span id="board-tally" class="board-tally"></span>
+                <span id="board-deferred-tally" class="board-deferred-tally"></span>
               </div>
             </div>
             <div id="board-legend" class="board-legend" aria-hidden="true"></div>
           </div>
           <div id="board-step-bar" class="board-step-bar" aria-label="Release task item progress"></div>
+          <div class="review-context">
+            <p id="review-correction"></p>
+            <p id="review-delta"></p>
+          </div>
         </div>
 
         <div class="board-filter-bar">
@@ -118,6 +133,7 @@
         <footer class="board-footer">
           <div id="board-deferred-strip" class="board-deferred-strip"></div>
           <p id="board-scope-note" class="board-scope-note"></p>
+<p class="board-scope-note" data-zh="开发者预览版正在验证，尚未发布。单机在本地 WAL 同步后确认写入，集群在涉及的每个分片的两个副本都完成 WAL 同步后确认；请求超时不等于写入必然失败。">Developer preview under validation, not yet released. Single node syncs its local WAL; cluster syncs both replicas of every affected tablet; timeout leaves outcome uncertain.</p>
         </footer>
       </div>
     </div>

@@ -11,7 +11,48 @@
     "activeNoteZh": "扩容、在线备份和故障恢复共用本轮整合回归，结果待核验。",
     "activeNoteEn": "Scaling, online backup and recovery share one integrated regression run. Results are pending.",
     "scopeFootnoteZh": "完成只表示卡片所列场景已通过核验，不代表当前候选已获准发布。日期为完成日或最近更新日，不是交付承诺。性能对照单独公布。",
-    "scopeFootnoteEn": "Completed checks cover only the scenarios listed on each card. Release approval is separate. Dates show completed work or updates. Benchmark results will be reported separately."
+    "scopeFootnoteEn": "Completed checks cover only the scenarios listed on each card. Release approval is separate. Dates show completed work or updates. Benchmark results will be reported separately.",
+    "review": {
+      "release": "v0.1.0",
+      "rounds": [
+        {
+          "at": "2026-12-28T18:03+08:00",
+          "failed": 8
+        },
+        {
+          "at": "2026-12-28T19:22+08:00",
+          "failed": 4
+        }
+      ],
+      "issues": [
+        {
+          "labelZh": "扩容时写入失败",
+          "labelEn": "Write failures during scale-out",
+          "count": 2
+        },
+        {
+          "labelZh": "新节点接管超时",
+          "labelEn": "New-node takeover timeouts",
+          "count": 2
+        }
+      ],
+      "causeZh": "四项扩容失败的根因尚未确认。",
+      "causeEn": "The root cause of the four scale-out failures remains unknown.",
+      "targetedAt": "2026-12-28T19:44+08:00",
+      "fixZh": "路由缓存过期判断已修正，定向验证通过。",
+      "fixEn": "The route cache expiry fix passed targeted checks.",
+      "correctionZh": "12 月 28 日，已验收项从 5 项调整为 4 项。序列键压缩仅通过部分验证，未能证实满足全部保留条件，已从整合版撤回。",
+      "correctionEn": "On Dec 28 the accepted count fell from 5 to 4. Series-key compression passed only part of the checks needed to keep it and was reverted in the integration build.",
+      "runningZh": "正在复验扩容写入与新节点接管",
+      "runningEn": "Retesting writes and node takeover during scale-out",
+      "pendingZh": "扩容写入与新节点接管仍待验证",
+      "pendingEn": "Scale-out writes and node takeover await verification",
+      "interruptedZh": "本轮回归已中断，扩容问题仍待复验",
+      "interruptedEn": "Regression interrupted. Scale-out checks are still pending.",
+      "checkingZh": "集群回归进行中，整版仍待验证",
+      "checkingEn": "Cluster checks are underway. Full verification is pending.",
+      "phase": "running"
+    }
   },
   "milestones": [
     {
@@ -317,10 +358,10 @@
       "updatedAt": "2026-12-28",
       "titleZh": "序列键压缩专项验证",
       "titleEn": "Series-key compression targeted check",
-      "noteZh": "写入结束后的等待时间和内存波动已排查完毕。完整回归条件尚未满足，待在整合版中验证。",
-      "noteEn": "We’ve finished investigating post-write delays and memory fluctuations. The conditions for a full regression run are not yet met. Verification on the integrated build is pending.",
-      "verifiedScopeZh": "单机专项仅核对了临时索引占盘、序列换代和同版重启读回。是否默认启用仍待决定。",
-      "verifiedScopeEn": "The earlier single-host check covered temporary index disk usage, series churn and readback after a same-version restart. Default adoption remains undecided.",
+      "noteZh": "单机节省空间和同版重启读回已验证，其他负载的性能影响尚未充分验证，当前整合版已撤回这项优化。",
+      "noteEn": "Single-machine tests confirmed space savings and successful reads after a same-version restart. The performance impact on other workloads has not been fully verified, so the optimization was reverted in the current integration build.",
+      "verifiedScopeZh": "历史单机专项仅覆盖临时索引占盘、序列换代和同版重启读回，其他负载的性能影响尚未充分验证。当前整合版已撤回这项优化。",
+      "verifiedScopeEn": "The earlier single-machine check covered temporary index disk usage, series churn and readback after a same-version restart. The performance impact on other workloads has not been fully verified. The optimization was reverted in the current integration build.",
       "evidenceLinks": [],
       "status": "up_next"
     },
@@ -351,13 +392,13 @@
       "titleEn": "Failover & node drain regression",
       "noteZh": "正在同版回归中核对在线扩容时的写入和新节点接管。",
       "noteEn": "We’re checking writes and new-node takeover during online scale-out in the same-build regression run.",
-      "verifiedScopeZh": "续租与迁移探测的专项结果不覆盖本轮扩容问题，原因尚未确认。",
-      "verifiedScopeEn": "Earlier lease renewal and drain checks do not explain the current scaling failure. The cause remains unknown.",
+      "verifiedScopeZh": "路由缓存过期判断修正通过了定向验证。两轮整合回归中的扩容失败仍需单独查明原因。",
+      "verifiedScopeEn": "The route cache expiry fix passed targeted checks. The scale-out failures still need a separate investigation.",
       "evidenceLinks": [],
       "checklist": [
         {
-          "labelZh": "续租与迁移探测专项通过，已补副本拒写原因记录",
-          "labelEn": "Lease-renewal & drain probe checks passed; replica rejection logging added",
+          "labelZh": "路由缓存过期判断修正通过定向验证",
+          "labelEn": "The route cache expiry fix passed its targeted check",
           "done": true
         },
         {
@@ -386,8 +427,8 @@
       "titleEn": "Membership, online backup & full regression",
       "noteZh": "正在同版复验在线备份和故障恢复，并运行整合版全检。",
       "noteEn": "We’re retesting online backup and failover on the same build and running the full integration checks.",
-      "verifiedScopeZh": "格式、静态检查和在线备份专项已核对。扩容用例仍待复验，预览版尚未放行。",
-      "verifiedScopeEn": "Formatting, static checks and the targeted online backup check passed. The scaling test needs a rerun before release review.",
+      "verifiedScopeZh": "在线备份专项曾通过。12 月 28 日 19:22 的默认并行回归仍有四项扩容用例失败，整版未通过。",
+      "verifiedScopeEn": "A targeted backup check passed. Four scale-out cases failed in the Dec 28, 19:22 default-parallel run. The full build did not pass.",
       "evidenceLinks": [],
       "checklist": [
         {
@@ -1268,7 +1309,7 @@
         "inProgress": 2,
         "upNext": 9,
         "total": 15,
-        "sampledAt": "2026-12-28T20:01:42+08:00",
+        "sampledAt": "2026-12-28T20:28:06+08:00",
         "ts": "2026-12-28T20:00+08:00",
         "label": "12-28 20:00"
       }
@@ -1279,10 +1320,15 @@
         "inProgress": 2,
         "upNext": 9,
         "total": 15,
-        "sampledAt": "2026-12-28T20:01:42+08:00",
+        "sampledAt": "2026-12-28T20:28:06+08:00",
         "date": "2026-12-28",
         "label": "12-28"
       }
     ]
+  },
+  "observation": {
+    "at": "2026-12-28T20:28:06+08:00",
+    "previousAt": "2026-12-28T20:01:42+08:00",
+    "changes": []
   }
 }
