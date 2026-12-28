@@ -620,6 +620,11 @@ try {
       });
       assert.equal(await page.locator('#board-active-band').getAttribute('data-state'), 'idle');
       assert.equal(await page.locator('#board-active-band .board-band-title').textContent(), 'Active Now · 0 in progress');
+      const m1Summary = page.locator('#product-milestones details[data-milestone="m1"] .ms-rollup-count');
+      assert.equal(await m1Summary.textContent(), '1 / 2 completed');
+      await page.locator('#lang-toggle').click();
+      assert.equal(await m1Summary.textContent(), '已完成 1 / 2');
+      await page.locator('#lang-toggle').click();
       await page.evaluate(() => window.__hourwingRoadmap.resetTaskItems());
       assert.equal(await page.locator('#board-active-band').getAttribute('data-state'), activeState);
 
@@ -738,8 +743,8 @@ try {
       assert.equal(await page.locator('#product-milestones details[data-milestone="m1"]').evaluate(el => el.open), true);
       assert.equal(await page.locator('#product-milestones li.ws-row[data-cross-milestone="false"]').count(), 11);
       assert.equal(await page.locator('#product-milestones li.ws-row[data-cross-milestone="true"]').count(), 1);
-      assert.equal(await page.locator('#product-milestones details[data-milestone="m1"] .ms-rollup-count').textContent(),
-        `${done} / ${total} completed · ${running} in progress`);
+      assert.equal(await m1Summary.textContent(),
+        running ? `${done} / ${total} completed · ${running} in progress` : `${done} / ${total} completed`);
       // Empty workstreams show "No active items in v0.1.0" and NEVER "0%" or "100%"
       for (const emptyWs of ['tenant-isolation', 'cold-storage', 'entities-events', 'multi-signal']) {
         const wsText = await page.locator(`#ws-${emptyWs}`).textContent();
@@ -794,7 +799,8 @@ try {
       }
       await page.locator('[data-history-granularity="daily"]').click();
       if (daily.length === 1) assert.ok((await page.locator('#history-note').textContent()).includes(anchor));
-      assert.equal(await page.locator('#product-milestones details[data-milestone="m1"] .ms-rollup-count').textContent(), `已完成 ${done} / ${total} · 进行中 ${running}`);
+      assert.equal(await m1Summary.textContent(),
+        running ? `已完成 ${done} / ${total} · 进行中 ${running}` : `已完成 ${done} / ${total}`);
       for (const emptyWs of ['tenant-isolation', 'cold-storage', 'entities-events', 'multi-signal']) {
         assert.ok((await page.locator(`#ws-${emptyWs}`).textContent()).includes('暂无本期任务'));
       }
