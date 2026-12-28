@@ -516,12 +516,23 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   const activeNow = roadmapSandbox.filterMaturityTracks(tracks, "active-now");
   assert.equal(activeNow.tracks.length, 1);
   assert.equal(activeNow.tracks[0].track.id, "m1-preview");
-  assert.equal(activeNow.matchedItems, 3);
+  assert.equal(activeNow.matchedItems, 2);
   assert.deepEqual(
     Array.from(activeNow.tracks[0].items, item => item.id),
-    ["write-path-wal", "crash-recovery", "preview-readiness"]
+    ["crash-recovery", "preview-readiness"]
   );
-  assert.equal(activeNow.tracks[0].items[0].score, 4);
+  assert.equal(activeNow.tracks[0].items[0].score, 3);
+  assert.equal(activeNow.tracks[0].items[1].score, 3);
+  assert.equal(activeNow.tracks[0].items[0].activityLabel.en, "Integrated regression");
+  assert.equal(activeNow.tracks[0].items[0].activityLabel.zh, "整合回归中");
+  assert.equal(activeNow.tracks[0].items[1].activityLabel.en, "Integrated regression");
+  assert.equal(activeNow.tracks[0].items[1].activityLabel.zh, "整合回归中");
+
+  const writePathWal = tracks[0].items.find(item => item.id === "write-path-wal");
+  assert.equal(writePathWal.score, 4);
+  assert.equal(writePathWal.activeNow, false);
+  assert.equal(writePathWal.activityLabel.en, "Targeted check done");
+  assert.equal(writePathWal.activityLabel.zh, "专项验证完成");
 
   const recent7d = roadmapSandbox.filterMaturityTracks(tracks, "recent-7d");
   assert.equal(recent7d.tracks.length, 4);

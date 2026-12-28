@@ -564,7 +564,7 @@ try {
       assert.ok(await page.locator('#maturity-total-delta').isHidden());
       assert.equal(await page.locator('#maturity-tracks svg.m-bar rect.m-bar-delta').count(), 0);
 
-      // Dashboard quick filter bar: All 20 -> Active now 3 -> Active (7d) 16 -> Open (<4/4) 16 -> All 20
+      // Dashboard quick filter bar: All 20 -> Active now 2 -> Active (7d) 16 -> Open (<4/4) 16 -> All 20
       assert.equal(await page.locator('#dashboard-filters button[data-dash-filter]').count(), 4);
       assert.deepEqual(
         await page.locator('#dashboard-filters button[data-dash-filter]').evaluateAll(btns => btns.map(b => b.dataset.dashFilter)),
@@ -575,23 +575,31 @@ try {
       assert.equal(await page.locator('#dashboard-filters button[data-dash-filter="active-now"]').getAttribute('aria-pressed'), 'true');
       assert.equal(await page.locator('#maturity-tracks details.track-row').count(), 1);
       assert.equal(await page.locator('#maturity-tracks details.track-row[open]').count(), 1);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row').count(), 3);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row').count(), 2);
       assert.deepEqual(
         await page.locator('#maturity-tracks .subitem-row').evaluateAll(rows => rows.map(r => r.dataset.areaId)),
-        ['write-path-wal', 'crash-recovery', 'preview-readiness']
+        ['crash-recovery', 'preview-readiness']
       );
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"][data-score="4"][data-active-now="true"]').count(), 1);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row .active-now-inline').count(), 3);
-      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"] .active-now-inline').textContent(), /^Active now$/);
-      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"] .subitem-summary').textContent(),
-        /Series-key compression completed local same-workload comparisons/);
-      assert.match(await page.locator('#dashboard-filter-status').textContent(), /Showing 3 of 20 areas/);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"]').count(), 0);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row .active-now-inline').count(), 2);
+      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"] .active-now-inline').textContent(), /^Active now$/);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"] .activity-tag').textContent(), 'Integrated regression');
+      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"] .subitem-summary').textContent(),
+        /Writes during expansion, node drain, and primary failover passed targeted regressions/);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="preview-readiness"] .activity-tag').textContent(), 'Integrated regression');
+      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="preview-readiness"] .subitem-summary').textContent(),
+        /Membership changes and online backup passed targeted regressions/);
+      assert.match(await page.locator('#dashboard-filter-status').textContent(), /Showing 2 of 20 areas/);
 
       await page.locator('#dashboard-filters button[data-dash-filter="recent-7d"]').click();
       assert.equal(await page.locator('#dashboard-filters button[data-dash-filter="recent-7d"]').getAttribute('aria-pressed'), 'true');
       assert.equal(await page.locator('#maturity-tracks details.track-row').count(), 4);
       assert.equal(await page.locator('#maturity-tracks details.track-row[open]').count(), 4);
       assert.equal(await page.locator('#maturity-tracks .subitem-row').count(), 16);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"][data-score="4"][data-active-now="false"]').count(), 1);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"] .activity-tag').textContent(), 'Targeted check done');
+      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"] .subitem-summary').textContent(),
+        /Series-key compression passed single-host checks/);
       assert.equal(await page.locator('#maturity-tracks .subitem-row[data-activity-kind="design"]').count(), 0);
       assert.equal(await page.locator('#maturity-tracks .subitem-row[data-activity-kind="none"]').count(), 0);
       assert.equal(await page.locator('#maturity-tracks .subitem-row[data-activity-kind="blocked"]').count(), 1);
@@ -680,12 +688,25 @@ try {
       assert.match(await page.locator('#maturity-tracks details[data-track="m2-cold-storage"] .track-name').textContent(), /M2 · 冷存储与规模/);
       assert.match(await page.locator('#maturity-tracks details[data-track="m2-cold-storage"] .subitem-name').first().textContent(), /归档恢复/);
       assert.match(await page.locator('#maturity-tracks details[data-track="m2-cold-storage"] .subitem-summary').first().textContent(), /离线规划/);
-      // Verify ZH Active now 3 & Open (<4/4) PM clarification copy
+      // Verify ZH Active now 2, write-path-wal Targeted check done, & Open (<4/4) PM clarification copy
       await page.locator('#dashboard-filters button[data-dash-filter="active-now"]').click();
-      assert.equal(await page.locator('#maturity-tracks .subitem-row').count(), 3);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"] .active-now-inline').textContent(), '正在验证');
+      assert.equal(await page.locator('#maturity-tracks .subitem-row').count(), 2);
+      assert.deepEqual(
+        await page.locator('#maturity-tracks .subitem-row').evaluateAll(rows => rows.map(r => r.dataset.areaId)),
+        ['crash-recovery', 'preview-readiness']
+      );
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"] .active-now-inline').textContent(), '正在验证');
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"] .activity-tag').textContent(), '整合回归中');
+      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"] .subitem-summary').textContent(),
+        /扩容、节点疏散和主节点故障切换时的写入已通过定向回归/);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="preview-readiness"] .activity-tag').textContent(), '整合回归中');
+      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="preview-readiness"] .subitem-summary').textContent(),
+        /成员变更和在线备份已通过定向回归/);
+      await page.locator('#dashboard-filters button[data-dash-filter="recent-7d"]').click();
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"][data-active-now="false"]').count(), 1);
+      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"] .activity-tag').textContent(), '专项验证完成');
       assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"] .subitem-summary').textContent(),
-        /序列键压缩优化已完成本地同负载对照/);
+        /序列键压缩已完成单机对照/);
       await page.locator('#dashboard-filters button[data-dash-filter="needs-attention"]').click();
       assert.equal(
         await page.locator('#dashboard-filter-status').textContent(),
