@@ -464,8 +464,8 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
     "52.5%",
     "33.3%",
     "Both share the current integrated regression run",
-    "Both items share the current same-build integrated regression",
-    "两项共用本轮同版整合回归",
+    "Two independent investigations are active on separate failure paths",
+    "两项已分开独立排查不同失败路径",
   ]) {
     assert.ok(!roadmapDataRaw.includes(forbidden), `roadmap/data.json must not contain "${forbidden}"`);
   }
@@ -524,20 +524,25 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
     ]
   );
 
-  // Check active investigating items have statusLabel, separate-path caption, and checklists that never inflate 15
-  assert.equal(roadmapData.deliveryMeta.activeNoteZh, "两项已分开独立排查不同失败路径（均未达完成标准）。");
+  // Check active integrated-regression items have statusLabel, shared-run caption, and checklists that never inflate 15
+  assert.equal(
+    roadmapData.deliveryMeta.activeNoteZh,
+    "两项共用本轮同版整合回归（正在准备受测提交，尚无通过、性能或发版结论）。"
+  );
   assert.equal(
     roadmapData.deliveryMeta.activeNoteEn,
-    "Two independent investigations are active on separate failure paths (neither meets completion criteria yet)."
+    "Both items share the current same-build integrated regression (preparing candidate build; no pass, benchmark, or release verdict yet)."
   );
   const recoveryItem = roadmapData.taskItems.find(i => i.id === "recovery-regression");
   const previewItem = roadmapData.taskItems.find(i => i.id === "preview-regression");
-  assert.equal(recoveryItem.statusLabelZh, "排查中");
-  assert.equal(recoveryItem.statusLabelEn, "Investigating");
+  assert.equal(recoveryItem.statusLabelZh, "整合回归中");
+  assert.equal(recoveryItem.statusLabelEn, "Integrated regression");
   assert.equal(recoveryItem.checklist.length, 3);
-  assert.equal(previewItem.statusLabelZh, "排查中");
-  assert.equal(previewItem.statusLabelEn, "Investigating");
+  assert.equal(recoveryItem.checklist.filter(c => c.done).length, 1);
+  assert.equal(previewItem.statusLabelZh, "整合回归中");
+  assert.equal(previewItem.statusLabelEn, "Integrated regression");
   assert.equal(previewItem.checklist.length, 3);
+  assert.equal(previewItem.checklist.filter(c => c.done).length, 2);
 
   // Validate exact Workstream & Milestone rollups from the SAME taskItems array
   const rollup = roadmapSandbox.rollupWorkstreams(

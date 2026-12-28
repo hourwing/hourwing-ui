@@ -8,8 +8,8 @@
     "kickerEn": "CURRENT RELEASE · v0.1.0 DEVELOPER PREVIEW",
     "titleZh": "v0.1.0 开发者预览版",
     "titleEn": "v0.1.0 Developer Preview",
-    "activeNoteZh": "两项已分开独立排查不同失败路径（均未达完成标准）。",
-    "activeNoteEn": "Two independent investigations are active on separate failure paths (neither meets completion criteria yet).",
+    "activeNoteZh": "两项共用本轮同版整合回归（正在准备受测提交，尚无通过、性能或发版结论）。",
+    "activeNoteEn": "Both items share the current same-build integrated regression (preparing candidate build; no pass, benchmark, or release verdict yet).",
     "scopeFootnoteZh": "日期为完成日或最近实质更新日，待验证卡日期不代表预计完成日；专项通过不代表整版放行；并行性能对照不增加发版硬门槛。",
     "scopeFootnoteEn": "Dates reflect completion or latest substantive update; dates on Up Next items are not ETAs. Targeted passes do not clear the full release; parallel benchmark comparisons do not add a release blocker."
   },
@@ -285,30 +285,30 @@
       "targetRelease": "v0.1.0",
       "type": "test",
       "status": "in_progress",
-      "statusLabelZh": "排查中",
-      "statusLabelEn": "Investigating",
+      "statusLabelZh": "整合回归中",
+      "statusLabelEn": "Integrated regression",
       "updatedAt": "2026-12-28",
       "titleZh": "故障切换与节点疏散回归",
       "titleEn": "Failover & node drain regression",
-      "noteZh": "续租和迁移探测专项通过，正在排查主节点故障后的写入拒绝和扩容时的副本确认问题。",
-      "noteEn": "Targeted lease-renewal and migration-probe checks passed; investigating write rejections after primary failover and replica acknowledgment during expansion.",
-      "verifiedScopeZh": "续租与迁移探测专项通过；正在排查主节点故障后的写入拒绝和扩容时的副本确认问题，尚无通过结论。",
-      "verifiedScopeEn": "Targeted lease-renewal and migration-probe checks passed; investigating write rejections after primary failover and replica acknowledgment during expansion, with no pass verdict yet.",
+      "noteZh": "同版回归核对换主后的写入恢复、扩容与副本确认。",
+      "noteEn": "Same-build regression verifying post-failover write recovery, expansion, and replica acknowledgment.",
+      "verifiedScopeZh": "续租与迁移探测专项通过，已补副本拒写原因记录；正在同版回归核对换主写入恢复、扩容与副本确认，尚无通过、性能或发版结论。",
+      "verifiedScopeEn": "Lease-renewal and drain probe checks passed with replica rejection logging added; verifying post-failover write recovery, expansion, and replica acknowledgment in the same-build regression run, with no pass, benchmark, or release verdict yet.",
       "evidenceLinks": [],
       "checklist": [
         {
-          "labelZh": "续租与迁移探测专项通过",
-          "labelEn": "Lease-renewal & migration-probe targeted checks passed",
+          "labelZh": "续租与迁移探测专项通过，已补副本拒写原因记录",
+          "labelEn": "Lease-renewal & drain probe checks passed; replica rejection logging added",
           "done": true
         },
         {
-          "labelZh": "排查主节点故障后的写入拒绝",
-          "labelEn": "Investigate write rejections after primary failover",
+          "labelZh": "正在同版回归核对换主写入恢复、扩容与副本确认",
+          "labelEn": "Verifying post-failover write recovery, expansion & replica ack in same-build run",
           "done": false
         },
         {
-          "labelZh": "排查扩容时的副本确认并复核全检",
-          "labelEn": "Investigate replica acknowledgment during expansion & re-check",
+          "labelZh": "等待本轮同版回归结论（尚无通过、性能或发版结论）",
+          "labelEn": "Awaiting same-build regression verdict (no pass, benchmark, or release verdict yet)",
           "done": false
         }
       ]
@@ -320,15 +320,15 @@
       "targetRelease": "v0.1.0",
       "type": "test",
       "status": "in_progress",
-      "statusLabelZh": "排查中",
-      "statusLabelEn": "Investigating",
+      "statusLabelZh": "整合回归中",
+      "statusLabelEn": "Integrated regression",
       "updatedAt": "2026-12-28",
       "titleZh": "成员变更、在线备份与全量回归",
       "titleEn": "Membership, online backup & full regression",
-      "noteZh": "在线备份专项通过，本轮整合全检仍受阻，正在排查指标写入接口的错误响应。",
-      "noteEn": "Targeted online backup checks passed, while full integrated regression remains blocked; investigating error responses on the metrics write endpoint.",
-      "verifiedScopeZh": "格式、静态检查与在线备份专项通过；本轮整合全检仍受阻，正在排查指标写入接口的错误响应，尚无通过结论，预览版尚未放行。",
-      "verifiedScopeEn": "Formatting, static checks, and targeted online backup checks passed; full integrated regression remains blocked while investigating error responses on the metrics write endpoint, with no pass verdict yet.",
+      "noteZh": "同版回归覆盖指标接入错误响应、节点疏散、成员变更及备份。",
+      "noteEn": "Same-build regression covering metrics-ingest error responses, node drain, membership changes, and online backup.",
+      "verifiedScopeZh": "格式、静态检查与在线备份专项通过，已修正指标接入错误响应与节点疏散状态判断；正在进行同版整合全量回归，尚无通过结论，预览版尚未放行。",
+      "verifiedScopeEn": "Formatting, static checks, and online backup targeted checks passed, and metrics-ingest error handling and node-drain status checks are fixed; same-build integrated full regression is running with no pass verdict yet.",
       "evidenceLinks": [],
       "checklist": [
         {
@@ -337,13 +337,13 @@
           "done": true
         },
         {
-          "labelZh": "排查指标写入接口的错误响应",
-          "labelEn": "Investigate metrics write endpoint error responses",
-          "done": false
+          "labelZh": "已修正指标接入错误响应与节点疏散状态判断",
+          "labelEn": "Fixed metrics-ingest error handling & node-drain status checks",
+          "done": true
         },
         {
-          "labelZh": "修复后重跑整合版默认并行全量回归（尚无通过结论）",
-          "labelEn": "Re-run full parallel regression after fixes (no pass verdict yet)",
+          "labelZh": "正在进行同版整合全量回归（尚无通过结论）",
+          "labelEn": "Running same-build integrated full regression (no pass verdict yet)",
           "done": false
         }
       ]

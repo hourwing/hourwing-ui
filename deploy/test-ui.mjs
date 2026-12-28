@@ -523,7 +523,7 @@ try {
         '52.5%',
         '33.3%',
         'Both share the current integrated regression run',
-        'Both items share the current same-build integrated regression',
+        'Two independent investigations are active on separate failure paths',
       ]) {
         assert.ok(!pageBodyText.includes(forbidden), `Roadmap live UI must not contain "${forbidden}"`);
       }
@@ -540,14 +540,14 @@ try {
       assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-up-next').count(), 8);
       assert.equal(await page.locator('#delivery-view [data-item-id]').count(), 16);
 
-      // Active Now Spotlight: two independent investigations on separate failure paths (neither meets completion criteria yet)
+      // Active Now Spotlight: both items share the current same-build integrated regression (preparing candidate build; no verdict yet)
       assert.equal(await page.locator('#board-active-band').getAttribute('data-state'), 'active');
       assert.equal(await page.locator('#board-active-band .board-band-title').textContent(), 'Active Now · 2 in progress');
       assert.equal(await page.locator('#board-active-band .board-band-note').textContent(),
-        'Two independent investigations are active on separate failure paths (neither meets completion criteria yet).');
+        'Both items share the current same-build integrated regression (preparing candidate build; no pass, benchmark, or release verdict yet).');
       assert.equal(await page.locator('#board-active-band [data-status="in_progress"]').count(), 2);
-      assert.equal(await page.locator('#board-active-band [data-item-id="recovery-regression"] .board-status-chip').textContent(), 'Investigating');
-      assert.equal(await page.locator('#board-active-band [data-item-id="preview-regression"] .board-status-chip').textContent(), 'Investigating');
+      assert.equal(await page.locator('#board-active-band [data-item-id="recovery-regression"] .board-status-chip').textContent(), 'Integrated regression');
+      assert.equal(await page.locator('#board-active-band [data-item-id="preview-regression"] .board-status-chip').textContent(), 'Integrated regression');
       assert.equal(await page.locator('#board-active-band [data-item-id="recovery-regression"] .board-check-item').count(), 3);
       assert.equal(await page.locator('#board-active-band [data-item-id="preview-regression"] .board-check-item').count(), 3);
       assert.equal(await page.locator('#board-split-band [data-status="done"]').count(), 5);
@@ -572,6 +572,8 @@ try {
       await page.locator('#delivery-status-filters button[data-status-filter="in_progress"]').click();
       assert.equal(await page.locator('#board-filtered-band').isVisible(), true);
       assert.equal(await page.locator('#board-filtered-band [data-item-id]').count(), 2);
+      await page.locator('#delivery-status-filters button[data-status-filter="up_next"]').click();
+      assert.equal(await page.locator('#board-filtered-band [data-item-id]').count(), 8);
       await page.locator('#delivery-status-filters button[data-status-filter="done"]').click();
       assert.equal(await page.locator('#board-filtered-band [data-item-id]').count(), 5);
       await page.locator('#delivery-clear-filter').click();
@@ -675,11 +677,11 @@ try {
       assert.equal(await page.locator('#board-tally').textContent(), '进行中 2 · 待验证 8 · 已完成 5');
       assert.equal(await page.locator('#board-deferred-tally').textContent(), '另 1 项延期不计分母');
       assert.equal(await page.locator('#board-active-band .board-band-title').textContent(), '此刻进行中 · 2 项');
-      assert.equal(await page.locator('#board-active-band .board-band-note').textContent(), '两项已分开独立排查不同失败路径（均未达完成标准）。');
-      assert.equal(await page.locator('#board-active-band [data-item-id="recovery-regression"] .board-status-chip').textContent(), '排查中');
-      assert.equal(await page.locator('#board-active-band [data-item-id="preview-regression"] .board-status-chip').textContent(), '排查中');
+      assert.equal(await page.locator('#board-active-band .board-band-note').textContent(), '两项共用本轮同版整合回归（正在准备受测提交，尚无通过、性能或发版结论）。');
+      assert.equal(await page.locator('#board-active-band [data-item-id="recovery-regression"] .board-status-chip').textContent(), '整合回归中');
+      assert.equal(await page.locator('#board-active-band [data-item-id="preview-regression"] .board-status-chip').textContent(), '整合回归中');
       const mainZh = await page.locator('main').textContent();
-      for (const forbidden of ['42/80', '42 / 80', '52.5%', '33.3%', '两项共用本轮同版整合回归']) {
+      for (const forbidden of ['42/80', '42 / 80', '52.5%', '33.3%', '两项已分开独立排查不同失败路径']) {
         assert.ok(!mainZh.includes(forbidden), `ZH Roadmap UI must not contain "${forbidden}"`);
       }
       assert.match(await page.locator('#history-note').textContent(), /首期快照记录于 2026-12-28 18:00（北京时间）/);
