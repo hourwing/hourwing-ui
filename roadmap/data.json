@@ -8,8 +8,8 @@
     "kickerEn": "CURRENT RELEASE · v0.1.0 DEVELOPER PREVIEW",
     "titleZh": "v0.1.0 开发者预览版",
     "titleEn": "v0.1.0 Developer Preview",
-    "activeNoteZh": "写入等待和故障恢复分开排查，扩容用例仍待复验。",
-    "activeNoteEn": "Post-write delays and recovery are being investigated separately. The scaling test still needs a rerun.",
+    "activeNoteZh": "正在排查写入结束后的等待时间和在线扩容问题。扩容失败原因尚未确认，待修正后复验。",
+    "activeNoteEn": "We’re investigating post-write delays and online scale-out issues. The cause of the scale-out failures is still unknown. A fix and retest are pending.",
     "scopeFootnoteZh": "完成只表示卡片所列场景已通过核验，不代表当前候选已获准发布。日期为完成日或最近更新日，不是交付承诺。性能对照单独公布。",
     "scopeFootnoteEn": "Completed checks cover only the scenarios listed on each card. Release approval is separate. Dates show completed work or updates. Benchmark results will be reported separately."
   },
@@ -349,8 +349,8 @@
       "updatedAt": "2026-12-28",
       "titleZh": "故障切换与节点疏散回归",
       "titleEn": "Failover & node drain regression",
-      "noteZh": "正在核查路由刷新失败时缓存的有效期，扩容问题的原因尚未确认。",
-      "noteEn": "Checking cache expiry after a failed route refresh. The cause of the scaling failure is still unknown.",
+      "noteZh": "正在分开排查在线扩容时的写入失败和新节点接管超时，同时验证路由缓存有效期。",
+      "noteEn": "We’re investigating write failures and new-node takeover timeouts during online scale-out separately. We’re also checking how long cached routes remain valid.",
       "verifiedScopeZh": "续租与迁移探测的专项结果不覆盖本轮扩容问题，原因尚未确认。",
       "verifiedScopeEn": "Earlier lease renewal and drain checks do not explain the current scaling failure. The cause remains unknown.",
       "evidenceLinks": [],
@@ -1257,7 +1257,7 @@
         "inProgress": 2,
         "upNext": 9,
         "total": 15,
-        "sampledAt": "2026-12-28T19:32:08+08:00",
+        "sampledAt": "2026-12-28T19:42:15+08:00",
         "ts": "2026-12-28T19:00+08:00",
         "label": "12-28 19:00"
       }
@@ -1268,7 +1268,7 @@
         "inProgress": 2,
         "upNext": 9,
         "total": 15,
-        "sampledAt": "2026-12-28T19:32:08+08:00",
+        "sampledAt": "2026-12-28T19:42:15+08:00",
         "date": "2026-12-28",
         "label": "12-28"
       }
