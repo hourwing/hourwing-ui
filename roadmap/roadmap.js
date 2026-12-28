@@ -84,6 +84,20 @@ function renderSiteFilings(container, hostname, config = SITE_FILINGS) {
   return !container.hidden;
 }
 
+const MATURITY_META = {
+  latestActivityDate: "2026-12-28",
+  recentWindowStart: "2026-12-22",
+  recentWindowEnd: "2026-12-28",
+  prevScore: null,
+  delta: null,
+};
+
+const DASHBOARD_FILTERS = [
+  { id: "all", en: "All 20 areas", zh: "全部 20 项" },
+  { id: "recent-7d", en: "Active engineering (7d)", zh: "近 7 天工程动态" },
+  { id: "needs-attention", en: "Needs attention (<4/4)", zh: "待继续推进（<4 分）" },
+];
+
 const SCORE_LEVELS = [
   { score: 0, en: "Design / no evidence", zh: "仅设计或缺证", shortEn: "Design / no evidence", shortZh: "仅设计或缺证" },
   { score: 1, en: "Partial implementation", zh: "局部实现", shortEn: "Partial", shortZh: "局部实现" },
@@ -96,6 +110,10 @@ const MATURITY_TRACKS = [
   {
     id: "m1-preview",
     tone: "tone-m1",
+    updatedAt: "2026-12-28",
+    updateKind: "engineering",
+    prevScore: null,
+    delta: null,
     name: {
       en: "M1 · Metrics Engine & Developer Preview",
       zh: "M1 · 指标引擎与预览版工程",
@@ -109,19 +127,135 @@ const MATURITY_TRACKS = [
       zh: "PromQL 双模式固定语料（2,434/2,434 回放、539/539 合规）、告警下推与基数治理已在注明范围验证；写路径按已批准工程口径计分，公开共享 WAL 0.95× 目标仍待核对（公开记录 0.948×）；租户尾延迟隔离后移。预览版剩余：整合版回归与同版 CI、同版历史内存与固定窗查询复测、恢复后首启读回收敛。",
     },
     items: [
-      { score: 3, en: "High-cardinality memory & soaks", zh: "高基数内存与长测" },
-      { score: 4, en: "Write path & WAL compaction", zh: "写入路径与压缩" },
-      { score: 4, en: "Distributed alert pushdown & freshness", zh: "分布式告警下推与新鲜度" },
-      { score: 4, en: "PromQL dual-mode replay & compliance", zh: "PromQL 双模式回放与合规" },
-      { score: 2, en: "Tenant & product tail-latency isolation", zh: "租户与产品隔离" },
-      { score: 3, en: "Crash recovery & slow-disk evacuation", zh: "故障恢复与慢盘疏散" },
-      { score: 3, en: "Preview packaging & release readiness", zh: "预览版交付与回归" },
-      { score: 4, en: "Cardinality governance & bilingual console", zh: "基数治理与双语控制台" },
+      {
+        score: 3,
+        prevScore: null,
+        delta: null,
+        updatedAt: "2026-12-28",
+        activityKind: "engineering",
+        activityLabel: { en: "Review", zh: "复核" },
+        en: "High-cardinality memory & soaks",
+        zh: "高基数内存与长测",
+        recentNote: {
+          en: "Reviewed steady-state RSS growth and per-active-series footprint under 10× retired history; integrated build still awaits same-workload re-tests.",
+          zh: "已复核十倍历史数据下的稳态内存增幅和每活跃序列占用，整合版仍待同负载复测。",
+        },
+        timelineId: "m-2026-12-19",
+      },
+      {
+        score: 4,
+        prevScore: null,
+        delta: null,
+        updatedAt: "2026-12-28",
+        activityKind: "engineering",
+        activityLabel: { en: "Development", zh: "开发" },
+        en: "Write path & WAL compaction",
+        zh: "写入路径与压缩",
+        recentNote: {
+          en: "Completed ingest-path CPU and disk footprint profiling; currently validating real gains from series-key compression optimizations.",
+          zh: "已完成写入期 CPU 和落盘占用分析，正在验证序列键压缩优化的实际收益。",
+        },
+        timelineId: "m-2026-12-15",
+      },
+      {
+        score: 4,
+        prevScore: null,
+        delta: null,
+        updatedAt: "2026-12-28",
+        activityKind: "engineering",
+        activityLabel: { en: "Tool regression", zh: "工具回归" },
+        en: "Distributed alert pushdown & freshness",
+        zh: "分布式告警下推与新鲜度",
+        recentNote: {
+          en: "Added an inter-node transfer verifier for alert pushdown and passed offline regression; alert freshness was not re-tested (full item independent check: 2026-12-23).",
+          zh: "告警下推新增跨节点传输量核对工具，已通过离线回归，未重测告警新鲜度（完整分项独验日为 2026-12-23）。",
+        },
+        timelineId: "m-2026-12-20",
+      },
+      {
+        score: 4,
+        prevScore: null,
+        delta: null,
+        updatedAt: "2026-12-25",
+        activityKind: "verified",
+        activityLabel: { en: "Independent check", zh: "独立验证" },
+        en: "PromQL dual-mode replay & compliance",
+        zh: "PromQL 双模式回放与合规",
+        recentNote: {
+          en: "Both single-node and local-cluster modes passed pinned corpus replay and compliance suites; results apply only to the tested build.",
+          zh: "单机与本地集群均通过固定语料回放和合规测试，结论限于受测版本。",
+        },
+        timelineId: "m-2026-12-15",
+      },
+      {
+        score: 2,
+        prevScore: null,
+        delta: null,
+        updatedAt: "2026-12-26",
+        activityKind: "blocked",
+        activityLabel: { en: "Validation blocked", zh: "验证受阻" },
+        en: "Tenant & product tail-latency isolation",
+        zh: "租户与产品隔离",
+        recentNote: {
+          en: "Tail-latency variance under the same setup remains too wide; isolation requires low-noise validation and experimental scheduling stays off by default.",
+          zh: "同配置下的尾延迟波动仍过大，隔离效果待低噪环境验证，实验开关默认关闭。",
+        },
+        timelineId: null,
+      },
+      {
+        score: 3,
+        prevScore: null,
+        delta: null,
+        updatedAt: "2026-12-28",
+        activityKind: "check",
+        activityLabel: { en: "Partial check", zh: "部分验证" },
+        en: "Crash recovery & slow-disk evacuation",
+        zh: "故障恢复与慢盘疏散",
+        recentNote: {
+          en: "After restoring with rotated certificates, first reads and continued write readback matched expectations across all three entry points; writes during failover remain under review.",
+          zh: "换用新证书恢复后，三个入口的首次读取和续写读回均符合预期，故障切换期间的写入仍在复核。",
+        },
+        timelineId: "m-2026-12-08",
+      },
+      {
+        score: 3,
+        prevScore: null,
+        delta: null,
+        updatedAt: "2026-12-28",
+        activityKind: "engineering",
+        activityLabel: { en: "In regression", zh: "回归中" },
+        en: "Preview packaging & release readiness",
+        zh: "预览版交付与回归",
+        recentNote: {
+          en: "Mainline CI passed; the integrated build is still investigating handoff timeouts and write refusals under parallel tests, and the preview has not been released.",
+          zh: "主干持续集成已通过，整合版仍在复核并行测试中的换票超时和拒写问题，预览版尚未放行。",
+        },
+        timelineId: null,
+      },
+      {
+        score: 4,
+        prevScore: null,
+        delta: null,
+        updatedAt: "2026-12-28",
+        activityKind: "check",
+        activityLabel: { en: "Partial check", zh: "部分验证" },
+        en: "Cardinality governance & bilingual console",
+        zh: "基数治理与双语控制台",
+        recentNote: {
+          en: "Console-to-engine compatibility regression passed and partial governance endpoints were checked on a shared cluster; full attribution remains under validation.",
+          zh: "控制台与引擎的兼容性回归通过，共享集群已核对部分治理接口，完整归因仍待验证。",
+        },
+        timelineId: "m-2026-12-28",
+      },
     ],
   },
   {
     id: "m1-production",
     tone: "tone-m1p",
+    updatedAt: "2026-12-28",
+    updateKind: "engineering",
+    prevScore: null,
+    delta: null,
     name: {
       en: "M1 · Production Hardening (v1.0)",
       zh: "M1 · 生产化增量（v1.0）",
@@ -135,15 +269,75 @@ const MATURITY_TRACKS = [
       zh: "单机多进程与共享集群仅计受限环境分（2/4）；独立多机真实断电恢复、六机扩容（均衡 ±10%、吞吐 ≥1.7× 为目标）、跨机备份迁移与正式兼容政策仍待独立主机实测。",
     },
     items: [
-      { score: 2, en: "Independent 3-host 10M series & power-loss recovery", zh: "独立三机千万序列与真实断电恢复" },
-      { score: 2, en: "Independent 6-host online expansion", zh: "独立六机在线扩容" },
-      { score: 2, en: "Cross-host backup, migration & upgrade compatibility", zh: "跨机备份迁移与版本兼容" },
-      { score: 0, en: "Cross-process distributed tracing", zh: "跨进程追踪" },
+      {
+        score: 2,
+        prevScore: null,
+        delta: null,
+        updatedAt: "2026-12-28",
+        activityKind: "engineering",
+        activityLabel: { en: "Tool regression", zh: "工具回归" },
+        en: "Independent 3-host 10M series & power-loss recovery",
+        zh: "独立三机千万序列与真实断电恢复",
+        recentNote: {
+          en: "Three-host capacity preflight tooling passed offline regression; independent three-host 10M-series runs and real power-loss recovery remain untested.",
+          zh: "三机容量预检工具已通过离线回归，独立三机千万序列和真实断电恢复仍待实测。",
+        },
+        timelineId: "m-2026-12-18",
+      },
+      {
+        score: 2,
+        prevScore: null,
+        delta: null,
+        updatedAt: "2026-12-28",
+        activityKind: "check",
+        activityLabel: { en: "Scoped env check", zh: "受限环境验证" },
+        en: "Independent 6-host online expansion",
+        zh: "独立六机在线扩容",
+        recentNote: {
+          en: "A shared Kubernetes cluster expanded from three to six nodes with verified tablet distribution; sustained writes during joins and independent-host performance remain open.",
+          zh: "共享 Kubernetes 集群已从三节点扩至六节点并核对分片分布，扩容期间持续写入和独立主机性能仍待验证。",
+        },
+        timelineId: "m-2026-12-12",
+      },
+      {
+        score: 2,
+        prevScore: null,
+        delta: null,
+        updatedAt: "2026-12-28",
+        activityKind: "check",
+        activityLabel: { en: "Scoped env check", zh: "受限环境验证" },
+        en: "Cross-host backup, migration & upgrade compatibility",
+        zh: "跨机备份迁移与版本兼容",
+        recentNote: {
+          en: "Online backup and first reads after isolated restore were verified on a shared cluster; cross-release migration compatibility remains to be verified.",
+          zh: "共享集群已核对在线备份和隔离恢复后的首读，跨发布版本迁移兼容性仍待验证。",
+        },
+        timelineId: null,
+      },
+      {
+        score: 0,
+        prevScore: null,
+        delta: null,
+        updatedAt: null,
+        activityKind: "none",
+        activityLabel: { en: "No updates", zh: "无更新" },
+        en: "Cross-process distributed tracing",
+        zh: "跨进程追踪",
+        recentNote: {
+          en: "Cross-process tracing remains in planning with no verifiable implementation or test activity yet.",
+          zh: "跨进程追踪仍在规划中，尚无可核实的实现或验证进展。",
+        },
+        timelineId: null,
+      },
     ],
   },
   {
     id: "m2-cold-storage",
     tone: "tone-m2",
+    updatedAt: "2026-12-28",
+    updateKind: "engineering",
+    prevScore: null,
+    delta: null,
     name: {
       en: "M2 · Cold Storage & Scale",
       zh: "M2 · 冷存储与规模",
@@ -157,13 +351,45 @@ const MATURITY_TRACKS = [
       zh: "已有本地归档、恢复、缓存与冷热读开发验证。优先补真实 S3 兼容对象存储边界，冷索引局部实现不等于 3,000 万至 1 亿序列验证或云端生产保证。",
     },
     items: [
-      { score: 2, en: "Archival, restore, caching & tiered hot/cold reads", zh: "归档恢复、缓存及冷热分层读" },
-      { score: 1, en: "Time-based placement & large-scale cold indexing", zh: "按时间放置与大规模冷索引" },
+      {
+        score: 2,
+        prevScore: null,
+        delta: null,
+        updatedAt: "2026-12-28",
+        activityKind: "check",
+        activityLabel: { en: "Offline check", zh: "离线验证" },
+        en: "Archival, restore, caching & tiered hot/cold reads",
+        zh: "归档恢复、缓存及冷热分层读",
+        recentNote: {
+          en: "Verified offline S3 archival planning and invalid-request rejection; real object-storage upload and readback remain unverified.",
+          zh: "已验证 S3 归档的离线规划和异常请求拒绝，真实对象存储的上传与读回仍待验证。",
+        },
+        timelineId: null,
+      },
+      {
+        score: 1,
+        prevScore: null,
+        delta: null,
+        updatedAt: "2026-12-28",
+        activityKind: "engineering",
+        activityLabel: { en: "Partial impl", zh: "局部实现" },
+        en: "Time-based placement & large-scale cold indexing",
+        zh: "按时间放置与大规模冷索引",
+        recentNote: {
+          en: "Local regression passed for time-range cold index building; time-based placement policies and large-scale validation are still pending.",
+          zh: "按查询时段构建冷索引的本地回归已通过，时间放置策略和大规模验证尚未完成。",
+        },
+        timelineId: null,
+      },
     ],
   },
   {
     id: "m3-entity-context",
     tone: "tone-m3",
+    updatedAt: "2026-12-28",
+    updateKind: "engineering",
+    prevScore: null,
+    delta: null,
     name: {
       en: "M3 · Entity & Event Context",
       zh: "M3 · 实体与事件",
@@ -177,14 +403,60 @@ const MATURITY_TRACKS = [
       zh: "已离线验证历史身份、Pod 换代、IP 复用、迟到事件与外部日志/链路检索条件；持久化实体服务与统一在线查询入口尚未交付。",
     },
     items: [
-      { score: 2, en: "Temporal identity & entity relationships", zh: "时态身份与实体关系" },
-      { score: 2, en: "Event correlation & historical metric lookup", zh: "事件关联与历史指标查询" },
-      { score: 2, en: "External log & trace selector generation", zh: "外部日志及链路检索条件生成" },
+      {
+        score: 2,
+        prevScore: null,
+        delta: null,
+        updatedAt: "2026-12-28",
+        activityKind: "check",
+        activityLabel: { en: "Offline check", zh: "离线验证" },
+        en: "Temporal identity & entity relationships",
+        zh: "时态身份与实体关系",
+        recentNote: {
+          en: "Locally verified resolving service backends and historical readiness by node UID, distinguishing missing evidence from no match.",
+          zh: "已在本地验证按节点 UID 回看服务后端和当时的就绪状态，可区分缺少证据与该节点无匹配。",
+        },
+        timelineId: null,
+      },
+      {
+        score: 2,
+        prevScore: null,
+        delta: null,
+        updatedAt: "2026-12-28",
+        activityKind: "check",
+        activityLabel: { en: "Local check", zh: "本地验证" },
+        en: "Event correlation & historical metric lookup",
+        zh: "事件关联与历史指标查询",
+        recentNote: {
+          en: "Added a host-callable API joining Pod history, events, and metrics, verified against local persistent storage.",
+          zh: "新增可由宿主直接调用的 Pod 历史、事件与指标联查接口，已在本地持久化存储上验证。",
+        },
+        timelineId: null,
+      },
+      {
+        score: 2,
+        prevScore: null,
+        delta: null,
+        updatedAt: "2026-12-28",
+        activityKind: "engineering",
+        activityLabel: { en: "Merged & tested", zh: "合入与回归" },
+        en: "External log & trace selector generation",
+        zh: "外部日志及链路检索条件生成",
+        recentNote: {
+          en: "Merged and regression-tested offline examples generating external log and trace selectors from historical service backends and metrics.",
+          zh: "已合入并回归按历史服务后端和指标生成外部日志与链路检索条件的离线示例。",
+        },
+        timelineId: null,
+      },
     ],
   },
   {
     id: "m4-multi-signal",
     tone: "tone-m4",
+    updatedAt: "2026-12-28",
+    updateKind: "design",
+    prevScore: null,
+    delta: null,
     name: {
       en: "M4 · Native Multi-Signal Analytics",
       zh: "M4 · 原生多信号",
@@ -194,8 +466,8 @@ const MATURITY_TRACKS = [
       zh: "仅设计阶段：原生日志/链路存查与跨信号联合查询在 M3 之后推进。",
     },
     note: {
-      en: "Design stage only. Metric exemplars carry trace references and M3 selectors describe external lookups—neither counts as native log/span storage or a general three-signal JOIN.",
-      zh: "仅设计阶段。指标 Exemplar 仅保存外部链路引用，检索条件计在 M3，均不构成原生日志/Span 存储或通用三信号 JOIN。",
+      en: "All three design entries come from a single joint drill-down proposal and are not separate deliverables. Design stage only: metric exemplars carry trace references and M3 selectors describe external lookups—neither counts as native log/span storage or a general three-signal JOIN.",
+      zh: "以上三项设计源于同一份联合下钻提案，不计为三项独立交付。仅设计阶段，指标 Exemplar 仅保存外部链路引用，检索条件计在 M3，均不构成原生日志/Span 存储或通用三信号 JOIN。",
     },
     links: [
       {
@@ -204,9 +476,51 @@ const MATURITY_TRACKS = [
       },
     ],
     items: [
-      { score: 0, en: "Native log storage & search", zh: "原生日志存查" },
-      { score: 0, en: "Native trace storage & search", zh: "原生链路存查" },
-      { score: 0, en: "Native cross-signal joined queries", zh: "跨信号联合查询" },
+      {
+        score: 0,
+        prevScore: null,
+        delta: null,
+        updatedAt: "2026-12-28",
+        activityKind: "design",
+        activityLabel: { en: "Design only", zh: "仅设计" },
+        en: "Native log storage & search",
+        zh: "原生日志存查",
+        recentNote: {
+          en: "Design proposal specifies OTLP Logs and Loki field mapping and timestamp ownership; native log storage is not implemented.",
+          zh: "设计稿明确了 OTLP Logs 与 Loki 日志的字段映射和时间归属，原生日志存查尚未实现。",
+        },
+        timelineId: null,
+      },
+      {
+        score: 0,
+        prevScore: null,
+        delta: null,
+        updatedAt: "2026-12-28",
+        activityKind: "design",
+        activityLabel: { en: "Design only", zh: "仅设计" },
+        en: "Native trace storage & search",
+        zh: "原生链路存查",
+        recentNote: {
+          en: "Design proposal defines exact Trace ID lookup and bounded cross-window search rules; native trace storage is not implemented.",
+          zh: "设计稿明确了按 Trace ID 精确定位及有界跨时间窗检索的规则，原生链路存查尚未实现。",
+        },
+        timelineId: null,
+      },
+      {
+        score: 0,
+        prevScore: null,
+        delta: null,
+        updatedAt: "2026-12-28",
+        activityKind: "design",
+        activityLabel: { en: "Design only", zh: "仅设计" },
+        en: "Native cross-signal joined queries",
+        zh: "跨信号联合查询",
+        recentNote: {
+          en: "Design proposal outlines drilling from anomalous metrics via entities and exemplars into traces and error logs; not yet implemented.",
+          zh: "设计稿描述了从异常指标经实体和 Exemplar 定位链路、聚合错误日志的流程，尚未实现。",
+        },
+        timelineId: null,
+      },
     ],
   },
 ];
@@ -582,6 +896,7 @@ const UI_COPY = {
     pageTitle: "Hourwing · Product Progress & Roadmap",
     navLabel: "Navigation",
     rubricLabel: "Scoring rubric",
+    dashFilterLabel: "Filter product areas",
     filterLabel: "Filter milestones by category",
     crosslinksLabel: "Related resources",
     expandAll: "Expand all",
@@ -594,11 +909,24 @@ const UI_COPY = {
     sortNewest: "Newest first",
     sortOldest: "Chronological (Nov → Dec)",
     showingCount: (shown, total) => `Showing ${shown} of ${total} milestones`,
+    noUpdatesYet: "No updates yet",
+    designUpdateTag: "Design update",
+    timelineLink: "Timeline ↓",
+    dashFilterStatus: (filterId, shown, total) => {
+      if (filterId === "recent-7d") {
+        return `Showing ${shown} of ${total} areas · Beijing last 7 calendar days (excluding design-only)`;
+      }
+      if (filterId === "needs-attention") {
+        return `Showing ${shown} of ${total} areas · Scored below 4/4`;
+      }
+      return "";
+    },
   },
   zh: {
     pageTitle: "Hourwing · 产品进展与演进路线",
     navLabel: "导航",
     rubricLabel: "评分口径",
+    dashFilterLabel: "按近期动态或状态筛选 20 项能力",
     filterLabel: "按类别筛选里程碑",
     crosslinksLabel: "延伸阅读",
     expandAll: "全部展开",
@@ -611,6 +939,18 @@ const UI_COPY = {
     sortNewest: "最新优先",
     sortOldest: "按时间正序（11月 → 12月）",
     showingCount: (shown, total) => `显示 ${shown} / ${total} 个里程碑`,
+    noUpdatesYet: "暂无更新",
+    designUpdateTag: "设计更新",
+    timelineLink: "时间轴实测 ↓",
+    dashFilterStatus: (filterId, shown, total) => {
+      if (filterId === "recent-7d") {
+        return `显示 ${shown} / ${total} 项 · 北京时间近 7 个自然日（不含纯设计更新）`;
+      }
+      if (filterId === "needs-attention") {
+        return `显示 ${shown} / ${total} 项 · 当前得分低于 4 分`;
+      }
+      return "";
+    },
   },
 };
 
@@ -630,14 +970,57 @@ function formatPct(pct) {
   return (Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)) + "%";
 }
 
+function formatShortDate(isoDate) {
+  if (typeof isoDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return "";
+  return isoDate.slice(5);
+}
+
+function matchesDashboardFilter(item, filterId, meta = MATURITY_META) {
+  if (!filterId || filterId === "all") return true;
+  if (filterId === "recent-7d") {
+    if (!item.updatedAt) return false;
+    if (item.activityKind === "design" || item.activityKind === "none") return false;
+    return item.updatedAt >= meta.recentWindowStart && item.updatedAt <= meta.recentWindowEnd;
+  }
+  if (filterId === "needs-attention") {
+    return item.score < 4;
+  }
+  return true;
+}
+
+function filterMaturityTracks(tracks, filterId, meta = MATURITY_META) {
+  const results = [];
+  let matchedItems = 0;
+  let totalItems = 0;
+  for (const track of tracks) {
+    totalItems += track.items.length;
+    const items = track.items.filter(item => matchesDashboardFilter(item, filterId, meta));
+    matchedItems += items.length;
+    if (filterId === "all" || items.length > 0) {
+      results.push({ track, items });
+    }
+  }
+  return { tracks: results, matchedItems, totalItems };
+}
+
 function summarizeMaturity(tracks) {
   let totalScore = 0;
   let totalMax = 0;
   let totalItems = 0;
+  let hasPrevTotal = true;
+  let totalPrevScore = 0;
   const perTrack = tracks.map(track => {
     const score = track.items.reduce((acc, item) => acc + item.score, 0);
     const max = track.items.length * 4;
     const pct = max > 0 ? (score / max) * 100 : 0;
+    const trackHasPrev = track.items.every(item => typeof item.prevScore === "number");
+    const prevScore = trackHasPrev
+      ? track.items.reduce((acc, item) => acc + item.prevScore, 0)
+      : (typeof track.prevScore === "number" ? track.prevScore : null);
+    const delta = prevScore !== null ? score - prevScore : (typeof track.delta === "number" ? track.delta : null);
+    const deltaPct = delta !== null && delta > 0 && max > 0 ? (delta / max) * 100 : 0;
+    if (prevScore !== null) totalPrevScore += prevScore;
+    else hasPrevTotal = false;
     totalScore += score;
     totalMax += max;
     totalItems += track.items.length;
@@ -647,16 +1030,22 @@ function summarizeMaturity(tracks) {
       max,
       pct,
       pctText: formatPct(pct),
+      prevScore,
+      delta,
+      deltaPct,
       itemCount: track.items.length,
     };
   });
   const totalPct = totalMax > 0 ? (totalScore / totalMax) * 100 : 0;
+  const totalDelta = hasPrevTotal ? totalScore - totalPrevScore : null;
   return {
     totalScore,
     totalMax,
     totalItems,
     totalPct,
     totalPctText: formatPct(totalPct),
+    totalPrevScore: hasPrevTotal ? totalPrevScore : null,
+    totalDelta,
     perTrack,
   };
 }
@@ -683,9 +1072,11 @@ function svgEl(tag, attrs) {
   return node;
 }
 
-function makeProgressBar(pct) {
+function makeProgressBar(pct, deltaPct = 0) {
   const clamped = Math.max(0, Math.min(100, pct));
-  const widthAttr = Number(clamped.toFixed(3));
+  const clampedDelta = Math.max(0, Math.min(clamped, deltaPct || 0));
+  const baseWidth = Number((clamped - clampedDelta).toFixed(3));
+  const deltaWidth = Number(clampedDelta.toFixed(3));
   const track = el("span", "m-bar-track");
   const svg = svgEl("svg", {
     class: "m-bar",
@@ -695,8 +1086,13 @@ function makeProgressBar(pct) {
   });
   svg.append(
     svgEl("rect", { class: "m-bar-bg", x: 0, y: 0, width: 100, height: 8 }),
-    svgEl("rect", { class: "m-bar-fill", x: 0, y: 0, width: widthAttr, height: 8 })
+    svgEl("rect", { class: "m-bar-fill", x: 0, y: 0, width: baseWidth, height: 8 })
   );
+  if (deltaWidth > 0) {
+    svg.append(
+      svgEl("rect", { class: "m-bar-delta", x: baseWidth, y: 0, width: deltaWidth, height: 8 })
+    );
+  }
   track.append(svg);
   return track;
 }
@@ -738,9 +1134,12 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
     try { localStorage.setItem(LANG_STORAGE_KEY, lang); } catch {}
   }
 
+  let activeDashFilter = "all";
   let activeCategory = "all";
   let sortOrder = "desc";
   const openTrackIds = new Set();
+  const savedAllOpenTrackIds = new Set();
+  let highlightTimer = null;
 
   const staticTranslations = Array.from(document.querySelectorAll("[data-zh]"), node => ({
     node,
@@ -748,16 +1147,98 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
     zh: node.dataset.zh,
   }));
 
+  function visibleTrackIds() {
+    return Array.from(document.querySelectorAll("#maturity-tracks details.track-row"), node => node.dataset.track);
+  }
+
   function syncExpandAllButton() {
     const btn = byId("toggle-all-tracks");
     if (!btn) return;
-    const allOpen = openTrackIds.size === MATURITY_TRACKS.length;
+    const visible = visibleTrackIds();
+    const allOpen = visible.length > 0 && visible.every(id => openTrackIds.has(id));
     btn.textContent = allOpen ? UI_COPY[lang].collapseAll : UI_COPY[lang].expandAll;
     btn.setAttribute("aria-expanded", String(allOpen));
   }
 
+  function jumpToTimelineMilestone(targetId) {
+    if (!targetId) return;
+    let target = byId(targetId);
+    if (!target && activeCategory !== "all") {
+      activeCategory = "all";
+      renderTimelineControls();
+      renderTimelineList();
+      target = byId(targetId);
+    }
+    if (!target) return;
+
+    document.querySelectorAll("#timeline-list .tl-item.is-highlighted").forEach(node => {
+      node.classList.remove("is-highlighted");
+    });
+    if (highlightTimer) {
+      clearTimeout(highlightTimer);
+      highlightTimer = null;
+    }
+
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    void target.offsetWidth;
+    target.classList.add("is-highlighted");
+    highlightTimer = setTimeout(() => {
+      target.classList.remove("is-highlighted");
+      highlightTimer = null;
+    }, 2300);
+  }
+
+  function renderDashboardFilters() {
+    const host = byId("dashboard-filters");
+    const statusEl = byId("dashboard-filter-status");
+    const copy = UI_COPY[lang];
+    const filtered = filterMaturityTracks(MATURITY_TRACKS, activeDashFilter, MATURITY_META);
+
+    if (host) {
+      host.setAttribute("aria-label", copy.dashFilterLabel);
+      const frag = document.createDocumentFragment();
+      for (const def of DASHBOARD_FILTERS) {
+        const count = filterMaturityTracks(MATURITY_TRACKS, def.id, MATURITY_META).matchedItems;
+        const btn = el("button", "dash-filter-btn");
+        btn.type = "button";
+        btn.dataset.dashFilter = def.id;
+        btn.setAttribute("aria-pressed", String(activeDashFilter === def.id));
+        btn.append(
+          el("span", "", def[lang]),
+          el("span", "dash-filter-count", String(count))
+        );
+        btn.addEventListener("click", () => {
+          if (activeDashFilter === def.id) return;
+          if (activeDashFilter === "all") {
+            savedAllOpenTrackIds.clear();
+            for (const id of openTrackIds) savedAllOpenTrackIds.add(id);
+          }
+          activeDashFilter = def.id;
+          openTrackIds.clear();
+          if (activeDashFilter === "all") {
+            for (const id of savedAllOpenTrackIds) openTrackIds.add(id);
+          } else {
+            const nextFiltered = filterMaturityTracks(MATURITY_TRACKS, activeDashFilter, MATURITY_META);
+            for (const entry of nextFiltered.tracks) openTrackIds.add(entry.track.id);
+          }
+          renderMaturityDashboard();
+        });
+        frag.append(btn);
+      }
+      host.replaceChildren(frag);
+    }
+
+    if (statusEl) {
+      const text = copy.dashFilterStatus(activeDashFilter, filtered.matchedItems, filtered.totalItems);
+      statusEl.textContent = text;
+      statusEl.hidden = !text;
+    }
+  }
+
   function renderMaturityDashboard() {
     const summary = summarizeMaturity(MATURITY_TRACKS);
+    const statsById = new Map(summary.perTrack.map(s => [s.id, s]));
+    const filtered = filterMaturityTracks(MATURITY_TRACKS, activeDashFilter, MATURITY_META);
     const copy = UI_COPY[lang];
 
     const pctEl = byId("maturity-pct");
@@ -766,17 +1247,23 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
     const fracEl = byId("maturity-fraction");
     if (fracEl) fracEl.textContent = `${summary.totalScore} / ${summary.totalMax}${copy.fractionSuffix}`;
 
+    renderDashboardFilters();
+
     const tracksHost = byId("maturity-tracks");
     if (tracksHost) {
       const frag = document.createDocumentFragment();
-      MATURITY_TRACKS.forEach((track, idx) => {
-        const stats = summary.perTrack[idx];
+      for (const { track, items } of filtered.tracks) {
+        const stats = statsById.get(track.id);
         const details = el("details", `track-row ${track.tone}`);
         details.dataset.track = track.id;
         details.open = openTrackIds.has(track.id);
         details.addEventListener("toggle", () => {
           if (details.open) openTrackIds.add(track.id);
           else openTrackIds.delete(track.id);
+          if (activeDashFilter === "all") {
+            if (details.open) savedAllOpenTrackIds.add(track.id);
+            else savedAllOpenTrackIds.delete(track.id);
+          }
           syncExpandAllButton();
         });
 
@@ -786,7 +1273,17 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
         dot.setAttribute("aria-hidden", "true");
         labelWrap.append(dot, el("span", "track-name", track.name[lang]));
 
-        const bar = makeProgressBar(stats.pct);
+        const dateWrap = el("span", "track-date-wrap");
+        const shortDate = formatShortDate(track.updatedAt);
+        const isDesignTrack = track.updateKind === "design";
+        const dateChipText = isDesignTrack
+          ? `${shortDate} · ${copy.designUpdateTag}`
+          : shortDate;
+        const dateChip = el("span", `track-date-chip ${isDesignTrack ? "is-design" : "is-engineering"}`, dateChipText);
+        dateChip.dataset.updateKind = track.updateKind;
+        dateWrap.append(dateChip);
+
+        const bar = makeProgressBar(stats.pct, stats.deltaPct);
 
         const scoreWrap = el("span", "track-score");
         scoreWrap.append(
@@ -794,21 +1291,55 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
           el("span", "track-score-sep", "·"),
           el("span", "track-score-pct", stats.pctText)
         );
+        if (typeof stats.delta === "number" && stats.delta > 0) {
+          scoreWrap.append(el("span", "track-delta-chip", `+${stats.delta}`));
+        }
 
-        sum.append(labelWrap, bar, scoreWrap, makeChevron());
+        sum.append(labelWrap, dateWrap, bar, scoreWrap, makeChevron());
 
         const body = el("div", "track-body");
         const list = el("ul", "subitem-list");
-        for (const item of track.items) {
+        for (const item of items) {
           const li = el("li", "subitem-row");
           li.dataset.score = String(item.score);
+          li.dataset.activityKind = item.activityKind;
+          if (item.updatedAt) li.dataset.updatedAt = item.updatedAt;
+
+          const topLine = el("div", "subitem-top");
           const level = SCORE_LEVELS[item.score];
           const right = el("span", "subitem-right");
+
+          const activityTag = el("span", `activity-tag kind-${item.activityKind}`, item.activityLabel[lang]);
+          let dateNode;
+          if (item.updatedAt) {
+            dateNode = el("time", "subitem-date", item.updatedAt);
+            dateNode.setAttribute("datetime", item.updatedAt);
+          } else {
+            dateNode = el("span", "subitem-date is-none", copy.noUpdatesYet);
+          }
+
           right.append(
+            activityTag,
+            dateNode,
             el("span", `score-pill score-${item.score}`, level[lang]),
             el("span", "subitem-score", `${item.score}/4`)
           );
-          li.append(el("span", "subitem-name", item[lang]), right);
+          topLine.append(el("span", "subitem-name", item[lang]), right);
+
+          const detailLine = el("div", "subitem-detail");
+          detailLine.append(el("span", "subitem-summary", item.recentNote[lang]));
+          if (item.timelineId) {
+            const tlLink = el("a", "subitem-tl-link", copy.timelineLink);
+            tlLink.href = `#${item.timelineId}`;
+            tlLink.dataset.timelineTarget = item.timelineId;
+            tlLink.addEventListener("click", event => {
+              event.preventDefault();
+              jumpToTimelineMilestone(item.timelineId);
+            });
+            detailLine.append(tlLink);
+          }
+
+          li.append(topLine, detailLine);
           list.append(li);
         }
 
@@ -823,7 +1354,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
         body.append(list, noteBox);
         details.append(sum, body);
         frag.append(details);
-      });
+      }
       tracksHost.replaceChildren(frag);
     }
 
@@ -933,6 +1464,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
 
     for (const item of items) {
       const li = el("li", "tl-item");
+      li.id = `m-${item.date}`;
       li.dataset.milestone = item.id;
       li.dataset.category = item.category;
       li.dataset.date = item.date;
@@ -1038,10 +1570,15 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
   const toggleAllBtn = byId("toggle-all-tracks");
   if (toggleAllBtn) {
     toggleAllBtn.addEventListener("click", () => {
-      const shouldOpen = openTrackIds.size < MATURITY_TRACKS.length;
+      const visible = visibleTrackIds();
+      const shouldOpen = !visible.every(id => openTrackIds.has(id));
       openTrackIds.clear();
       if (shouldOpen) {
-        for (const track of MATURITY_TRACKS) openTrackIds.add(track.id);
+        for (const id of visible) openTrackIds.add(id);
+      }
+      if (activeDashFilter === "all") {
+        savedAllOpenTrackIds.clear();
+        for (const id of openTrackIds) savedAllOpenTrackIds.add(id);
       }
       document.querySelectorAll("#maturity-tracks details.track-row").forEach(node => {
         node.open = shouldOpen;

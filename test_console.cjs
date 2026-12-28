@@ -460,10 +460,42 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(summary.totalScore, 42);
   assert.equal(summary.totalMax, 80);
   assert.equal(summary.totalPctText, "52.5%");
+  assert.equal(summary.totalPrevScore, null);
+  assert.equal(summary.totalDelta, null);
   assert.deepEqual(
     Array.from(summary.perTrack, t => `${t.score}/${t.max}:${t.pctText}`),
     ["27/32:84.4%", "6/16:37.5%", "3/8:37.5%", "6/12:50%", "0/12:0%"]
   );
+  assert.ok(summary.perTrack.every(t => t.delta === null && t.deltaPct === 0));
+
+  // Verify delta-ready scoring math when a future snapshot sets prevScore
+  const deltaSummary = roadmapSandbox.summarizeMaturity([
+    { id: "sample", items: [{ score: 4, prevScore: 3 }, { score: 2, prevScore: 2 }] },
+  ]);
+  assert.equal(deltaSummary.totalDelta, 1);
+  assert.equal(deltaSummary.perTrack[0].delta, 1);
+  assert.equal(deltaSummary.perTrack[0].deltaPct, 12.5);
+
+  // Verify 2026-12-28 dashboard filters & M4/null-date calibration
+  const allFiltered = roadmapSandbox.filterMaturityTracks(tracks, "all");
+  assert.equal(allFiltered.tracks.length, 5);
+  assert.equal(allFiltered.matchedItems, 20);
+
+  const recent7d = roadmapSandbox.filterMaturityTracks(tracks, "recent-7d");
+  assert.equal(recent7d.tracks.length, 4);
+  assert.equal(recent7d.matchedItems, 16);
+  assert.ok(!recent7d.tracks.some(entry => entry.track.id === "m4-multi-signal"));
+
+  const needsAttn = roadmapSandbox.filterMaturityTracks(tracks, "needs-attention");
+  assert.equal(needsAttn.tracks.length, 5);
+  assert.equal(needsAttn.matchedItems, 16);
+
+  assert.equal(tracks[4].updateKind, "design");
+  const crossProcess = tracks[1].items[3];
+  assert.equal(crossProcess.updatedAt, null);
+  assert.equal(crossProcess.activityKind, "none");
+  const tenantIsolation = tracks[0].items[4];
+  assert.equal(tenantIsolation.activityKind, "blocked");
 
   const asc = roadmapSandbox.filterAndSortMilestones(milestones, "all", "asc");
   assert.equal(asc.length, 12);
