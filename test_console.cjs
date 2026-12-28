@@ -437,3 +437,36 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(blogSandbox.parseCollectionHash("#collection=storage-internals", cols), "storage-internals");
   assert.equal(blogSandbox.parseCollectionHash("#unknown-col", cols), null);
 }
+
+// Roadmap data-driven model & language helper unit tests
+{
+  const roadmapSource = path.join(__dirname, "roadmap", "roadmap.js");
+  const roadmapSandbox = {
+    URLSearchParams,
+    document: { body: null },
+  };
+  vm.runInNewContext(fs.readFileSync(roadmapSource, "utf8"), roadmapSandbox, { filename: roadmapSource });
+  const caps = vm.runInContext("CAPABILITIES", roadmapSandbox);
+  const milestones = vm.runInContext("TIMELINE_MILESTONES", roadmapSandbox);
+  const stages = vm.runInContext("ROADMAP_HORIZON", roadmapSandbox);
+  assert.equal(caps.length, 6);
+  assert.equal(milestones.length, 12);
+  assert.equal(stages.length, 5);
+  assert.equal(milestones[0].date, "2026-12-28");
+  assert.equal(milestones[milestones.length - 1].date, "2026-11-09");
+
+  const asc = roadmapSandbox.filterAndSortMilestones(milestones, "all", "asc");
+  assert.equal(asc.length, 12);
+  assert.equal(asc[0].date, "2026-11-09");
+  assert.equal(asc[asc.length - 1].date, "2026-12-28");
+
+  assert.equal(roadmapSandbox.filterAndSortMilestones(milestones, "durability", "desc").length, 3);
+  assert.equal(roadmapSandbox.filterAndSortMilestones(milestones, "scale", "desc").length, 4);
+  assert.equal(roadmapSandbox.filterAndSortMilestones(milestones, "promql", "desc").length, 3);
+  assert.equal(roadmapSandbox.filterAndSortMilestones(milestones, "governance", "desc").length, 2);
+
+  assert.deepEqual({ ...roadmapSandbox.detectInitialLang("", null) }, { lang: "en", persist: false });
+  assert.deepEqual({ ...roadmapSandbox.detectInitialLang("", "zh") }, { lang: "zh", persist: false });
+  assert.deepEqual({ ...roadmapSandbox.detectInitialLang("?lang=zh", "en") }, { lang: "zh", persist: true });
+  assert.deepEqual({ ...roadmapSandbox.detectInitialLang("?lang=en", "zh") }, { lang: "en", persist: true });
+}

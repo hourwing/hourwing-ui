@@ -44,6 +44,9 @@ STATIC_ROUTES = {
     "/blog/zh/churn-memory/": ("blog/zh/churn-memory/index.html", "text/html; charset=utf-8"),
     "/blog/blog.css": ("blog/blog.css", "text/css; charset=utf-8"),
     "/blog/blog.js": ("blog/blog.js", "text/javascript; charset=utf-8"),
+    "/roadmap/": ("roadmap/index.html", "text/html; charset=utf-8"),
+    "/roadmap/roadmap.css": ("roadmap/roadmap.css", "text/css; charset=utf-8"),
+    "/roadmap/roadmap.js": ("roadmap/roadmap.js", "text/javascript; charset=utf-8"),
     "/favicon.ico": ("brand/favicon.ico", "image/x-icon"),
     "/LICENSE": ("LICENSE", "text/plain; charset=utf-8"),
 }
@@ -111,7 +114,7 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         parsed = urlsplit(self.path)
         path = parsed.path
         if path in (
-            "/console", "/bench", "/blog", "/blog/zh",
+            "/console", "/bench", "/roadmap", "/blog", "/blog/zh",
             "/blog/building-hourwing-with-ai", "/blog/zh/building-hourwing-with-ai",
             "/blog/churn-memory", "/blog/zh/churn-memory",
         ):

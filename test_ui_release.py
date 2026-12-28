@@ -62,6 +62,9 @@ class ReleaseTest(unittest.TestCase):
                          "blog/churn-memory/index.html", "blog/zh/churn-memory/index.html",
                          "blog/blog.css", "blog/blog.js"):
                 self.assertEqual((self.stage / name).read_bytes(), (root / name).read_bytes())
+        if b'href="/roadmap/"' in (root / "portal.html").read_bytes():
+            for name in ("roadmap/index.html", "roadmap/roadmap.css", "roadmap/roadmap.js"):
+                self.assertEqual((self.stage / name).read_bytes(), (root / name).read_bytes())
         for path in self.stage.rglob("*"):
             if path.is_file():
                 name = path.relative_to(self.stage).as_posix()
@@ -154,6 +157,11 @@ class HttpScopeTest(unittest.TestCase):
         for asset in ("blog.css", "blog.js"):
             self.assertIn(f"location = /blog/{asset} {{", preview)
             self.assertIn(f'alias "{ROOT}/blog/{asset}";', preview)
+        self.assertIn("location = /roadmap { return 308 /roadmap/$is_args$args; }", preview)
+        self.assertIn(f'root "{ROOT}";\n        try_files /roadmap/index.html =404;', preview)
+        for asset in ("roadmap.css", "roadmap.js"):
+            self.assertIn(f"location = /roadmap/{asset} {{", preview)
+            self.assertIn(f'alias "{ROOT}/roadmap/{asset}";', preview)
         self.assertIn('location = /r/hourwing-internal/api/v1/query {\n'
                       '        if ($request_method != GET) { return 405; }', preview)
         self.assertIn('status/(?:cluster|buildinfo|', preview)

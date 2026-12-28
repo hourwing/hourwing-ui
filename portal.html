@@ -22,6 +22,7 @@
     <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="36" height="36" alt="">Hourwing</a>
     <nav class="site-nav" aria-label="Navigation">
       <a href="/" data-zh="首页" class="nav-active" aria-current="page">Home</a>
+      <a href="/roadmap/" data-zh="进展与路线">Roadmap</a>
       <a href="/blog/" data-zh="博客" data-blog-link>Blog</a>
     </nav>
     <div class="tools">
@@ -232,11 +233,11 @@ docker compose up -d --build --wait</code></pre>
       </details>
       <details id="faq-compat"><summary data-zh="PromQL 兼容度与故障恢复已验证到什么程度？">How are PromQL compatibility and recovery verified?</summary>
         <p data-zh="单机版与双副本集群均已通过 Prometheus 3.16.0 回放（2,434/2,434 条指令、23,312 项校验）和 promql-compat（539/539）。面向 v0.1.0 的完整 Linux 验证（故障切换、滚动重启与裸金属基准测试）仍在进行中。">Both single-node and RF=2 cluster modes pass the Prometheus 3.16.0 replay (2,434/2,434 directives, 23,312 checks) and promql-compat (539/539). Full Linux verification for v0.1.0 (failover, rolling restarts, and bare-metal benchmarks) is still in progress.</p>
-        <a href="https://github.com/hourwing/hourwing/blob/main/ROADMAP.md" data-zh="查看路线图">Read the roadmap</a>
+        <a href="/roadmap/" data-zh="查看完整进展与时间轴 →">Inspect verified progress &amp; timeline →</a>
       </details>
       <details><summary data-zh="现在能做到多大规模？">How far does it scale?</summary>
         <p data-zh="暂不公布规模数据。在线扩容与高基数基准测试正在 Linux 裸金属上重新运行，面向 v0.1.0 发布。">We aren’t publishing scale numbers yet. Online scaling and high-cardinality benchmarks are being re-run on Linux bare metal ahead of v0.1.0.</p>
-        <a href="https://github.com/hourwing/hourwing/blob/main/ROADMAP.md" data-zh="查看路线图">Read the roadmap</a>
+        <a href="/roadmap/" data-zh="查看完整进展与时间轴 →">Inspect verified progress &amp; timeline →</a>
       </details>
     </div>
   </section>

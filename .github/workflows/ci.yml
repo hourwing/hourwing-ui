@@ -32,6 +32,8 @@ jobs:
           node --check portal.js
           node --check evolution.js
           node --check console.js
+          node --check blog/blog.js
+          node --check roadmap/roadmap.js
           node test_console.cjs
       - name: Check dashboard and portal offline in Chrome
         run: |

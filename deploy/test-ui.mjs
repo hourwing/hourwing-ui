@@ -24,6 +24,7 @@ const assets = new Map([
   ['/blog/zh/building-hourwing-with-ai/', 'blog/zh/building-hourwing-with-ai/index.html'],
   ['/blog/churn-memory/', 'blog/churn-memory/index.html'], ['/blog/zh/churn-memory/', 'blog/zh/churn-memory/index.html'],
   ['/blog/blog.css', 'blog/blog.css'], ['/blog/blog.js', 'blog/blog.js'],
+  ['/roadmap/', 'roadmap/index.html'], ['/roadmap/roadmap.css', 'roadmap/roadmap.css'], ['/roadmap/roadmap.js', 'roadmap/roadmap.js'],
   ['/bench/', 'index.html'], ['/bench/evolution.js', 'evolution.js'], ['/bench/live.css', 'live.css'],
 ]);
 const browser = await chromium.launch({ executablePath: process.env.HOURWING_CHROMIUM });
@@ -131,7 +132,8 @@ try {
   await page.locator('#modes').waitFor();
   assert.ok(await page.locator('#site-filings').isHidden());
   assert.equal(evolutionRequests, 0, 'Homepage must not fetch /bench/api/evolution');
-  const publicNavPaths = ['/', '/blog/'];
+  const publicNavPaths = ['/', '/roadmap/', '/blog/'];
+  const publicZhNavPaths = ['/', '/roadmap/', '/blog/zh/'];
   const consolePaths = ['/', '/bench/', '/console/', '/blog/', '/grafana/'];
   const nav = page.locator('header nav');
   assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicNavPaths);
@@ -150,7 +152,7 @@ try {
   for (const staleClaim of ['240885db', '5.87', '10.4×', '0-refusal', 'ten million']) {
     assert.ok(!faqText.includes(staleClaim), 'Stale FAQ claim should be removed: ' + staleClaim);
   }
-  assert.equal(await page.locator('.faq a[href="https://github.com/hourwing/hourwing/blob/main/ROADMAP.md"]').count(), 2);
+  assert.equal(await page.locator('.faq a[href="/roadmap/"]').count(), 2);
   assert.equal(await page.locator('#ack-code').textContent(), 'HTTP 204');
   assert.equal(await page.locator('.pillars .pillar').count(), 3, 'Homepage must explain Hourwing in three pillars');
   assert.equal(await page.locator('a[data-blog-post="churn-memory"]').getAttribute('href'), '/blog/churn-memory/');
@@ -159,7 +161,7 @@ try {
   assert.equal(await page.locator('#architecture').getAttribute('data-state'), 'refused');
   await page.locator('#lang-toggle').click();
   assert.equal(await page.locator('a[data-blog-post="churn-memory"]').getAttribute('href'), '/blog/zh/churn-memory/');
-  assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), ['/', '/blog/zh/']);
+  assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicZhNavPaths);
   assert.equal(await heroBlogCta.getAttribute('href'), '/blog/zh/');
   assert.equal(await heroBlogCta.textContent(), '阅读博客');
   assert.deepEqual(await page.locator('#modes h2').allTextContents(), ['单机版', '集群版']);
@@ -360,7 +362,7 @@ try {
   await page.locator('.tools .lang-btn').click();
   await page.waitForURL(origin + '/blog/zh/building-hourwing-with-ai/');
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
-  assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), ['/', '/blog/zh/']);
+  assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicZhNavPaths);
   assert.equal(await page.locator('aside.blog-sidebar a.sidebar-post.is-active[aria-current="page"]').getAttribute('href'),
     '/blog/zh/building-hourwing-with-ai/');
   assert.equal(await page.locator('.series-bar a[href="/blog/zh/#engineering-log"]').count(), 1);
@@ -381,7 +383,7 @@ try {
     '/blog/zh/churn-memory/');
   await page.locator('aside.blog-sidebar a.sidebar-overview-link[href="/blog/zh/"]').click();
   await page.waitForURL(origin + '/blog/zh/');
-  assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), ['/', '/blog/zh/']);
+  assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicZhNavPaths);
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
   // Test interactive collection filtering on ZH /blog/zh/
   assert.equal(await page.locator('.entry-row:not([hidden])').count(), 2);
@@ -405,7 +407,7 @@ try {
   await page.waitForURL(origin + '/blog/zh/churn-memory/');
   await page.locator('#vis-bars .bar-row').first().waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
-  assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), ['/', '/blog/zh/']);
+  assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicZhNavPaths);
   assert.equal(await page.locator('.series-bar a[href="/blog/zh/#storage-internals"]').count(), 1);
   assert.equal(await page.locator('.article-pager a[href="/blog/zh/#storage-internals"]').count(), 1);
   assert.equal(await page.locator('.article-pager .pager-card.is-upcoming').count(), 1);
@@ -455,6 +457,7 @@ try {
   await page.setViewportSize({ width: 1440, height: 900 });
   const alignedPages = [
     { path: '/', ready: '#modes', outer: 'main .wrap', kind: 'home' },
+    { path: '/roadmap/', ready: '#timeline-list .tl-item', outer: 'main .rm-wrap', kind: 'roadmap' },
     { path: '/blog/', ready: '.entry-row', outer: '.blog-shell', kind: 'index' },
     { path: '/blog/zh/', ready: '.entry-row', outer: '.blog-shell', kind: 'index' },
     { path: '/blog/building-hourwing-with-ai/', ready: '#workflow-viz', outer: '.article-shell', kind: 'article' },
@@ -508,7 +511,35 @@ try {
     assert.ok(Math.abs(geom.footer.right - geom.header.right) <= 1,
       `.site-footer right (${geom.footer.right}) != .header-inner right (${geom.header.right}) on ${spec.path}`);
 
-    if (spec.kind === 'index') {
+    if (spec.kind === 'roadmap') {
+      assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicNavPaths);
+      assert.equal(await page.locator('#horizon-track .horizon-node').count(), 5);
+      assert.equal(await page.locator('#capabilities-grid .cap-card').count(), 6);
+      assert.equal(await page.locator('#timeline-list .tl-item').count(), 12);
+      assert.equal(await page.locator('#horizon-cards .stage-card').count(), 5);
+      assert.equal(await page.locator('#timeline-list .tl-item').first().getAttribute('data-date'), '2026-12-28');
+      assert.equal(await page.locator('#timeline-list .tl-item').last().getAttribute('data-date'), '2026-11-09');
+      assert.equal(await page.locator('#timeline-count').textContent(), 'Showing 12 of 12 milestones');
+      for (const [cat, expected] of [['durability', 3], ['scale', 4], ['promql', 3], ['governance', 2], ['all', 12]]) {
+        await page.locator(`#timeline-filters button[data-category="${cat}"]`).click();
+        assert.equal(await page.locator('#timeline-list .tl-item').count(), expected);
+        assert.equal(await page.locator('#timeline-count').textContent(), `Showing ${expected} of 12 milestones`);
+      }
+      await page.locator('#timeline-sort-btn').click();
+      assert.equal(await page.locator('#timeline-sort-btn').getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('#timeline-list .tl-item').first().getAttribute('data-date'), '2026-11-09');
+      assert.equal(await page.locator('#timeline-list .tl-item').last().getAttribute('data-date'), '2026-12-28');
+      await page.locator('#lang-toggle').click();
+      assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
+      assert.equal(await page.locator('#roadmap-title').textContent(), '公开记录每一步进展与实测证据');
+      assert.equal(await page.locator('#timeline-count').textContent(), '显示 12 / 12 个里程碑');
+      assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicZhNavPaths);
+      assert.equal(await page.locator('#timeline-list .tl-item').first().getAttribute('data-date'), '2026-11-09');
+      await page.locator('#lang-toggle').click();
+      assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+      await page.locator('#timeline-sort-btn').click();
+      assert.equal(await page.locator('#timeline-list .tl-item').first().getAttribute('data-date'), '2026-12-28');
+    } else if (spec.kind === 'index') {
       assert.equal(await page.locator('aside.blog-sidebar .sidebar-post').count(), 0,
         'Blog index sidebar must not duplicate article list on ' + spec.path);
       assert.equal(await page.locator('aside.blog-sidebar .is-planned').count(), 0,
@@ -611,7 +642,7 @@ try {
     await page.setViewportSize({ width, height: width <= 400 ? 812 : 900 });
     for (const site of publicOrigins) {
       if (width === 375) continue;
-      for (const [path, ready] of [['/', '#modes'], ['/bench/', '#report'], ['/console/', '#coverage-tally strong']]) {
+      for (const [path, ready] of [['/', '#modes'], ['/roadmap/', '#timeline-list .tl-item'], ['/bench/', '#report'], ['/console/', '#coverage-tally strong']]) {
         await page.goto(site + path + '?lang=en');
         await page.locator(ready).first().waitFor();
         const filings = page.locator('.site-footer #site-filings');
@@ -658,7 +689,7 @@ try {
         }
       }
     }
-    for (const [path, ready] of [['/', '#modes'], ['/bench/', '#report'], ['/console/', '#coverage-tally strong'],
+    for (const [path, ready] of [['/', '#modes'], ['/roadmap/', '#timeline-list .tl-item'], ['/bench/', '#report'], ['/console/', '#coverage-tally strong'],
       ['/console/#query', '#query-tbody tr'], ['/console/#replicas', '.tablet-card'], ['/console/#governance', '#gov-churn-tbody tr'],
       ['/blog/', '.entry-row'], ['/blog/zh/', '.entry-row'],
       ['/blog/building-hourwing-with-ai/', '#workflow-viz'], ['/blog/zh/building-hourwing-with-ai/', '#workflow-viz'],
@@ -699,6 +730,7 @@ try {
     await zhPage.evaluate(() => localStorage.clear());
     for (const [path, ready, blogSel] of [
       ['/', '#modes', 'header nav a[data-blog-link]'],
+      ['/roadmap/', '#timeline-list .tl-item', 'header nav a[data-blog-link]'],
       ['/bench/', '#report', '#blog-link'],
       ['/console/', '#coverage-tally strong', 'header nav a[data-blog-link]'],
       ['/blog/', '.entry-row a.post-cta[href="/blog/churn-memory/"]', null],
@@ -723,6 +755,12 @@ try {
     assert.equal(await zhPage.locator('header nav a[data-blog-link]').textContent(), '博客');
     assert.equal(await zhPage.locator('.hero a.button[data-blog-link]').getAttribute('href'), '/blog/zh/');
     assert.equal(await zhPage.locator('.hero a.button[data-blog-link]').textContent(), '阅读博客');
+
+    await zhPage.goto(origin + '/roadmap/');
+    await zhPage.locator('#timeline-list .tl-item').first().waitFor();
+    assert.equal(await zhPage.locator('html').getAttribute('lang'), 'zh-CN');
+    assert.equal(await zhPage.locator('header nav a[data-blog-link]').getAttribute('href'), '/blog/zh/');
+    assert.equal(await zhPage.locator('header nav a[data-blog-link]').textContent(), '博客');
 
     await zhPage.goto(origin + '/blog/');
     await zhPage.waitForURL(origin + '/blog/zh/');
@@ -804,6 +842,25 @@ try {
     await zhPage.goto(origin + '/blog/zh/building-hourwing-with-ai/?lang=en#start');
     await zhPage.waitForURL(origin + '/blog/building-hourwing-with-ai/#start');
     assert.equal(await zhPage.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'en');
+
+    // 6. Explicit ?lang= on /roadmap/ persists preference and syncs across / and /blog/.
+    await zhPage.goto(origin + '/roadmap/?lang=zh');
+    await zhPage.locator('#timeline-list .tl-item').first().waitFor();
+    assert.equal(await zhPage.locator('html').getAttribute('lang'), 'zh-CN');
+    assert.equal(await zhPage.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'zh');
+    await zhPage.locator('header nav a[data-blog-link]').click();
+    await zhPage.waitForURL(origin + '/blog/zh/');
+    assert.equal(await zhPage.locator('html').getAttribute('lang'), 'zh-CN');
+    await zhPage.locator('header nav a[href="/roadmap/"]').click();
+    await zhPage.waitForURL(origin + '/roadmap/');
+    await zhPage.locator('#timeline-list .tl-item').first().waitFor();
+    assert.equal(await zhPage.locator('html').getAttribute('lang'), 'zh-CN');
+    await zhPage.locator('#lang-toggle').click();
+    assert.equal(await zhPage.locator('html').getAttribute('lang'), 'en');
+    await zhPage.locator('header nav a[href="/"]').click();
+    await zhPage.waitForURL(origin + '/');
+    await zhPage.locator('#modes').waitFor();
+    assert.equal(await zhPage.locator('html').getAttribute('lang'), 'en');
   } finally {
     await zhContext.close();
   }
