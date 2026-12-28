@@ -65,6 +65,12 @@ class ReleaseTest(unittest.TestCase):
         if b'href="/roadmap/"' in (root / "portal.html").read_bytes():
             for name in ("roadmap/index.html", "roadmap/roadmap.css", "roadmap/roadmap.js", "roadmap/data.json"):
                 self.assertEqual((self.stage / name).read_bytes(), (root / name).read_bytes())
+            import json
+            roadmap = json.loads((self.stage / "roadmap/data.json").read_text(encoding="utf-8"))
+            self.assertEqual(roadmap["schemaVersion"], 2)
+            self.assertEqual([m["id"] for m in roadmap["milestones"]], ["m1", "m2", "m3", "m4"])
+            self.assertEqual(len(roadmap["workstreams"]), 11)
+            self.assertEqual(len(roadmap["taskItems"]), 16)
         for path in self.stage.rglob("*"):
             if path.is_file():
                 name = path.relative_to(self.stage).as_posix()

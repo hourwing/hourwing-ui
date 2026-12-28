@@ -438,7 +438,7 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(blogSandbox.parseCollectionHash("#unknown-col", cols), null);
 }
 
-// Roadmap pure static projection (roadmap/data.json) & renderer helper unit tests
+// Roadmap unified 3-layer projection (Milestone -> Global Workstream -> TaskItem) unit tests
 {
   const roadmapSource = path.join(__dirname, "roadmap", "roadmap.js");
   const roadmapDataPath = path.join(__dirname, "roadmap", "data.json");
@@ -450,32 +450,60 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   };
   vm.runInNewContext(fs.readFileSync(roadmapSource, "utf8"), roadmapSandbox, { filename: roadmapSource });
 
-  // Validate pure static projection schema & editorial boundaries
+  // Validate schemaVersion: 2 unified M -> W -> I tree & editorial guardrails
   roadmapSandbox.validateRoadmapData(roadmapData);
-  assert.equal(roadmapData.schemaVersion, 1);
+  assert.equal(roadmapData.schemaVersion, 2);
   assert.equal(roadmapData.updatedAt, "2026-12-28");
-  assert.ok(!roadmapDataRaw.includes("33.3%"), "Milestone board must never convert 5/15 into a 33.3% release percentage");
+  assert.equal(roadmapData.currentRelease, "v0.1.0");
+  assert.equal(roadmapData.nextRelease, "v1.0.0");
+  assert.ok(!("milestoneBoard" in roadmapData), "Legacy milestoneBoard must be replaced by unified M->W->I tree");
+  assert.ok(!("maturity" in roadmapData), "Legacy maturity score model must be removed");
+  for (const forbidden of ["42/80", "42 / 80", "52.5%", "33.3%", "Both share the current integrated regression run"]) {
+    assert.ok(!roadmapDataRaw.includes(forbidden), `roadmap/data.json must not contain "${forbidden}"`);
+  }
 
-  // Validate 16 exact v0.1.0 milestone board cards (5 done + 0 in_progress + 10 up_next + 1 deferred excluded)
-  const boardSummary = roadmapSandbox.summarizeMilestoneBoard(roadmapData.milestoneBoard);
-  assert.equal(roadmapData.milestoneBoard.id, "v0.1.0-preview");
-  assert.equal(roadmapData.milestoneBoard.activeNote, null);
-  assert.equal(roadmapData.milestoneBoard.cards.length, 16);
-  assert.equal(boardSummary.activeTotal, 15);
-  assert.equal(boardSummary.doneCount, 5);
-  assert.equal(boardSummary.inProgressCount, 0);
-  assert.equal(boardSummary.upNextCount, 10);
-  assert.equal(boardSummary.deferredCount, 1);
+  // Validate 4 fixed milestones (NO duplicate M1)
+  assert.deepEqual(roadmapData.milestones.map(m => m.id), ["m1", "m2", "m3", "m4"]);
+  assert.equal(roadmapData.milestones[0].currentRelease, "v0.1.0");
+  assert.equal(roadmapData.milestones[0].nextRelease, "v1.0.0");
+
+  // Validate 11 stable Global Workstreams using English slugs
+  assert.equal(roadmapData.workstreams.length, 11);
   assert.deepEqual(
-    roadmapData.milestoneBoard.cards.map(c => `${c.id}:${c.status}`),
+    roadmapData.workstreams.map(w => w.id),
+    [
+      "high-cardinality",
+      "write-path",
+      "distributed-alerts",
+      "promql-query",
+      "cardinality-governance",
+      "cluster-resilience",
+      "tenant-isolation",
+      "release-delivery",
+      "cold-storage",
+      "entities-events",
+      "multi-signal",
+    ]
+  );
+
+  // Validate 16 TaskItems (5 done, 2 in_progress integrated regression, 8 up_next, 1 deferred excluded)
+  const delivery = roadmapSandbox.summarizeDelivery(roadmapData.taskItems, "v0.1.0");
+  assert.equal(roadmapData.taskItems.length, 16);
+  assert.equal(delivery.activeTotal, 15);
+  assert.equal(delivery.doneCount, 5);
+  assert.equal(delivery.inProgressCount, 2);
+  assert.equal(delivery.upNextCount, 8);
+  assert.equal(delivery.deferredCount, 1);
+  assert.deepEqual(
+    roadmapData.taskItems.map(i => `${i.id}:${i.status}`),
     [
       "alert-pushdown-check:done",
       "promql-replay:done",
       "console-compat:done",
       "series-key-storage:done",
       "rolling-restore:done",
-      "recovery-regression:up_next",
-      "preview-regression:up_next",
+      "recovery-regression:in_progress",
+      "preview-regression:in_progress",
       "history-window:up_next",
       "wal-validation:up_next",
       "scale-write-continuity:up_next",
@@ -488,197 +516,124 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
     ]
   );
 
-  // Validate progressHistory initial anchor & multi-point SVG curve builder (1h & 1d)
+  // Check active integrated-regression items have statusLabel and checklists that never inflate 15
+  const recoveryItem = roadmapData.taskItems.find(i => i.id === "recovery-regression");
+  const previewItem = roadmapData.taskItems.find(i => i.id === "preview-regression");
+  assert.equal(recoveryItem.statusLabelZh, "整合回归中");
+  assert.equal(recoveryItem.statusLabelEn, "Integrated regression");
+  assert.equal(recoveryItem.checklist.length, 3);
+  assert.equal(previewItem.statusLabelZh, "整合回归中");
+  assert.equal(previewItem.statusLabelEn, "Integrated regression");
+  assert.equal(previewItem.checklist.length, 3);
+
+  // Validate exact Workstream & Milestone rollups from the SAME taskItems array
+  const rollup = roadmapSandbox.rollupWorkstreams(
+    roadmapData.milestones, roadmapData.workstreams, roadmapData.taskItems, "v0.1.0"
+  );
+  assert.equal(rollup.perMilestone.length, 4);
+  assert.equal(rollup.perMilestone[0].milestone.id, "m1");
+  assert.equal(rollup.perMilestone[0].done, 5);
+  assert.equal(rollup.perMilestone[0].inProgress, 2);
+  assert.equal(rollup.perMilestone[0].upNext, 8);
+  assert.equal(rollup.perMilestone[0].activeTotal, 15);
+  assert.equal(rollup.perMilestone[0].deferred, 1);
+  // M1 shows 8 primary workstreams + 1 cross-milestone multi-signal reference without inflating activeTotal
+  assert.equal(rollup.perMilestone[0].rows.length, 9);
+  assert.equal(rollup.perMilestone[0].rows.filter(r => r.isCrossMilestone).length, 1);
+  assert.equal(rollup.perMilestone[0].rows[8].rollup.workstream.id, "multi-signal");
+  // M2, M3, M4 have zero active v0.1.0 items
+  assert.equal(rollup.perMilestone[1].activeTotal, 0);
+  assert.equal(rollup.perMilestone[2].activeTotal, 0);
+  assert.equal(rollup.perMilestone[3].activeTotal, 0);
+  // Spot-check workstream rollups
+  assert.equal(rollup.byWorkstream.get("cluster-resilience").activeTotal, 4);
+  assert.equal(rollup.byWorkstream.get("cluster-resilience").done, 1);
+  assert.equal(rollup.byWorkstream.get("cluster-resilience").inProgress, 1);
+  assert.equal(rollup.byWorkstream.get("release-delivery").activeTotal, 4);
+  assert.equal(rollup.byWorkstream.get("release-delivery").inProgress, 1);
+  assert.equal(rollup.byWorkstream.get("release-delivery").upNext, 3);
+  assert.equal(rollup.byWorkstream.get("tenant-isolation").activeTotal, 0);
+  assert.equal(rollup.byWorkstream.get("tenant-isolation").deferred, 1);
+
+  // Validate status & workstream filtering
+  assert.equal(roadmapSandbox.filterTaskItems(roadmapData.taskItems, { status: "all", workstreamId: "all", release: "v0.1.0" }).length, 15);
+  assert.equal(roadmapSandbox.filterTaskItems(roadmapData.taskItems, { status: "in_progress", workstreamId: "all", release: "v0.1.0" }).length, 2);
+  assert.equal(roadmapSandbox.filterTaskItems(roadmapData.taskItems, { status: "up_next", workstreamId: "all", release: "v0.1.0" }).length, 8);
+  assert.equal(roadmapSandbox.filterTaskItems(roadmapData.taskItems, { status: "all", workstreamId: "cluster-resilience", release: "v0.1.0" }).length, 4);
+  assert.equal(roadmapSandbox.filterTaskItems(roadmapData.taskItems, { status: "done", workstreamId: "cluster-resilience", release: "v0.1.0" }).length, 1);
+
+  // Validate TaskItem-only progressHistory (ZERO maturityScore/42/80; 2 real hourly points 16:00 & 17:00)
   assert.equal(roadmapData.progressHistory.timezone, "Asia/Shanghai");
-  assert.equal(roadmapData.progressHistory.hourly.length, 1);
+  assert.equal(roadmapData.progressHistory.hourly.length, 2);
   assert.equal(roadmapData.progressHistory.daily.length, 1);
-  assert.equal(roadmapData.progressHistory.hourly[0].ts, "2026-12-28T16:00+08:00");
-  assert.equal(roadmapData.progressHistory.hourly[0].milestoneDone, 5);
-  assert.equal(roadmapData.progressHistory.hourly[0].milestoneInProgress, 0);
-  assert.equal(roadmapData.progressHistory.hourly[0].milestoneUpNext, 10);
-  assert.equal(roadmapData.progressHistory.hourly[0].milestoneTotal, 15);
-  assert.equal(roadmapData.progressHistory.hourly[0].maturityScore, 42);
-  assert.equal(roadmapData.progressHistory.hourly[0].maturityMax, 80);
-  assert.equal(roadmapData.progressHistory.daily[0].date, "2026-12-28");
-  assert.equal(roadmapData.progressHistory.daily[0].milestoneDone, 5);
-  assert.equal(roadmapData.progressHistory.daily[0].milestoneInProgress, 0);
-  assert.equal(roadmapData.progressHistory.daily[0].milestoneUpNext, 10);
-  assert.equal(roadmapData.progressHistory.daily[0].milestoneTotal, 15);
-  assert.equal(roadmapData.progressHistory.daily[0].maturityScore, 42);
-  assert.equal(roadmapData.progressHistory.daily[0].maturityMax, 80);
+  assert.deepEqual(roadmapData.progressHistory.hourly[0], {
+    ts: "2026-12-28T16:00+08:00",
+    label: "12-28 16:00",
+    done: 5,
+    inProgress: 2,
+    upNext: 8,
+    total: 15,
+  });
+  assert.deepEqual(roadmapData.progressHistory.hourly[1], {
+    ts: "2026-12-28T17:00+08:00",
+    label: "12-28 17:00",
+    done: 5,
+    inProgress: 2,
+    upNext: 8,
+    total: 15,
+  });
+  assert.deepEqual(roadmapData.progressHistory.daily[0], {
+    date: "2026-12-28",
+    label: "12-28",
+    done: 5,
+    inProgress: 2,
+    upNext: 8,
+    total: 15,
+  });
+
+  const liveHourly = roadmapSandbox.buildProgressHistoryModel(roadmapData.progressHistory, "hourly");
+  assert.equal(liveHourly.isBaselineOnly, false);
+  assert.equal(liveHourly.points.length, 2);
+  assert.equal(liveHourly.deltaDone, 0);
+  assert.match(liveHourly.doneAreaPath, /^M .* Z$/);
 
   const dailyBaseline = roadmapSandbox.buildProgressHistoryModel(roadmapData.progressHistory, "daily");
   assert.equal(dailyBaseline.isBaselineOnly, true);
   assert.equal(dailyBaseline.points.length, 1);
-  assert.equal(dailyBaseline.milestoneAreaPath, "");
-
-  const hourlyBaseline = roadmapSandbox.buildProgressHistoryModel(roadmapData.progressHistory, "hourly");
-  assert.equal(hourlyBaseline.isBaselineOnly, true);
-  assert.equal(hourlyBaseline.points.length, 1);
-  assert.equal(hourlyBaseline.latest.label, "12-28 16:00");
+  assert.equal(dailyBaseline.doneAreaPath, "");
 
   const multiPointFixture = {
     timezone: "Asia/Shanghai",
     hourly: [
-      { ts: "2026-12-28T16:00+08:00", label: "12-28 16:00", milestoneDone: 5, milestoneInProgress: 2, milestoneUpNext: 8, milestoneTotal: 15, maturityScore: 42, maturityMax: 80 },
-      { ts: "2026-12-28T17:00+08:00", label: "12-28 17:00", milestoneDone: 6, milestoneInProgress: 2, milestoneUpNext: 7, milestoneTotal: 15, maturityScore: 43, maturityMax: 80 },
-      { ts: "2026-12-28T18:00+08:00", label: "12-28 18:00", milestoneDone: 7, milestoneInProgress: 1, milestoneUpNext: 7, milestoneTotal: 15, maturityScore: 44, maturityMax: 80 },
+      { ts: "2026-12-28T16:00+08:00", label: "12-28 16:00", done: 5, inProgress: 2, upNext: 8, total: 15 },
+      { ts: "2026-12-28T17:00+08:00", label: "12-28 17:00", done: 6, inProgress: 2, upNext: 7, total: 15 },
+      { ts: "2026-12-28T18:00+08:00", label: "12-28 18:00", done: 7, inProgress: 1, upNext: 7, total: 15 },
     ],
     daily: [
-      { date: "2026-12-28", label: "12-28", milestoneDone: 5, milestoneInProgress: 2, milestoneUpNext: 8, milestoneTotal: 15, maturityScore: 42, maturityMax: 80 },
-      { date: "2026-12-29", label: "12-29", milestoneDone: 8, milestoneInProgress: 2, milestoneUpNext: 5, milestoneTotal: 15, maturityScore: 45, maturityMax: 80 },
-      { date: "2026-12-30", label: "12-30", milestoneDone: 11, milestoneInProgress: 1, milestoneUpNext: 3, milestoneTotal: 15, maturityScore: 48, maturityMax: 80 },
+      { date: "2026-12-28", label: "12-28", done: 5, inProgress: 2, upNext: 8, total: 15 },
+      { date: "2026-12-29", label: "12-29", done: 8, inProgress: 2, upNext: 5, total: 15 },
+      { date: "2026-12-30", label: "12-30", done: 11, inProgress: 1, upNext: 3, total: 15 },
     ],
   };
   const multiHourly = roadmapSandbox.buildProgressHistoryModel(multiPointFixture, "hourly");
   assert.equal(multiHourly.isBaselineOnly, false);
   assert.equal(multiHourly.coords.length, 3);
   assert.equal(multiHourly.deltaDone, 2);
-  assert.equal(multiHourly.deltaScore, 2);
-  assert.match(multiHourly.milestoneAreaPath, /^M .* Z$/);
-  assert.equal(multiHourly.milestonePolyline.split(" ").length, 3);
-  assert.equal(multiHourly.maturityPolyline.split(" ").length, 3);
+  assert.match(multiHourly.doneAreaPath, /^M .* Z$/);
+  assert.equal(multiHourly.donePolyline.split(" ").length, 3);
+  assert.equal(multiHourly.inProgressPolyline.split(" ").length, 3);
 
   const multiDaily = roadmapSandbox.buildProgressHistoryModel(multiPointFixture, "daily");
   assert.equal(multiDaily.isBaselineOnly, false);
   assert.equal(multiDaily.coords.length, 3);
   assert.equal(multiDaily.deltaDone, 6);
-  assert.equal(multiDaily.deltaScore, 6);
 
-  // Validate middle-layer maturity model & bottom-layer 12-milestone timeline
-  const tracks = roadmapData.maturity.tracks;
-  const maturityMeta = roadmapData.maturity.meta;
+  // Validate 12 verified engineering timeline milestones tagged with valid workstreamId slugs
   const milestones = roadmapData.timeline;
-  const scoreLevels = vm.runInContext("SCORE_LEVELS", roadmapSandbox);
-  const baselines = roadmapData.maturity.baselineSnapshots;
-  assert.equal(tracks.length, 5);
-  assert.equal(scoreLevels.length, 5);
   assert.equal(milestones.length, 12);
-  assert.equal(baselines.length, 1);
-  assert.equal(baselines[0].id, "2026-12-28");
-  assert.equal(Object.keys(baselines[0].scores).length, 20);
-  assert.equal(Object.values(baselines[0].scores).reduce((a, b) => a + b, 0), 42);
-  assert.equal(roadmapSandbox.resolveBaselineSnapshot(baselines, "2026-12-28"), null);
   assert.equal(milestones[0].date, "2026-12-28");
   assert.equal(milestones[milestones.length - 1].date, "2026-11-09");
-
-  const summary = roadmapSandbox.summarizeMaturity(tracks);
-  assert.equal(summary.totalItems, 20);
-  assert.equal(summary.totalScore, 42);
-  assert.equal(summary.totalMax, 80);
-  assert.equal(summary.totalPctText, "52.5%");
-  assert.equal(summary.totalPrevScore, null);
-  assert.equal(summary.totalDelta, null);
-  assert.deepEqual(
-    Array.from(summary.perTrack, t => `${t.score}/${t.max}:${t.pctText}`),
-    ["27/32:84.4%", "6/16:37.5%", "3/8:37.5%", "6/12:50%", "0/12:0%"]
-  );
-  assert.ok(summary.perTrack.every(t => t.delta === null && t.deltaPct === 0));
-
-  // Verify multi-baseline snapshot comparison & dual-segment delta math
-  const syntheticEarlier = {
-    id: "2026-12-21",
-    date: "2026-12-21",
-    scores: {
-      ...baselines[0].scores,
-      "high-cardinality-memory": 2,
-      "s3-archival-tiered": 1,
-    },
-  };
-  const compared = roadmapSandbox.summarizeMaturity(tracks, syntheticEarlier);
-  assert.equal(compared.totalPrevScore, 40);
-  assert.equal(compared.totalDelta, 2);
-  assert.equal(compared.perTrack[0].delta, 1);
-  assert.equal(compared.perTrack[0].deltaPct, 3.125);
-  assert.equal(compared.perTrack[2].delta, 1);
-  assert.equal(compared.perTrack[2].deltaPct, 12.5);
-  assert.equal(compared.itemDeltas.get("high-cardinality-memory"), 1);
-  assert.equal(compared.itemDeltas.get("s3-archival-tiered"), 1);
-  assert.equal(compared.itemDeltas.get("write-path-wal"), 0);
-
-  // Verify bidirectional milestone <-> area mapping
-  const areaMap = roadmapSandbox.buildMilestoneAreaMap(tracks);
-  assert.equal(areaMap.get("m-2026-12-20").length, 1);
-  assert.equal(areaMap.get("m-2026-12-20")[0].itemId, "alert-pushdown");
-  assert.equal(areaMap.get("m-2026-12-15").length, 2);
-
-  // Verify 2026-12-28 dashboard filters, explicit activeNow state, & M4/null-date calibration
-  const dashFilters = vm.runInContext("DASHBOARD_FILTERS", roadmapSandbox);
-  assert.deepEqual(Array.from(dashFilters, f => f.id), ["all", "active-now", "recent-7d", "needs-attention"]);
-
-  const allItems = tracks.flatMap(t => t.items);
-  assert.ok(allItems.every(item => typeof item.activeNow === "boolean"),
-    "Every roadmap area must declare an explicit boolean activeNow field");
-
-  const allFiltered = roadmapSandbox.filterMaturityTracks(tracks, "all", maturityMeta);
-  assert.equal(allFiltered.tracks.length, 5);
-  assert.equal(allFiltered.matchedItems, 20);
-
-  const activeNow = roadmapSandbox.filterMaturityTracks(tracks, "active-now", maturityMeta);
-  assert.equal(activeNow.tracks.length, 0);
-  assert.equal(activeNow.matchedItems, 0);
-
-  const crashRecovery = tracks[0].items.find(item => item.id === "crash-recovery");
-  assert.equal(crashRecovery.score, 3);
-  assert.equal(crashRecovery.activeNow, false);
-  assert.equal(crashRecovery.activityKind, "engineering");
-  assert.equal(crashRecovery.activityLabel.en, "Needs re-check");
-  assert.equal(crashRecovery.activityLabel.zh, "待复核");
-
-  const previewReadiness = tracks[0].items.find(item => item.id === "preview-readiness");
-  assert.equal(previewReadiness.score, 3);
-  assert.equal(previewReadiness.activeNow, false);
-  assert.equal(previewReadiness.activityKind, "blocked");
-  assert.equal(previewReadiness.activityLabel.en, "Blocked");
-  assert.equal(previewReadiness.activityLabel.zh, "回归受阻");
-
-  const writePathWal = tracks[0].items.find(item => item.id === "write-path-wal");
-  assert.equal(writePathWal.score, 4);
-  assert.equal(writePathWal.activeNow, false);
-  assert.equal(writePathWal.activityLabel.en, "Targeted check done");
-  assert.equal(writePathWal.activityLabel.zh, "专项验证完成");
-
-  const recent7d = roadmapSandbox.filterMaturityTracks(tracks, "recent-7d", maturityMeta);
-  assert.equal(recent7d.tracks.length, 4);
-  assert.equal(recent7d.matchedItems, 16);
-  assert.ok(!recent7d.tracks.some(entry => entry.track.id === "m4-multi-signal"));
-
-  const needsAttn = roadmapSandbox.filterMaturityTracks(tracks, "needs-attention", maturityMeta);
-  assert.equal(needsAttn.tracks.length, 5);
-  assert.equal(needsAttn.matchedItems, 16);
-
-  const uiCopy = vm.runInContext("UI_COPY", roadmapSandbox);
-  assert.equal(
-    uiCopy.en.boardIdleNote(10),
-    "No verification runs are currently active; 10 items are queued in Up Next."
-  );
-  assert.equal(
-    uiCopy.zh.boardIdleNote(10),
-    "当前无正在执行的验证，10 项处于待验证队列中。"
-  );
-  assert.equal(
-    uiCopy.en.dashFilterStatus("active-now", 0, 20),
-    "Showing 0 of 20 areas · No active checks or regressions underway right now."
-  );
-  assert.equal(
-    uiCopy.zh.dashFilterStatus("active-now", 0, 20),
-    "显示 0 / 20 项 · 当前暂无正在执行的复核或回归。"
-  );
-  assert.equal(
-    uiCopy.zh.dashFilterStatus("needs-attention", 16, 20),
-    "显示 16 / 20 项 · 待推进列出尚未满分的能力；查看当前工作请切换「正在验证」或「近 7 天工程」（包含已验范围内的持续优化）。"
-  );
-  assert.equal(
-    uiCopy.en.dashFilterStatus("needs-attention", 16, 20),
-    "Showing 16 of 20 areas · Lists areas below 4/4; switch to “Active now” or “Active (7d)” to see current work, including ongoing optimization in verified areas."
-  );
-
-  assert.equal(tracks[4].updateKind, "design");
-  const crossProcess = tracks[1].items[3];
-  assert.equal(crossProcess.updatedAt, null);
-  assert.equal(crossProcess.activityKind, "none");
-  const tenantIsolation = tracks[0].items[4];
-  assert.equal(tenantIsolation.activityKind, "blocked");
+  assert.ok(milestones.every(m => rollup.byWorkstream.has(m.workstreamId)));
 
   const asc = roadmapSandbox.filterAndSortMilestones(milestones, "all", "asc");
   assert.equal(asc.length, 12);

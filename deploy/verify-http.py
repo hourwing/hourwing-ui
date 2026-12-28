@@ -150,6 +150,13 @@ def verify_static(http):
             elif name.endswith(".json"):
                 require(headers.get_content_type() == "application/json", f"Wrong roadmap JSON MIME: {route}")
                 require(headers.get("Content-Security-Policy") == STRICT_CSP, f"Roadmap JSON CSP mismatch: {route}")
+                data = json.loads(content.decode("utf-8"))
+                require(data.get("schemaVersion") == 2, f"Unexpected roadmap schemaVersion: {data.get('schemaVersion')}")
+                require([m.get("id") for m in data.get("milestones", [])] == ["m1", "m2", "m3", "m4"],
+                        "Roadmap milestones must be fixed m1..m4 without duplicate M1")
+                require(len(data.get("workstreams", [])) == 11, "Expected 11 global workstreams")
+                require(len(data.get("taskItems", [])) == 16, "Expected 16 taskItems")
+                require("maturity" not in data and "milestoneBoard" not in data, "Legacy roadmap keys must be removed")
     redirect(http, "/graph?g0.expr=up", "/query?g0.expr=up", 302)
     html = (STATIC_UI / "index.html").read_bytes()
     require(b"<title>Prometheus" in html and b"/user/index.html" in html, "Original Prometheus UI or Consoles link missing")

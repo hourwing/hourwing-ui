@@ -514,220 +514,138 @@ try {
 
     if (spec.kind === 'roadmap') {
       assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicNavPaths);
-      // Layer 1: Top v0.1.0 Current Milestone Board loaded from /roadmap/data.json
+
+      // Guardrail check: ZERO disconnected 42/80, 52.5%, 33.3%, 0%, 100%, or stale joint-run phrasing in live UI
+      const pageBodyText = await page.locator('main').textContent();
+      for (const forbidden of ['42/80', '42 / 80', '52.5%', '33.3%', 'Both share the current integrated regression run']) {
+        assert.ok(!pageBodyText.includes(forbidden), `Roadmap live UI must not contain "${forbidden}"`);
+      }
+
+      // Band 1 (#delivery-view): v0.1.0 Delivery Board loaded from schemaVersion 2 /roadmap/data.json
       assert.equal(await page.locator('#roadmap-load-error').isHidden(), true);
+      assert.equal(await page.locator('#board-kicker').textContent(), 'CURRENT RELEASE · v0.1.0 DEVELOPER PREVIEW');
       assert.equal(await page.locator('#board-done-count').textContent(), '5 / 15 completed');
-      assert.equal(await page.locator('#board-tally').textContent(), '0 in progress · 10 up next · 5 completed');
+      assert.equal(await page.locator('#board-tally').textContent(), '2 in progress · 8 up next · 5 completed');
       assert.equal(await page.locator('#board-deferred-tally').textContent(), '1 deferred (excluded)');
-      const boardText = await page.locator('#milestone-board').textContent();
-      assert.ok(!boardText.includes('33.3%'), 'Milestone board must never display 33.3% pass-rate');
-      assert.ok(!boardText.includes('Both share the current integrated regression run.'),
-        'Stale joint-run activeNote must not render when in_progress === 0');
       assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect').count(), 15);
       assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-done').count(), 5);
-      assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-in-progress').count(), 0);
-      assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-up-next').count(), 10);
-      assert.equal(await page.locator('#milestone-board [data-card-id]').count(), 16);
-      assert.ok(await page.locator('#board-active-band').isVisible(),
-        'Row A should render a calm idle status strip when in_progress === 0');
+      assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-in-progress').count(), 2);
+      assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-up-next').count(), 8);
+      assert.equal(await page.locator('#delivery-view [data-item-id]').count(), 16);
+
+      // Active Now Spotlight: both items in same-build integrated regression (no pass verdict yet)
+      assert.equal(await page.locator('#board-active-band').getAttribute('data-state'), 'active');
+      assert.equal(await page.locator('#board-active-band .board-band-title').textContent(), 'Active Now · 2 in progress');
+      assert.equal(await page.locator('#board-active-band .board-band-note').textContent(),
+        'Both items share the current same-build integrated regression (no pass verdict yet).');
+      assert.equal(await page.locator('#board-active-band [data-status="in_progress"]').count(), 2);
+      assert.equal(await page.locator('#board-active-band [data-item-id="recovery-regression"] .board-status-chip').textContent(), 'Integrated regression');
+      assert.equal(await page.locator('#board-active-band [data-item-id="preview-regression"] .board-status-chip').textContent(), 'Integrated regression');
+      assert.equal(await page.locator('#board-active-band [data-item-id="recovery-regression"] .board-check-item').count(), 3);
+      assert.equal(await page.locator('#board-active-band [data-item-id="preview-regression"] .board-check-item').count(), 3);
+      assert.equal(await page.locator('#board-split-band [data-status="done"]').count(), 5);
+      assert.equal(await page.locator('#board-split-band [data-status="up_next"]').count(), 8);
+      assert.equal(await page.locator('#board-deferred-strip [data-item-id="tenant-isolation-check"][data-status="deferred"]').count(), 1);
+      assert.match(await page.locator('#board-scope-note').textContent(), /dates on Up Next items are not ETAs/i);
+
+      // Verify calm idle state when in_progress === 0 (via offline preview handle, then reset)
+      await page.evaluate(() => {
+        const items = [
+          { id: 'alert-pushdown-check', milestoneId: 'm1', workstreamId: 'distributed-alerts', targetRelease: 'v0.1.0', type: 'test', status: 'done', updatedAt: '2026-12-23', titleEn: 'Alert', titleZh: '告警', noteEn: 'Done', noteZh: '完成', evidenceLinks: [] },
+          { id: 'history-window', milestoneId: 'm1', workstreamId: 'high-cardinality', targetRelease: 'v0.1.0', type: 'test', status: 'up_next', updatedAt: '2026-12-28', titleEn: 'History', titleZh: '历史', noteEn: 'Queued', noteZh: '待验证', evidenceLinks: [] },
+        ];
+        window.__hourwingRoadmap.previewTaskItems(items);
+      });
       assert.equal(await page.locator('#board-active-band').getAttribute('data-state'), 'idle');
       assert.equal(await page.locator('#board-active-band .board-band-title').textContent(), 'Active Now · 0 in progress');
-      assert.equal(await page.locator('#board-active-band .board-idle-note').textContent(),
-        'No verification runs are currently active; 10 items are queued in Up Next.');
-      assert.equal(await page.locator('#board-active-band .board-active-grid').count(), 0);
-      assert.equal(await page.locator('#board-active-band .board-band-note').count(), 0);
-      assert.equal(await page.locator('#board-active-band [data-status="in_progress"]').count(), 0);
-      assert.equal(await page.locator('#board-split-band [data-status="done"]').count(), 5);
-      assert.equal(await page.locator('#board-split-band [data-status="up_next"]').count(), 10);
-      assert.equal(await page.locator('#board-deferred-strip [data-card-id="tenant-isolation-check"][data-status="deferred"]').count(), 1);
-      assert.match(await page.locator('#board-scope-note').textContent(), /dates on Up Next cards are not ETAs/i);
+      await page.evaluate(() => window.__hourwingRoadmap.resetTaskItems());
+      assert.equal(await page.locator('#board-active-band').getAttribute('data-state'), 'active');
 
-      // Layer 1b: Calm 1h / 1d Progress History strip (baseline anchor + multi-point fixture rendering)
+      // Band 1 Filter Controls: status pills + workstream selector
+      await page.locator('#delivery-status-filters button[data-status-filter="in_progress"]').click();
+      assert.equal(await page.locator('#board-filtered-band').isVisible(), true);
+      assert.equal(await page.locator('#board-filtered-band [data-item-id]').count(), 2);
+      await page.locator('#delivery-status-filters button[data-status-filter="done"]').click();
+      assert.equal(await page.locator('#board-filtered-band [data-item-id]').count(), 5);
+      await page.locator('#delivery-clear-filter').click();
+      assert.equal(await page.locator('#board-filtered-band').isHidden(), true);
+      assert.equal(await page.locator('#board-split-band').isVisible(), true);
+
+      // Band 1b: TaskItem-only 1h / 1d Progress History SVG panel (1d baseline + 2 real 1h snapshots + multi-point fixture)
       assert.equal(await page.locator('#history-granularity button[data-history-granularity="daily"]').getAttribute('aria-pressed'), 'true');
-      assert.equal(await page.locator('#history-chart svg.history-svg circle.history-dot-milestone').count(), 1);
+      assert.equal(await page.locator('#history-chart svg.history-svg circle.history-dot-done').count(), 1);
       assert.equal(await page.locator('#history-chart svg.history-svg polyline').count(), 0,
-        'Single baseline snapshot must not fabricate polyline segments');
-      assert.match(await page.locator('#history-note').textContent(), /Baseline snapshot recorded at 2026-12-28 16:00 \(UTC\+8\)/);
+        'Single daily baseline snapshot must not fabricate polyline segments');
+      assert.match(await page.locator('#history-note').textContent(), /Baseline snapshot recorded at 2026-12-28 17:00 \(UTC\+8\)/);
       await page.locator('#history-granularity button[data-history-granularity="hourly"]').click();
       assert.equal(await page.locator('#history-granularity button[data-history-granularity="hourly"]').getAttribute('aria-pressed'), 'true');
       assert.equal(await page.locator('#history-chart').getAttribute('data-granularity'), 'hourly');
-      assert.equal(await page.locator('#history-chart svg.history-svg text.history-axis-label').last().textContent(), '12-28 16:00');
-      // Multi-point progressHistory verification (>= 3 hourly & daily points, without mutating data.json)
+      assert.equal(await page.locator('#history-chart svg.history-svg circle.history-dot-done').count(), 2);
+      assert.equal(await page.locator('#history-chart svg.history-svg polyline.history-line-done').count(), 1);
+      assert.equal(await page.locator('#history-chart svg.history-svg text.history-axis-label').last().textContent(), '12-28 17:00');
+      assert.match(await page.locator('#history-note').textContent(), /2 hourly \(1h\) snapshots.*5 \/ 15 completed \(±0\), 2 in progress, 8 up next/);
       await page.evaluate(() => {
         window.__hourwingRoadmap.previewProgressHistory({
           timezone: 'Asia/Shanghai',
           hourly: [
-            { ts: '2026-12-28T16:00+08:00', label: '12-28 16:00', milestoneDone: 5, milestoneInProgress: 2, milestoneUpNext: 8, milestoneTotal: 15, maturityScore: 42, maturityMax: 80 },
-            { ts: '2026-12-28T17:00+08:00', label: '12-28 17:00', milestoneDone: 6, milestoneInProgress: 2, milestoneUpNext: 7, milestoneTotal: 15, maturityScore: 43, maturityMax: 80 },
-            { ts: '2026-12-28T18:00+08:00', label: '12-28 18:00', milestoneDone: 7, milestoneInProgress: 1, milestoneUpNext: 7, milestoneTotal: 15, maturityScore: 44, maturityMax: 80 },
+            { ts: '2026-12-28T16:00+08:00', label: '12-28 16:00', done: 5, inProgress: 2, upNext: 8, total: 15 },
+            { ts: '2026-12-28T17:00+08:00', label: '12-28 17:00', done: 6, inProgress: 2, upNext: 7, total: 15 },
+            { ts: '2026-12-28T18:00+08:00', label: '12-28 18:00', done: 7, inProgress: 1, upNext: 7, total: 15 },
           ],
           daily: [
-            { date: '2026-12-28', label: '12-28', milestoneDone: 5, milestoneInProgress: 2, milestoneUpNext: 8, milestoneTotal: 15, maturityScore: 42, maturityMax: 80 },
-            { date: '2026-12-29', label: '12-29', milestoneDone: 8, milestoneInProgress: 2, milestoneUpNext: 5, milestoneTotal: 15, maturityScore: 45, maturityMax: 80 },
-            { date: '2026-12-30', label: '12-30', milestoneDone: 11, milestoneInProgress: 1, milestoneUpNext: 3, milestoneTotal: 15, maturityScore: 48, maturityMax: 80 },
+            { date: '2026-12-28', label: '12-28', done: 5, inProgress: 2, upNext: 8, total: 15 },
+            { date: '2026-12-29', label: '12-29', done: 8, inProgress: 2, upNext: 5, total: 15 },
+            { date: '2026-12-30', label: '12-30', done: 11, inProgress: 1, upNext: 3, total: 15 },
           ],
         });
       });
-      assert.equal(await page.locator('#history-chart svg.history-svg polyline.history-line-milestone').count(), 1);
-      assert.equal(await page.locator('#history-chart svg.history-svg polyline.history-line-maturity').count(), 1);
-      assert.equal(await page.locator('#history-chart svg.history-svg path.history-area-milestone').count(), 1);
-      assert.equal(await page.locator('#history-chart svg.history-svg circle.history-dot-milestone').count(), 3);
+      assert.equal(await page.locator('#history-chart svg.history-svg polyline.history-line-done').count(), 1);
+      assert.equal(await page.locator('#history-chart svg.history-svg polyline.history-line-in-progress').count(), 1);
+      assert.equal(await page.locator('#history-chart svg.history-svg path.history-area-done').count(), 1);
+      assert.equal(await page.locator('#history-chart svg.history-svg circle.history-dot-done').count(), 3);
       assert.match(await page.locator('#history-note').textContent(), /3 hourly \(1h\) snapshots.*7 \/ 15 completed \(\+2\)/);
       await page.locator('#history-granularity button[data-history-granularity="daily"]').click();
       assert.equal(await page.locator('#history-chart').getAttribute('data-granularity'), 'daily');
-      assert.equal(await page.locator('#history-chart svg.history-svg polyline.history-line-milestone').count(), 1);
-      assert.equal(await page.locator('#history-chart svg.history-svg circle.history-dot-milestone').count(), 3);
       assert.match(await page.locator('#history-note').textContent(), /3 daily \(1d\) snapshots.*11 \/ 15 completed \(\+6\)/);
       await page.evaluate(() => window.__hourwingRoadmap.resetProgressHistory());
       assert.equal(await page.locator('#history-chart svg.history-svg polyline').count(), 0);
-      assert.equal(await page.locator('#history-chart svg.history-svg circle.history-dot-milestone').count(), 1);
 
-      assert.equal(await page.locator('#maturity-pct').textContent(), '52.5%');
-      assert.equal(await page.locator('#maturity-fraction').textContent(), '42 / 80');
-      assert.match(await page.locator('#maturity-caveat-pill').textContent(), /Engineering maturity estimate/);
-      assert.match(await page.locator('#maturity-panel-sub').textContent(), /^Latest activity 2026-12-28/);
-      assert.equal(await page.locator('#maturity-tracks details.track-row').count(), 5);
-      assert.equal(await page.locator('#maturity-tracks details.track-row .subitem-row').count(), 20);
-      assert.equal(await page.locator('#maturity-tracks details.track-row[open]').count(), 0);
-      assert.equal(await page.locator('#maturity-tracks svg.m-bar rect.m-bar-fill').count(), 5);
-      assert.equal(await page.locator('#maturity-tracks svg.m-bar rect.m-bar-delta').count(), 0,
-        'First baseline snapshot must not show fake score delta segments');
-      assert.equal(await page.locator('#maturity-tracks .track-delta-chip').count(), 0,
-        'First baseline snapshot must not show fake score delta chips');
-      assert.ok(await page.locator('#maturity-total-delta').isHidden(),
-        'First baseline snapshot must hide total score delta');
-      assert.match(await page.locator('#baseline-control .baseline-pill').textContent(),
-        /2026-12-28 initial/);
-      assert.equal(await page.locator('#maturity-tracks details[data-track="m4-multi-signal"] .track-updated').textContent(),
-        '12-28 · Design update');
-      assert.equal(await page.locator('#maturity-tracks details[data-track="m1-production"] .subitem-row[data-activity-kind="none"] .subitem-date').textContent(),
-        'No updates yet');
-      assert.equal(await page.locator('#maturity-tracks details[data-track="m1-preview"] .subitem-row[data-area-id="tenant-isolation"] .activity-tag').textContent(),
-        'Validation blocked');
-      assert.equal(await page.locator('#maturity-tracks details[data-track="m1-preview"] .subitem-row[data-area-id="preview-readiness"][data-activity-kind="blocked"] .activity-tag').textContent(),
-        'Blocked');
-      assert.equal(await page.locator('#maturity-summary-table').count(), 0,
-        'Duplicate 6-row summary table below dashboard must be removed');
-      assert.equal(await page.locator('#maturity-rubric .rubric-item').count(), 5);
-
-      // Multi-baseline delta comparison infrastructure verification (zero fake deltas on live 1-snapshot state)
-      await page.evaluate(() => {
-        const current = window.__hourwingRoadmap.getSnapshots()[0];
-        const prior = {
-          id: '2026-12-21',
-          date: '2026-12-21',
-          label: { en: '2026-12-21 (Prior)', zh: '2026-12-21（上期）' },
-          scores: { ...current.scores, 'high-cardinality-memory': 2, 's3-archival-tiered': 1 },
-        };
-        window.__hourwingRoadmap.previewSnapshots([prior, current]);
-      });
-      assert.equal(await page.locator('#baseline-compare-select').count(), 1);
-      assert.ok(await page.locator('#maturity-total-delta').isVisible());
-      assert.match(await page.locator('#maturity-total-delta').textContent(), /^\+2 \(\+2\.5%\)$/);
-      assert.equal(await page.locator('#maturity-tracks svg.m-bar rect.m-bar-delta').count(), 2,
-        'Dual-segment delta SVG bars must render for the 2 tracks with score gains');
-      assert.equal(await page.locator('#maturity-tracks .track-delta-chip').count(), 2);
-      await page.locator('#baseline-compare-select').selectOption('none');
-      assert.ok(await page.locator('#maturity-total-delta').isHidden());
-      assert.equal(await page.locator('#maturity-tracks svg.m-bar rect.m-bar-delta').count(), 0);
-      await page.evaluate(() => window.__hourwingRoadmap.resetSnapshots());
-      assert.equal(await page.locator('#baseline-compare-select').count(), 0);
-      assert.ok(await page.locator('#maturity-total-delta').isHidden());
-      assert.equal(await page.locator('#maturity-tracks svg.m-bar rect.m-bar-delta').count(), 0);
-
-      // Dashboard quick filter bar: All 20 -> Active now 0 -> Active (7d) 16 -> Open (<4/4) 16 -> All 20
-      assert.equal(await page.locator('#dashboard-filters button[data-dash-filter]').count(), 4);
+      // Band 2 (#product-view): 4 fixed Milestones (NO duplicate M1) -> 11 Global Workstreams
+      assert.equal(await page.locator('#product-milestones details.milestone-block').count(), 4);
       assert.deepEqual(
-        await page.locator('#dashboard-filters button[data-dash-filter]').evaluateAll(btns => btns.map(b => b.dataset.dashFilter)),
-        ['all', 'active-now', 'recent-7d', 'needs-attention']
+        await page.locator('#product-milestones details.milestone-block').evaluateAll(els => els.map(el => el.dataset.milestone)),
+        ['m1', 'm2', 'm3', 'm4']
       );
-      assert.ok(await page.locator('#dashboard-filter-status').isHidden());
-      await page.locator('#dashboard-filters button[data-dash-filter="active-now"]').click();
-      assert.equal(await page.locator('#dashboard-filters button[data-dash-filter="active-now"]').getAttribute('aria-pressed'), 'true');
-      assert.equal(await page.locator('#dashboard-filters button[data-dash-filter="active-now"] .dash-filter-count').textContent(), '0');
-      assert.equal(await page.locator('#maturity-tracks details.track-row').count(), 0);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row').count(), 0);
-      assert.ok(await page.locator('#maturity-tracks .maturity-empty').isVisible());
-      assert.match(await page.locator('#maturity-tracks .maturity-empty').textContent(),
-        /No areas have active verification runs right now/);
-      assert.equal(await page.locator('#toggle-all-tracks').isDisabled(), true);
-      assert.equal(
-        await page.locator('#dashboard-filter-status').textContent(),
-        'Showing 0 of 20 areas · No active checks or regressions underway right now.'
-      );
+      assert.equal(await page.locator('#product-milestones details[data-milestone="m1"]').evaluate(el => el.open), true);
+      assert.equal(await page.locator('#product-milestones li.ws-row[data-cross-milestone="false"]').count(), 11);
+      assert.equal(await page.locator('#product-milestones li.ws-row[data-cross-milestone="true"]').count(), 1);
+      assert.equal(await page.locator('#product-milestones details[data-milestone="m1"] .ms-rollup-count').textContent(),
+        '5 / 15 completed · 2 in progress');
+      // Empty workstreams show "No active items in v0.1.0" and NEVER "0%" or "100%"
+      for (const emptyWs of ['tenant-isolation', 'cold-storage', 'entities-events', 'multi-signal']) {
+        const wsText = await page.locator(`#ws-${emptyWs}`).textContent();
+        assert.ok(wsText.includes('No active items in v0.1.0'), `Empty workstream ${emptyWs} must show honest empty label`);
+        assert.ok(!/\b(?:0|100)%/.test(wsText), `Empty workstream ${emptyWs} must never show 0% or 100%`);
+      }
 
-      await page.locator('#dashboard-filters button[data-dash-filter="recent-7d"]').click();
-      assert.equal(await page.locator('#dashboard-filters button[data-dash-filter="recent-7d"]').getAttribute('aria-pressed'), 'true');
-      assert.equal(await page.locator('#toggle-all-tracks').isDisabled(), false);
-      assert.equal(await page.locator('#maturity-tracks details.track-row').count(), 4);
-      assert.equal(await page.locator('#maturity-tracks details.track-row[open]').count(), 4);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row').count(), 16);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"][data-score="4"][data-active-now="false"]').count(), 1);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"] .activity-tag').textContent(), 'Targeted check done');
-      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"] .subitem-summary').textContent(),
-        /Series-key compression passed single-host checks/);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"][data-score="3"][data-active-now="false"]').count(), 1);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"] .activity-tag').textContent(), 'Needs re-check');
-      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"] .subitem-summary').textContent(),
-        /Primary failover passed in this run, while expansion writes and node drain still had failures/);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="preview-readiness"][data-score="3"][data-active-now="false"][data-activity-kind="blocked"]').count(), 1);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="preview-readiness"] .activity-tag').textContent(), 'Blocked');
-      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="preview-readiness"] .subitem-summary').textContent(),
-        /Full parallel regression on the integrated build did not pass/);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-activity-kind="design"]').count(), 0);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-activity-kind="none"]').count(), 0);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-activity-kind="blocked"]').count(), 2);
-      assert.match(await page.locator('#dashboard-filter-status').textContent(), /Showing 16 of 20 areas/);
+      // Bidirectional navigation: Band 2 View items ↑ -> filters Band 1 to that workstream; Band 1 workstream link -> highlights Band 2
+      await page.locator('#ws-cluster-resilience button.ws-view-btn').click();
+      assert.equal(await page.locator('#delivery-workstream-select').inputValue(), 'cluster-resilience');
+      assert.equal(await page.locator('#board-filtered-band [data-item-id]').count(), 4);
+      await page.locator('#board-filtered-band [data-item-id="rolling-restore"] a.board-card-ws-link').click();
+      assert.equal(await page.locator('#ws-cluster-resilience.is-highlighted').count(), 1);
+      await page.locator('#delivery-clear-filter').click();
 
-      await page.locator('#dashboard-filters button[data-dash-filter="needs-attention"]').click();
-      assert.equal(await page.locator('#maturity-tracks details.track-row').count(), 5);
-      assert.equal(await page.locator('#maturity-tracks details.track-row[open]').count(), 5);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row').count(), 16);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-score="4"]').count(), 0);
-      assert.equal(
-        await page.locator('#dashboard-filter-status').textContent(),
-        'Showing 16 of 20 areas · Lists areas below 4/4; switch to “Active now” or “Active (7d)” to see current work, including ongoing optimization in verified areas.'
-      );
+      // Expand/collapse all milestones & Timeline -> Product Workstream jump auto-opens collapsed milestone
+      await page.locator('#toggle-all-milestones').click();
+      assert.equal(await page.locator('#product-milestones details.milestone-block[open]').count(), 0);
+      await page.locator('#m-2026-12-20 a.tl-back-link[data-ws-target="distributed-alerts"]').click();
+      assert.equal(await page.locator('#product-milestones details[data-milestone="m1"]').evaluate(el => el.open), true);
+      assert.equal(await page.locator('#ws-distributed-alerts.is-highlighted').count(), 1);
+      await page.locator('#toggle-all-milestones').click();
+      assert.equal(await page.locator('#product-milestones details.milestone-block[open]').count(), 4);
 
-      await page.locator('#dashboard-filters button[data-dash-filter="all"]').click();
-      assert.equal(await page.locator('#maturity-tracks details.track-row').count(), 5);
-      assert.equal(await page.locator('#maturity-tracks details.track-row[open]').count(), 0);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row').count(), 20);
-      assert.ok(await page.locator('#dashboard-filter-status').isHidden());
-
-      // Bidirectional Dashboard <-> Timeline jump and highlight linking
-      const m1Row = page.locator('#maturity-tracks details[data-track="m1-preview"]');
-      await m1Row.locator('summary').click();
-      assert.equal(await m1Row.evaluate(el => el.open), true);
-      await page.locator('#timeline-filters button[data-category="durability"]').click();
-      assert.equal(await page.locator('#timeline-list .tl-item').count(), 3);
-      await m1Row.locator('a.subitem-tl-link[data-timeline-target="m-2026-12-20"]').click();
-      assert.equal(await page.locator('#timeline-list .tl-item').count(), 12,
-        'Jumping to a filtered-out milestone must reset timeline category to all');
-      assert.equal(await page.locator('#m-2026-12-20.is-highlighted').count(), 1,
-        'Target timeline milestone must receive .is-highlighted class');
-      await m1Row.locator('summary').click();
-      assert.equal(await m1Row.evaluate(el => el.open), false);
-      // Reverse jump: Timeline card -> auto-opens parent track and highlights target sub-item
-      await page.locator('#m-2026-12-20 a.tl-back-link[data-area-target="alert-pushdown"]').click();
-      assert.equal(await m1Row.evaluate(el => el.open), true,
-        'Timeline reverse link must auto-open collapsed parent track');
-      assert.equal(await page.locator('#area-alert-pushdown.is-highlighted').count(), 1,
-        'Target dashboard sub-item must receive .is-highlighted class');
-      await m1Row.locator('summary').click();
-
-      const m2Row = page.locator('#maturity-tracks details[data-track="m2-cold-storage"]');
-      await m2Row.locator('summary').click();
-      assert.equal(await m2Row.evaluate(el => el.open), true);
-      assert.equal(await m2Row.locator('.subitem-row').count(), 2);
-      // Expand all / Collapse all toggles all 5 tracks
-      await page.locator('#toggle-all-tracks').click();
-      assert.equal(await page.locator('#maturity-tracks details.track-row[open]').count(), 5);
-      assert.equal(await page.locator('#toggle-all-tracks').getAttribute('aria-expanded'), 'true');
-      await page.locator('#toggle-all-tracks').click();
-      assert.equal(await page.locator('#maturity-tracks details.track-row[open]').count(), 0);
-      assert.equal(await page.locator('#toggle-all-tracks').getAttribute('aria-expanded'), 'false');
-      // Timeline milestones, filters, and sort toggle
+      // Band 3 (#timeline): 12 milestones, filters, and sort toggle
       assert.equal(await page.locator('#timeline-list .tl-item').count(), 12);
       assert.equal(await page.locator('#timeline-list .tl-item').first().getAttribute('data-date'), '2026-12-28');
       assert.equal(await page.locator('#timeline-list .tl-item').last().getAttribute('data-date'), '2026-11-09');
@@ -740,78 +658,34 @@ try {
       await page.locator('#timeline-sort-btn').click();
       assert.equal(await page.locator('#timeline-sort-btn').getAttribute('aria-pressed'), 'true');
       assert.equal(await page.locator('#timeline-list .tl-item').first().getAttribute('data-date'), '2026-11-09');
-      assert.equal(await page.locator('#timeline-list .tl-item').last().getAttribute('data-date'), '2026-12-28');
-      // Language toggle updates BOTH maturity dashboard (dates/tags/summaries) and timeline & persists preference
-      await m2Row.locator('summary').click();
+
+      // Language toggle updates ALL 3 bands cleanly & persists preference
       await page.locator('#lang-toggle').click();
       assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
       assert.equal(await page.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'zh');
       assert.equal(await page.locator('#roadmap-title').textContent(), '产品进展与演进路线');
       assert.equal(await page.locator('#board-done-count').textContent(), '已完成 5 / 15 项');
-      assert.equal(await page.locator('#board-tally').textContent(), '进行中 0 · 待验证 10 · 已完成 5');
+      assert.equal(await page.locator('#board-tally').textContent(), '进行中 2 · 待验证 8 · 已完成 5');
       assert.equal(await page.locator('#board-deferred-tally').textContent(), '另 1 项延期不计分母');
-      assert.equal(await page.locator('#board-active-band .board-band-title').textContent(), '此刻进行中 · 0 项');
-      assert.equal(await page.locator('#board-active-band .board-idle-note').textContent(),
-        '当前无正在执行的验证，10 项处于待验证队列中。');
-      const boardTextZh = await page.locator('#milestone-board').textContent();
-      assert.ok(!boardTextZh.includes('33.3%'));
-      assert.ok(!boardTextZh.includes('两张进行中共用同一轮整合回归'));
-      assert.match(await page.locator('#history-note').textContent(), /首期快照记录于 2026-12-28 16:00（北京时间）/);
-      assert.match(await page.locator('#board-scope-note').textContent(), /日期为完成日或最近实质更新日/);
-      assert.equal(await page.locator('#maturity-pct').textContent(), '52.5%');
-      assert.equal(await page.locator('#maturity-fraction').textContent(), '42 / 80 分');
-      assert.match(await page.locator('#maturity-caveat-pill').textContent(), /研发阶段估计/);
-      assert.match(await page.locator('#maturity-panel-sub').textContent(), /^最近动态 2026-12-28/);
-      assert.match(await page.locator('#baseline-control .baseline-pill').textContent(), /2026-12-28 首期/);
-      assert.equal(await page.locator('#maturity-tracks details[data-track="m4-multi-signal"] .track-updated').textContent(),
-        '12-28 · 仅设计');
-      assert.equal(await page.locator('#maturity-tracks details[data-track="m1-production"] .subitem-row[data-activity-kind="none"] .subitem-date').textContent(),
-        '暂无更新');
-      assert.equal(await page.locator('#maturity-tracks details[data-track="m1-preview"] .subitem-row[data-area-id="tenant-isolation"] .activity-tag').textContent(),
-        '验证受阻');
-      assert.equal(await page.locator('#maturity-tracks details[data-track="m1-preview"] .subitem-row[data-area-id="preview-readiness"] .activity-tag').textContent(),
-        '回归受阻');
-      assert.equal(await page.locator('#maturity-tracks details[data-track="m2-cold-storage"]').evaluate(el => el.open), true);
-      assert.match(await page.locator('#maturity-tracks details[data-track="m2-cold-storage"] .track-name').textContent(), /M2 · 冷存储与规模/);
-      assert.match(await page.locator('#maturity-tracks details[data-track="m2-cold-storage"] .subitem-name').first().textContent(), /归档恢复/);
-      assert.match(await page.locator('#maturity-tracks details[data-track="m2-cold-storage"] .subitem-summary').first().textContent(), /离线规划/);
-      // Verify ZH Active now 0 empty state, crash-recovery Needs re-check, preview-readiness Blocked, & write-path-wal Targeted check done
-      await page.locator('#dashboard-filters button[data-dash-filter="active-now"]').click();
-      assert.equal(await page.locator('#maturity-tracks .subitem-row').count(), 0);
-      assert.ok(await page.locator('#maturity-tracks .maturity-empty').isVisible());
-      assert.match(await page.locator('#maturity-tracks .maturity-empty').textContent(),
-        /当前暂无正在执行的验证项/);
-      assert.equal(
-        await page.locator('#dashboard-filter-status').textContent(),
-        '显示 0 / 20 项 · 当前暂无正在执行的复核或回归。'
-      );
-      await page.locator('#dashboard-filters button[data-dash-filter="recent-7d"]').click();
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"][data-active-now="false"]').count(), 1);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"] .activity-tag').textContent(), '专项验证完成');
-      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="write-path-wal"] .subitem-summary').textContent(),
-        /序列键压缩已完成单机对照/);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"][data-active-now="false"]').count(), 1);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"] .activity-tag').textContent(), '待复核');
-      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="crash-recovery"] .subitem-summary').textContent(),
-        /主节点故障切换场景本轮通过，扩容写入和节点疏散仍有失败/);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="preview-readiness"][data-active-now="false"][data-activity-kind="blocked"]').count(), 1);
-      assert.equal(await page.locator('#maturity-tracks .subitem-row[data-area-id="preview-readiness"] .activity-tag').textContent(), '回归受阻');
-      assert.match(await page.locator('#maturity-tracks .subitem-row[data-area-id="preview-readiness"] .subitem-summary').textContent(),
-        /整合版完整并行回归未通过/);
-      await page.locator('#dashboard-filters button[data-dash-filter="needs-attention"]').click();
-      assert.equal(
-        await page.locator('#dashboard-filter-status').textContent(),
-        '显示 16 / 20 项 · 待推进列出尚未满分的能力；查看当前工作请切换「正在验证」或「近 7 天工程」（包含已验范围内的持续优化）。'
-      );
-      await page.locator('#dashboard-filters button[data-dash-filter="all"]').click();
+      assert.equal(await page.locator('#board-active-band .board-band-title').textContent(), '此刻进行中 · 2 项');
+      assert.equal(await page.locator('#board-active-band .board-band-note').textContent(), '两项共用本轮同版整合回归（尚无通过结论）。');
+      assert.equal(await page.locator('#board-active-band [data-item-id="recovery-regression"] .board-status-chip').textContent(), '整合回归中');
+      assert.equal(await page.locator('#board-active-band [data-item-id="preview-regression"] .board-status-chip').textContent(), '整合回归中');
+      const mainZh = await page.locator('main').textContent();
+      for (const forbidden of ['42/80', '42 / 80', '52.5%', '33.3%']) {
+        assert.ok(!mainZh.includes(forbidden), `ZH Roadmap UI must not contain "${forbidden}"`);
+      }
+      assert.match(await page.locator('#history-note').textContent(), /首期快照记录于 2026-12-28 17:00（北京时间）/);
+      assert.equal(await page.locator('#product-milestones details[data-milestone="m1"] .ms-rollup-count').textContent(), '已完成 5 / 15 · 进行中 2');
+      for (const emptyWs of ['tenant-isolation', 'cold-storage', 'entities-events', 'multi-signal']) {
+        assert.ok((await page.locator(`#ws-${emptyWs}`).textContent()).includes('暂无本期任务'));
+      }
       assert.equal(await page.locator('#timeline-count').textContent(), '显示 12 / 12 个里程碑');
       assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicZhNavPaths);
       assert.equal(await page.locator('.rm-crosslinks a[data-blog-link]').getAttribute('href'), '/blog/zh/');
-      assert.equal(await page.locator('#timeline-list .tl-item').first().getAttribute('data-date'), '2026-11-09');
       await page.locator('#lang-toggle').click();
       assert.equal(await page.locator('html').getAttribute('lang'), 'en');
       assert.equal(await page.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'en');
-      await m2Row.locator('summary').click();
       await page.locator('#timeline-sort-btn').click();
       assert.equal(await page.locator('#timeline-list .tl-item').first().getAttribute('data-date'), '2026-12-28');
     } else if (spec.kind === 'index') {

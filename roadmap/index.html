@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>Hourwing · Product Progress &amp; Roadmap</title>
-  <meta name="description" content="Current v0.1.0 Developer Preview milestone board, 5-track 20-area engineering maturity dashboard, and dated measured evidence timeline for Hourwing, an open-source time series database in Rust.">
+  <meta name="description" content="Unified Milestone, Global Workstream, and TaskItem progress view for Hourwing: v0.1.0 Developer Preview delivery board, M1–M4 product roadmap across 11 global workstreams, and dated measured evidence timeline.">
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
   <meta name="theme-color" content="#fafbf8">
   <meta property="og:title" content="Hourwing · Product Progress &amp; Roadmap">
-  <meta property="og:description" content="v0.1.0 milestone board, 5-track engineering maturity dashboard (20 equal-weight areas), and verified milestone evidence timeline for Hourwing.">
+  <meta property="og:description" content="Unified v0.1.0 Developer Preview delivery board, M1–M4 roadmap across 11 global workstreams, and verified evidence timeline for Hourwing.">
   <meta property="og:image" content="/brand/hourwing-og.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="/roadmap/roadmap.css">
@@ -34,7 +34,7 @@
 </header>
 
 <main>
-  <section id="milestone-board" class="rm-dashboard-section rm-board-section" aria-labelledby="roadmap-title">
+  <section id="delivery-view" class="rm-dashboard-section rm-delivery-section" aria-labelledby="roadmap-title">
     <div class="rm-wrap">
       <header class="rm-masthead">
         <div class="rm-eyebrow">
@@ -51,27 +51,38 @@
         <div class="board-head">
           <div class="board-head-top">
             <div class="board-title-group">
-              <p id="board-kicker" class="board-kicker" data-zh="当前里程碑 · v0.1.0 开发者预览版">CURRENT MILESTONE · v0.1.0 DEVELOPER PREVIEW</p>
+              <p id="board-kicker" class="board-kicker" data-zh="当前版本 · v0.1.0 开发者预览版">CURRENT RELEASE · v0.1.0 DEVELOPER PREVIEW</p>
               <div class="board-count-line">
-                <h2 id="board-heading" class="sr-only" data-zh="v0.1.0 开发者预览版里程碑看板">v0.1.0 Developer Preview Milestone Board</h2>
+                <h2 id="board-heading" class="sr-only" data-zh="v0.1.0 开发者预览版交付看板">v0.1.0 Developer Preview Delivery Board</h2>
                 <strong id="board-done-count" class="board-done-count">5 / 15 completed</strong>
-                <span id="board-tally" class="board-tally">0 in progress · 10 up next · 5 completed</span>
+                <span id="board-tally" class="board-tally">2 in progress · 8 up next · 5 completed</span>
                 <span id="board-deferred-tally" class="board-deferred-tally">1 deferred (excluded)</span>
               </div>
             </div>
             <div id="board-legend" class="board-legend" aria-hidden="true"></div>
           </div>
-          <div id="board-step-bar" class="board-step-bar" aria-label="Milestone card completion progress"></div>
+          <div id="board-step-bar" class="board-step-bar" aria-label="Release task item progress"></div>
+        </div>
+
+        <div class="board-filter-bar">
+          <div id="delivery-status-filters" class="status-filter-group" role="group" aria-label="Filter items by status"></div>
+          <div class="workstream-filter-wrap">
+            <label for="delivery-workstream-select" class="ws-select-label" data-zh="工作流">Workstream</label>
+            <select id="delivery-workstream-select" class="ws-select"></select>
+            <button id="delivery-clear-filter" type="button" class="clear-filter-btn" hidden></button>
+          </div>
         </div>
 
         <div id="board-active-band" class="board-active-band"></div>
 
         <div id="board-split-band" class="board-split-band"></div>
 
+        <div id="board-filtered-band" class="board-filtered-band" hidden></div>
+
         <div id="progress-history" class="board-history-band" aria-labelledby="history-heading">
           <div class="history-head">
             <div class="history-title-group">
-              <h3 id="history-heading" class="history-kicker" data-zh="历史进展曲线">PROGRESS HISTORY</h3>
+              <h3 id="history-heading" class="history-kicker" data-zh="历史进展曲线 · v0.1.0 任务项">PROGRESS HISTORY · v0.1.0 TASK ITEMS</h3>
               <div id="history-legend" class="history-legend"></div>
             </div>
             <div id="history-granularity" class="history-toggle" role="group" aria-label="History granularity"></div>
@@ -88,47 +99,27 @@
     </div>
   </section>
 
-  <section id="maturity" class="rm-section rm-maturity-section" aria-labelledby="maturity-section-heading">
+  <section id="product-view" class="rm-section rm-product-section" aria-labelledby="product-view-heading">
     <div class="rm-wrap">
       <header class="rm-section-head rm-section-head-compact">
-        <p class="rm-kicker" data-zh="全产品长期路线 · 5 个阶段 · 20 项能力">LONG-TERM ROADMAP · 5 TRACKS · 20 AREAS</p>
-        <h2 id="maturity-section-heading" data-zh="全产品工程成熟度与长期路线">Full-product engineering maturity &amp; long-term roadmap</h2>
+        <p class="rm-kicker" data-zh="全产品视角 · M1–M4 里程碑与 11 条工作流">PRODUCT ROADMAP · M1–M4 · 11 GLOBAL WORKSTREAMS</p>
+        <h2 id="product-view-heading" data-zh="全产品路线图（M1–M4）">Full Product Roadmap</h2>
+        <p class="rm-section-desc" data-zh="固定 4 个里程碑与 11 条全局工作流。当前 v0.1.0 执行计数直接汇总自上方交付看板；未来版本（v1.0.0 与 M2–M4）在拆分为已验证任务前仅展示阶段说明，不虚标百分比。">Four fixed milestones and eleven global workstreams. Current v0.1.0 execution counts roll up directly from Band 1 above; future releases (v1.0.0, M2–M4) show stage summaries until split into verified items.</p>
       </header>
 
-      <div class="maturity-panel" aria-labelledby="maturity-panel-title">
-        <div class="maturity-head">
-          <div class="maturity-score-group">
-            <div class="maturity-score-line">
-              <strong id="maturity-pct" class="maturity-pct">52.5%</strong>
-              <span id="maturity-fraction" class="maturity-fraction">42 / 80</span>
-              <span id="maturity-total-delta" class="total-delta-chip" hidden></span>
-            </div>
-            <span id="maturity-caveat-pill" class="maturity-caveat-pill" data-zh="研发阶段估计 · 非发版完成率">Engineering maturity estimate · Not a release gate</span>
+      <div class="product-panel" aria-labelledby="product-view-heading">
+        <div class="product-panel-head">
+          <div class="product-panel-meta">
+            <strong id="product-rollup-summary" class="product-rollup-summary"></strong>
+            <span id="product-release-path" class="product-release-path"></span>
           </div>
-
-          <div class="maturity-meta-group">
-            <div class="maturity-meta-copy">
-              <h3 id="maturity-panel-title" class="maturity-panel-title" data-zh="Hourwing · 全产品研发进度">Hourwing · Full Product Progress</h3>
-              <p id="maturity-panel-sub" class="maturity-panel-sub" data-zh="最近动态 2026-12-28 · 首期计分基线 · 点击任意阶段展开 20 项明细">Latest activity 2026-12-28 · Baseline snapshot · Click any track to inspect</p>
-            </div>
-            <button id="toggle-all-tracks" type="button" class="expand-all-btn" aria-expanded="false">Expand all</button>
-          </div>
+          <button id="toggle-all-milestones" type="button" class="expand-all-btn" aria-expanded="true">Collapse all</button>
         </div>
 
-        <div class="maturity-toolbar">
-          <div class="maturity-toolbar-row">
-            <div id="dashboard-filters" class="dash-filter-group" role="group" aria-label="Filter product areas"></div>
-            <div id="baseline-control" class="baseline-control"></div>
-          </div>
-          <span id="dashboard-filter-status" class="dash-filter-status" role="status" hidden></span>
-        </div>
+        <div id="product-milestones" class="product-milestones"></div>
 
-        <div id="maturity-tracks" class="maturity-tracks"></div>
-
-        <footer class="maturity-footer">
-          <div id="maturity-rubric" class="rubric-strip" aria-label="Scoring rubric"></div>
-          <p class="rubric-note" data-zh="以上百分比为研发阶段工程成熟度估计，不代表发版完成率或第三方认证；「项目内独验」指项目内未参与实现的独立会话复核，公开报告与项目内独验分别追踪，后续基线按日期递增记录、不篡改历史节点。推进顺序：先完成预览版收口，再推进 v1.0 独立多机验证，随后按依赖依次推进 M2 / M3 / M4。">Engineering maturity estimate only—not a release gate or third-party certification. Public reports and project-internal independent checks are tracked separately; future snapshots preserve history rather than rewriting past dates. Sequence: close Developer Preview first, then v1.0 multi-host validation, then M2 / M3 / M4 by dependency.</p>
-          <p class="rubric-note rubric-date-note" data-zh="日期记录具体工程事件（合入、回归、复核或设计提案），本身不代表重新验收或得分变动；首期计分基线不显示分数涨跌。">Activity dates mark concrete events (merges, regressions, reviews, or design proposals) and do not imply re-verification or score changes; this first scored baseline shows no score delta.</p>
+        <footer class="product-footer">
+          <p class="product-footer-note" data-zh="推进顺序：先收口 v0.1.0 开发者预览版，再在独立多机环境推进 v1.0.0 生产化验证与兼容策略，随后按依赖依次推进 M2 / M3 / M4。跨里程碑引用（如 M1 v1.0.0 跨进程运行诊断规划）与任务内排查子项均不计入当前 15 项分母。">Sequence: close v0.1.0 Developer Preview first, then advance v1.0.0 dedicated multi-host validation and compatibility policy, followed by M2 / M3 / M4 by dependency. Cross-milestone references (such as the M1 v1.0.0 runtime diagnostics plan) and per-item checklists never inflate the 15-item denominator.</p>
         </footer>
       </div>
     </div>
