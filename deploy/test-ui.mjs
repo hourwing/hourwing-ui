@@ -561,7 +561,9 @@ try {
           }
           for (const mid of ws.milestones) {
             const heading = page.locator('#product-milestones [data-milestone="' + mid + '"] [data-workstream="' + ws.id + '"] .ws-name');
-            assert.ok((await heading.textContent()).startsWith('[' + ws.code + '] '));
+            const side = mid === ws.primaryMilestone ? 'primaryName' : 'crossName';
+            const suffix = zh ? 'Zh' : 'En';
+            assert.equal(await heading.textContent(), '[' + ws.code + '] ' + (ws[side + suffix] || ws['name' + suffix]));
           }
         }
         for (const entry of source.timeline) {
@@ -616,17 +618,23 @@ try {
       assert.equal(await page.locator('#board-filtered-band').isHidden(), true);
       assert.equal(await page.locator('#board-split-band').isVisible(), true);
 
-      // Real history may contain gaps and can cross a date boundary.
+      // Count connected sequences, excluding isolated samples.
+      const lines = (series, step) => {
+        const gap = i => Date.parse(series[i].ts || series[i].date) - Date.parse(series[i - 1].ts || series[i - 1].date);
+        return series.filter((_, i) => i && gap(i) === step && (i === 1 || gap(i - 1) !== step)).length;
+      };
+      assert.equal(await page.locator('#history-chart').getAttribute('data-granularity'), 'hourly');
+      await page.locator('[data-history-granularity="daily"]').click();
       assert.equal(await page.locator('#history-granularity button[data-history-granularity="daily"]').getAttribute('aria-pressed'), 'true');
       assert.equal(await page.locator('#history-chart svg.history-svg circle.history-dot-done').count(), daily.length);
-      assert.equal(await page.locator('#history-chart svg.history-svg polyline').count(), daily.length > 1 ? 2 : 0);
+      assert.equal(await page.locator('#history-chart svg.history-svg polyline').count(), lines(daily, 86400000) * 2);
       const anchor = (hourly.at(-1).sampledAt || hourly.at(-1).ts).slice(0, 16).replace('T', ' ');
       if (daily.length === 1) assert.ok((await page.locator('#history-note').textContent()).includes(anchor));
       await page.locator('#history-granularity button[data-history-granularity="hourly"]').click();
       assert.equal(await page.locator('#history-granularity button[data-history-granularity="hourly"]').getAttribute('aria-pressed'), 'true');
       assert.equal(await page.locator('#history-chart').getAttribute('data-granularity'), 'hourly');
       assert.equal(await page.locator('#history-chart svg.history-svg circle.history-dot-done').count(), hourly.length);
-      assert.equal(await page.locator('#history-chart svg.history-svg polyline.history-line-done').count(), hourly.length > 1 ? 1 : 0);
+      assert.equal(await page.locator('#history-chart svg.history-svg polyline.history-line-done').count(), lines(hourly, 3600000));
       assert.equal(await page.locator('#history-chart svg.history-svg text.history-axis-label').last().textContent(), hourly.at(-1).label);
       if (hourly.length > 1) {
         const note = await page.locator('#history-note').textContent();
@@ -657,8 +665,52 @@ try {
       await page.locator('#history-granularity button[data-history-granularity="daily"]').click();
       assert.equal(await page.locator('#history-chart').getAttribute('data-granularity'), 'daily');
       assert.match(await page.locator('#history-note').textContent(), /3 daily \(1d\) snapshots.*11 \/ 15 completed \(\+6\)/);
+      // Empty, single and sparse ranges must never invent a trend or keep stale counts.
+      const range = async (a, b) => {
+        await page.locator('#history-start').fill(a);
+        await page.locator('#history-end').fill(b);
+        await page.locator('#history-range [type=submit]').click();
+      };
+      await range('2026-12-29T00:00', '2026-12-28T00:00');
+      assert.equal(await page.locator('#history-end').getAttribute('aria-invalid'), 'true');
+      await range('2026-12-29T00:00', '2026-12-29T23:59');
+      assert.equal(await page.locator('#history-chart circle.history-dot-done').count(), 1);
+      await page.locator('#history-prev').click();
+      assert.match(await page.locator('#history-point').textContent(), /2026-12-28/);
+      await page.locator('#history-next').click();
+      assert.match(await page.locator('#history-point').textContent(), /2026-12-29/);
+      await range('2026-12-31T00:00', '2026-12-31T23:59');
+      assert.equal(await page.locator('#history-legend').textContent(), '');
+      assert.equal(await page.locator('#history-point').textContent(), '');
+      await page.locator('#history-reset').click();
+      await page.locator('#history-chart').press('Home');
+      assert.match(await page.locator('#history-point').textContent(), /16:00/);
+      await page.locator('#history-chart').press('ArrowRight');
+      assert.match(await page.locator('#history-point').textContent(), /17:00/);
+      await page.evaluate(() => {
+        const rows = (n, step) => Array.from({ length: n }, (_, i) => {
+          const date = new Date(Date.UTC(2026, 10, 1) + step * i).toISOString().slice(0, 16);
+          return { done: i % 5, inProgress: 1, upNext: 14 - i % 5, total: 15,
+            label: date.slice(5,step === 3600000 ? 16 : 10).replace('T',' '),
+            ...(step === 3600000 ? { ts: date + '+08:00' } : { date: date.slice(0, 10) }) };
+        });
+        window.__hourwingRoadmap.previewProgressHistory({
+          hourly: rows(168,3600000).filter((_,i)=> i!==32), daily: rows(90,86400000)
+        });
+      });
+      assert.equal(await page.locator('#history-chart polyline').count(), 4);
+      await page.locator('[data-range="24"]').click();
+      assert.equal(await page.locator('#history-chart circle.history-dot-done').count(), 24);
+      await page.locator('[data-range="168"]').click();
+      assert.equal(await page.locator('#history-chart circle.history-dot-done').count(), 167);
+      await page.locator('[data-range="720"]').click();
+      assert.equal(await page.locator('#history-chart circle.history-dot-done').count(), 30);
+      await page.locator('[data-range="all"]').click();
+      assert.equal(await page.locator('#history-chart circle.history-dot-done').count(), 90);
+      await page.evaluate(() => window.__hourwingRoadmap.previewProgressHistory({hourly: [], daily: []}));
+      assert.equal(await page.locator('#history-chart svg').count(), 0);
       await page.evaluate(() => window.__hourwingRoadmap.resetProgressHistory());
-      assert.equal(await page.locator('#history-chart svg.history-svg polyline').count(), daily.length > 1 ? 2 : 0);
+      assert.equal(await page.locator('#history-chart svg.history-svg polyline').count(), lines(hourly, 3600000) * 2);
 
       // Band 2 (#product-view): 4 fixed Milestones (NO duplicate M1) -> 11 Global Workstreams
       assert.equal(await page.locator('#product-milestones details.milestone-block').count(), 4);
@@ -723,6 +775,7 @@ try {
       for (const forbidden of ['42/80', '42 / 80', '52.5%', '33.3%', '两项已分开独立排查不同失败路径']) {
         assert.ok(!mainZh.includes(forbidden), `ZH Roadmap UI must not contain "${forbidden}"`);
       }
+      await page.locator('[data-history-granularity="daily"]').click();
       if (daily.length === 1) assert.ok((await page.locator('#history-note').textContent()).includes(anchor));
       assert.equal(await page.locator('#product-milestones details[data-milestone="m1"] .ms-rollup-count').textContent(), `已完成 ${done} / ${total} · 进行中 ${running}`);
       for (const emptyWs of ['tenant-isolation', 'cold-storage', 'entities-events', 'multi-signal']) {

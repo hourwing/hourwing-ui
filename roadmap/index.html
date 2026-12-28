@@ -87,8 +87,32 @@
             </div>
             <div id="history-granularity" class="history-toggle" role="group" aria-label="History granularity"></div>
           </div>
-          <div id="history-chart" class="history-chart-wrap"></div>
-          <p id="history-note" class="history-note"></p>
+          <form id="history-range" class="history-range" novalidate>
+            <div class="history-presets">
+              <button type="button" data-range="24" data-zh="近 24 小时">24 hours</button>
+              <button type="button" data-range="168" data-zh="近 7 天">7 days</button>
+              <button type="button" data-range="720" data-zh="近 30 天">30 days</button>
+              <button type="button" data-range="all" data-zh="全部">All</button>
+            </div>
+            <div class="history-dates">
+              <label><span data-zh="从">From</span><input id="history-start" type="datetime-local" required></label>
+              <label><span data-zh="至">To</span><input id="history-end" type="datetime-local" required></label>
+              <button type="submit" class="range-apply" data-zh="应用">Apply</button>
+              <button type="button" id="history-reset" data-zh="重置">Reset</button>
+            </div>
+            <div class="history-paging">
+              <button type="button" id="history-prev" data-zh="‹ 上一段">‹ Earlier</button>
+              <button type="button" id="history-next" data-zh="下一段 ›">Later ›</button>
+            </div>
+          </form>
+          <p class="range-info" id="history-info"></p>
+          <div id="history-chart" class="history-chart-wrap" aria-describedby="history-info history-point"></div>
+          <div class="history-inspect" id="history-inspect">
+            <button type="button" id="point-prev" data-zh="‹ 上一点">‹ Prev</button>
+            <span id="history-point" aria-live="polite" aria-atomic="true"></span>
+            <button type="button" id="point-next" data-zh="下一点 ›">Next ›</button>
+          </div>
+          <p id="history-note" class="history-note" role="status"></p>
         </div>
 
         <footer class="board-footer">

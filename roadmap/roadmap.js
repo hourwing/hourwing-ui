@@ -150,8 +150,6 @@ const UI_COPY = {
     historyAria: "History granularity",
     historyDoneLegend: (done, total) => `Completed ${done} / ${total}`,
     historyInProgressLegend: count => `In progress ${count}`,
-    historyBaselineNote: ts =>
-      `Latest snapshot recorded at ${ts} (UTC+8). Tracks v0.1.0 task items only; hourly (1h) and daily (1d) points accumulate automatically from here.`,
     historyMultiNote: (count, gran, latest, deltaDone) => {
       const unit = gran === "hourly" ? "hourly (1h)" : "daily (1d)";
       const dStr = deltaDone === 0 ? "±0" : (deltaDone > 0 ? `+${deltaDone}` : String(deltaDone));
@@ -232,8 +230,6 @@ const UI_COPY = {
     historyAria: "历史曲线粒度",
     historyDoneLegend: (done, total) => `已完成 ${done} / ${total} 项`,
     historyInProgressLegend: count => `进行中 ${count} 项`,
-    historyBaselineNote: ts =>
-      `最近一次采样于 ${ts}（北京时间），仅追踪 v0.1.0 任务项；后续按小时（1h）与按天（1d）自动累积历史进展曲线。`,
     historyMultiNote: (count, gran, latest, deltaDone) => {
       const unit = gran === "hourly" ? "按小时（1h）" : "按天（1d）";
       const dStr = deltaDone === 0 ? "±0" : (deltaDone > 0 ? `+${deltaDone}` : String(deltaDone));
@@ -521,67 +517,77 @@ function rollupWorkstreams(milestones, workstreams, taskItems, currentRelease) {
   return { byWorkstream: wsMap, perMilestone };
 }
 
-function buildProgressHistoryModel(history, granularity) {
+const HOUR_MS = 3600000, DAY_MS = 24 * HOUR_MS;
+
+// The offset is explicit even if the visitor's browser is in another time zone.
+function beijingMinute(ms) {
+  return new Date(ms + 8 * HOUR_MS).toISOString().slice(0, 16);
+}
+function parseMinute(value) {
+  const ms = Date.parse(value + ":00+08:00");
+  return Number.isFinite(ms) && beijingMinute(ms) === value ? ms : NaN;
+}
+function bucketTime(pt) {
+  return Date.parse(pt.ts || pt.date + "T00:00+08:00");
+}
+function observationMinute(pt) {
+  return Math.floor((pt.sampledAt ? Date.parse(pt.sampledAt) : bucketTime(pt)) / 60000) * 60000;
+}
+function historySeries(history, unit) {
+  const points = history?.[unit] || [];
+  return unit === "hourly" ? points.slice(-168) : points;
+}
+function historyBounds(history, unit) {
+  const series = historySeries(history, unit);
+  if (!series.length) return null;
+  return [observationMinute(series[0]), observationMinute(series.at(-1))];
+}
+function shiftWindow(range, direction, bounds) {
+  if (!range || !bounds) return null;
+  const [a, b] = range;
+  const step = b - a + 60000;
+  const moved = [a + direction * step, b + direction * step];
+  if (direction < 0 ? a <= bounds[0] : b >= bounds[1]) return null;
+  return moved;
+}
+
+function buildProgressHistoryModel(history, granularity, range = null, width = 1160) {
   const gran = granularity === "hourly" ? "hourly" : "daily";
-  const points = Array.isArray(history?.[gran]) ? history[gran] : [];
-  const first = points.length > 0 ? points[0] : null;
-  const latest = points.length > 0 ? points[points.length - 1] : null;
-  const deltaDone = first && latest ? latest.done - first.done : 0;
-
-  const width = 1160;
-  const height = 104;
-  const padLeft = 36;
-  const padRight = 32;
-  const padTop = 14;
-  const padBottom = 24;
-  const plotW = width - padLeft - padRight;
-  const plotH = height - padTop - padBottom;
-
-  const coords = points.map((pt, idx) => {
-    const x = points.length <= 1
-      ? padLeft + plotW * 0.08
-      : padLeft + (plotW * idx) / (points.length - 1);
-    const denom = pt.total > 0 ? pt.total : 15;
-    const doneRatio = Math.max(0, Math.min(1, pt.done / denom));
-    const activeRatio = Math.max(0, Math.min(1, pt.inProgress / denom));
-    const yDone = padTop + plotH * (1 - doneRatio);
-    const yInProgress = padTop + plotH * (1 - activeRatio);
-    return {
-      point: pt,
-      x: Number(x.toFixed(2)),
-      yDone: Number(yDone.toFixed(2)),
-      yInProgress: Number(yInProgress.toFixed(2)),
-    };
+  const unit = gran === "hourly" ? HOUR_MS : DAY_MS;
+  const points = historySeries(history, gran).filter(pt => {
+    if (!range) return true;
+    const at = observationMinute(pt);
+    // Legacy daily records only identify a date, not a measured minute.
+    return at <= range[1] && at + (pt.date && !pt.sampledAt ? DAY_MS - 60000 : 0) >= range[0];
   });
-
-  const donePolyline = coords.map(c => `${c.x},${c.yDone}`).join(" ");
-  const inProgressPolyline = coords.map(c => `${c.x},${c.yInProgress}`).join(" ");
-  const baseY = padTop + plotH;
-  const doneAreaPath = coords.length >= 2
-    ? `M ${coords[0].x} ${baseY} ` +
-      coords.map(c => `L ${c.x} ${c.yDone}`).join(" ") +
-      ` L ${coords[coords.length - 1].x} ${baseY} Z`
-    : "";
-
-  return {
-    granularity: gran,
-    points,
-    first,
-    latest,
-    deltaDone,
-    isBaselineOnly: points.length <= 1,
-    width,
-    height,
-    padLeft,
-    padRight,
-    padTop,
-    padBottom,
-    baseY,
-    coords,
-    donePolyline,
-    inProgressPolyline,
-    doneAreaPath,
-  };
+  const first = points[0] || null, latest = points.at(-1) || null;
+  const deltaDone = first && latest ? latest.done - first.done : 0;
+  const height = 168, padLeft = 30, padRight = 15, padTop = 16, baseY = height - 30;
+  const plotW = width - padLeft - padRight;
+  const maxItems = points.reduce((n, p) => Math.max(n, p.total), 1);
+  const y = value => +(baseY - (baseY - padTop) * value / maxItems).toFixed(2);
+  const span = first ? bucketTime(latest) - bucketTime(first) : 0;
+  const groups = [];
+  let missing = 0;
+  const coords = points.map((point, i) => {
+    const t = bucketTime(point);
+    const x = padLeft + plotW * (span ? (t - bucketTime(first)) / span : 0.5);
+    const gap = i ? (t - bucketTime(points[i - 1])) / unit - 1 : 0;
+    if (!i || gap !== 0) groups.push([]);
+    missing += Math.max(0, gap);
+    const c = { point, x: +x.toFixed(2), yDone: y(point.done), yInProgress: y(point.inProgress) };
+    groups.at(-1).push(c);
+    return c;
+  });
+  const segments = groups.filter(g => g.length > 1).map(g => ({
+    donePolyline: g.map(c => c.x + "," + c.yDone).join(" "),
+    inProgressPolyline: g.map(c => c.x + "," + c.yInProgress).join(" "),
+    doneAreaPath: "M " + g[0].x + " " + baseY + " " + g.map(c => "L " + c.x + " " + c.yDone).join(" ") +
+      " L " + g.at(-1).x + " " + baseY + " Z",
+  }));
+  return { granularity: gran, points, first, latest, deltaDone, isBaselineOnly: points.length <= 1,
+    width, height, padLeft, padRight, padTop, baseY, coords, maxItems, missing, segments,
+    doneAreaPath: segments.map(s => s.doneAreaPath).join(" ") };
 }
 
 function filterAndSortMilestones(milestones, category, order) {
@@ -637,108 +643,41 @@ function makeStepBarSvg(doneCount, inProgressCount, upNextCount, compact = false
 }
 
 function makeHistoryChartSvg(model) {
-  const svg = svgEl("svg", {
-    class: "history-svg",
-    viewBox: `0 0 ${model.width} ${model.height}`,
-    role: "img",
-    "aria-hidden": "true",
-  });
-
-  const leftX = model.padLeft;
-  const rightX = model.width - model.padRight;
-  const topY = model.padTop;
-  const midY = Number((model.padTop + (model.baseY - model.padTop) / 2).toFixed(2));
-  const botY = model.baseY;
-
-  for (const y of [topY, midY, botY]) {
-    svg.append(svgEl("line", {
-      class: "history-grid-line",
-      x1: leftX,
-      y1: y,
-      x2: rightX,
-      y2: y,
-    }));
+  const { width, height, padLeft, padRight, padTop, baseY, maxItems, coords } = model;
+  const svg = svgEl("svg", { class: "history-svg", viewBox: "0 0 " + width + " " + height, "aria-hidden": "true" });
+  const text = (x, y, value, anchor) => {
+    const label = svgEl("text", { class: "history-axis-label", x, y, "text-anchor": anchor });
+    label.textContent = value;
+    svg.append(label);
+  };
+  for (const n of new Set([0, Math.round(maxItems / 3), Math.round(2 * maxItems / 3), maxItems])) {
+    const y = baseY - (baseY - padTop) * n / maxItems;
+    svg.append(svgEl("line", { class: "history-grid-line", x1: padLeft, x2: width - padRight, y1: y, y2: y }));
+    text(padLeft - 8, y + 4, n, "end");
   }
-
-  const maxItems = model.latest ? model.latest.total : 15;
-  const leftTop = svgEl("text", { class: "history-axis-label", x: leftX - 6, y: topY + 3, "text-anchor": "end" });
-  leftTop.textContent = String(maxItems);
-  const leftBot = svgEl("text", { class: "history-axis-label", x: leftX - 6, y: botY + 3, "text-anchor": "end" });
-  leftBot.textContent = "0";
-  svg.append(leftTop, leftBot);
-
-  if (model.coords.length === 0) {
-    return svg;
-  }
-
-  if (model.coords.length === 1) {
-    const c = model.coords[0];
-    svg.append(svgEl("line", {
-      class: "history-guide-line",
-      x1: c.x,
-      y1: topY,
-      x2: c.x,
-      y2: botY,
-    }));
+  for (const segment of model.segments) {
     svg.append(
-      svgEl("circle", { class: "history-dot-halo", cx: c.x, cy: c.yDone, r: 8 }),
-      svgEl("circle", { class: "history-dot-in-progress", cx: c.x, cy: c.yInProgress, r: 3.5 }),
-      svgEl("circle", { class: "history-dot-done", cx: c.x, cy: c.yDone, r: 4.5 })
+      svgEl("path", { class: "history-area-done", d: segment.doneAreaPath }),
+      svgEl("polyline", { class: "history-line-in-progress", points: segment.inProgressPolyline }),
+      svgEl("polyline", { class: "history-line-done", points: segment.donePolyline })
     );
-    const overlap = Math.abs(c.yDone - c.yInProgress) < 15;
-    const dY = overlap ? Math.min(c.yDone, c.yInProgress) - 3 : c.yDone + 3;
-    const aY = overlap ? Math.max(c.yDone, c.yInProgress) + 9 : c.yInProgress + 3;
-    const dText = svgEl("text", {
-      class: "history-point-label",
-      x: c.x + 14,
-      y: Number(dY.toFixed(2)),
-      "text-anchor": "start",
-    });
-    dText.textContent = `${c.point.done}/${c.point.total}`;
-    const aText = svgEl("text", {
-      class: "history-point-label-active",
-      x: c.x + 14,
-      y: Number(aY.toFixed(2)),
-      "text-anchor": "start",
-    });
-    aText.textContent = String(c.point.inProgress);
-    const xLabel = svgEl("text", {
-      class: "history-axis-label",
-      x: c.x,
-      y: model.height - 5,
-      "text-anchor": "middle",
-    });
-    xLabel.textContent = c.point.label || "";
-    svg.append(dText, aText, xLabel);
-    return svg;
   }
-
-  svg.append(
-    svgEl("path", { class: "history-area-done", d: model.doneAreaPath }),
-    svgEl("polyline", { class: "history-line-in-progress", points: model.inProgressPolyline }),
-    svgEl("polyline", { class: "history-line-done", points: model.donePolyline })
-  );
-
-  const labelStep = model.coords.length <= 7 ? 1 : Math.ceil(model.coords.length / 6);
-  model.coords.forEach((c, idx) => {
+  svg.append(svgEl("line", { class: "history-guide-line", y1: padTop, y2: baseY }));
+  const dense = coords.length > width / 12;
+  let lastX = -Infinity;
+  const end = coords.at(-1).x;
+  const labelSpace = model.granularity === "hourly" ? 95 : 60;
+  coords.forEach((c, i) => {
     svg.append(
-      svgEl("circle", { class: "history-dot-in-progress", cx: c.x, cy: c.yInProgress, r: 3 }),
-      svgEl("circle", { class: "history-dot-done", cx: c.x, cy: c.yDone, r: 3.8 })
+      svgEl("circle", { class: "history-dot-in-progress", cx: c.x, cy: c.yInProgress, r: dense ? 1.6 : 4 }),
+      svgEl("circle", { class: "history-dot-done", cx: c.x, cy: c.yDone, r: dense ? 2 : 4.7 })
     );
-    const isLast = idx === model.coords.length - 1;
-    if (idx === 0 || isLast || idx % labelStep === 0) {
-      const anchor = idx === 0 ? "start" : (isLast ? "end" : "middle");
-      const xLabel = svgEl("text", {
-        class: "history-axis-label",
-        x: c.x,
-        y: model.height - 5,
-        "text-anchor": anchor,
-      });
-      xLabel.textContent = c.point.label || "";
-      svg.append(xLabel);
+    const last = i === coords.length - 1;
+    if (i === 0 || last || (c.x - lastX >= labelSpace && end - c.x >= labelSpace * 1.5)) {
+      text(c.x, height - 7, c.point.label, coords.length === 1 ? "middle" : i === 0 ? "start" : last ? "end" : "middle");
+      lastX = c.x + (i === 0 ? labelSpace / 2 : 0);
     }
   });
-
   return svg;
 }
 
@@ -784,7 +723,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
   let activeProgressHistory = null;
   let activeStatusFilter = "all";
   let activeWorkstreamFilter = "all";
-  let activeHistoryGranularity = "daily";
+  let activeHistoryGranularity = "hourly";
   let activeCategory = "all";
   let sortOrder = "desc";
   const openMilestoneIds = new Set(["m1", "m2", "m3", "m4"]);
@@ -1167,65 +1106,193 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
     }
   }
 
+  const chart = byId("history-chart");
+  const dateInputs = ["history-start", "history-end"].map(byId);
+  let historyRange = null;
+  let preset = "all";
+  let model = null;
+  let selected = -1;
+
+  function selectPoint(index) {
+    if (!model?.points.length) return;
+    selected = Math.min(Math.max(0, index), model.points.length - 1);
+    const c = model.coords[selected];
+    const pt = c.point;
+    const stamp = formatSnapshotTimestamp(pt);
+    const when = !pt.sampledAt && pt.ts ? stamp + (lang === "zh" ? " 时段" : " bucket") : stamp;
+    const summary = lang === "zh"
+      ? when + " · 已完成 " + pt.done + " / " + pt.total + " · 进行中 " + pt.inProgress + " · 待验证 " + pt.upNext
+      : when + " · " + pt.done + " / " + pt.total + " completed · " + pt.inProgress + " in progress · " + pt.upNext + " up next";
+    byId("history-point").textContent = summary;
+    byId("point-prev").disabled = selected === 0;
+    byId("point-next").disabled = selected === model.points.length - 1;
+    chart.setAttribute("aria-valuenow", selected + 1);
+    chart.setAttribute("aria-valuetext", summary);
+    const line = chart.querySelector(".history-guide-line");
+    line.setAttribute("x1", c.x);
+    line.setAttribute("x2", c.x);
+    chart.querySelectorAll(".is-selected").forEach(n => n.classList.remove("is-selected"));
+    for (const name of ["done", "in-progress"]) {
+      chart.querySelectorAll(".history-dot-" + name)[selected].classList.add("is-selected");
+    }
+  }
+
   function renderProgressHistory() {
     if (!activeProgressHistory) return;
     const copy = UI_COPY[lang];
-    const model = buildProgressHistoryModel(activeProgressHistory, activeHistoryGranularity);
-
-    const toggleHost = byId("history-granularity");
-    if (toggleHost) {
-      toggleHost.setAttribute("aria-label", copy.historyAria);
-      const frag = document.createDocumentFragment();
-      for (const gran of HISTORY_GRANULARITIES) {
-        const btn = el("button", "history-toggle-btn", gran[lang]);
+    const zh = lang === "zh";
+    const unit = activeHistoryGranularity;
+    const bounds = historyBounds(activeProgressHistory, unit);
+    const windowRange = historyRange || bounds;
+    const width = Math.max(200, chart.clientWidth - 20);
+    model = buildProgressHistoryModel(activeProgressHistory, unit, historyRange, width);
+    const group = byId("history-granularity");
+    group.setAttribute("aria-label", copy.historyAria);
+    for (const gran of HISTORY_GRANULARITIES) {
+      let btn = group.querySelector('[data-history-granularity="' + gran.id + '"]');
+      if (!btn) {
+        btn = el("button", "history-toggle-btn");
         btn.type = "button";
         btn.dataset.historyGranularity = gran.id;
-        btn.setAttribute("aria-pressed", String(activeHistoryGranularity === gran.id));
         btn.addEventListener("click", () => {
-          if (activeHistoryGranularity === gran.id) return;
           activeHistoryGranularity = gran.id;
-          renderProgressHistory();
+          if (preset !== "custom") chooseRange(preset);
+          else renderProgressHistory();
         });
-        frag.append(btn);
+        group.append(btn);
       }
-      toggleHost.replaceChildren(frag);
+      btn.textContent = gran[lang];
+      btn.setAttribute("aria-pressed", String(unit === gran.id));
     }
-
-    const legendHost = byId("history-legend");
-    if (legendHost && model.latest) {
-      const doneItem = el("span", "history-legend-item");
-      doneItem.append(
-        el("span", "history-swatch-done"),
-        el("span", "", copy.historyDoneLegend(model.latest.done, model.latest.total))
-      );
-      const activeItem = el("span", "history-legend-item");
-      activeItem.append(
-        el("span", "history-swatch-in-progress"),
-        el("span", "", copy.historyInProgressLegend(model.latest.inProgress))
-      );
-      legendHost.replaceChildren(doneItem, activeItem);
+    document.querySelectorAll("[data-range]").forEach(btn => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.range === preset));
+    });
+    dateInputs.forEach((n, i) => {
+      n.value = windowRange ? beijingMinute(windowRange[i]) : "";
+      n.removeAttribute("aria-invalid");
+    });
+    byId("history-prev").disabled = !shiftWindow(windowRange, -1, bounds);
+    byId("history-next").disabled = !shiftWindow(windowRange, 1, bounds);
+    const dailyBounds = historyBounds(activeProgressHistory, "daily");
+    const info = [zh ? "北京时间" : "Beijing time (UTC+8)"];
+    if (bounds) info.push((zh ? "可用 " : "Available ") + bounds.map(t => beijingMinute(t).replace("T", " ")).join(" – "));
+    if (unit === "hourly") {
+      info.push(zh ? "最多保留 168 个小时点，较早记录请切换到按天" : "Latest 168 hourly points. Switch to 1d for earlier dates.");
+    } else {
+      info.push(zh ? "每天取最后一次实际采样" : "Last available observation per day.");
     }
-
-    const chartHost = byId("history-chart");
-    if (chartHost) {
-      chartHost.dataset.granularity = model.granularity;
-      chartHost.dataset.pointCount = String(model.points.length);
-      chartHost.replaceChildren(makeHistoryChartSvg(model));
+    if (unit === "hourly" && historyRange && dailyBounds && (!bounds || historyRange[0] < bounds[0] && dailyBounds[0] < bounds[0])) {
+      info.push(zh ? "区间超出小时记录" : "Range extends beyond hourly coverage.");
     }
-
-    const noteHost = byId("history-note");
-    if (noteHost) {
-      if (model.isBaselineOnly) {
-        const hourlyPts = Array.isArray(activeProgressHistory.hourly) ? activeProgressHistory.hourly : [];
-        const anchorPt = (hourlyPts.length > 0 ? hourlyPts[hourlyPts.length - 1] : null) || model.latest;
-        noteHost.textContent = copy.historyBaselineNote(formatSnapshotTimestamp(anchorPt));
-      } else {
-        noteHost.textContent = copy.historyMultiNote(
-          model.points.length, model.granularity, model.latest, model.deltaDone
-        );
-      }
+    byId("history-info").textContent = info.join(" · ");
+    byId("history-legend").replaceChildren();
+    chart.dataset.granularity = unit;
+    chart.dataset.pointCount = String(model.points.length);
+    byId("history-inspect").hidden = !model.latest;
+    const note = byId("history-note");
+    if (!model.latest) {
+      for (const key of ["role", "tabindex", "aria-label", "aria-valuemin", "aria-valuemax", "aria-valuenow", "aria-valuetext"]) chart.removeAttribute(key);
+      chart.replaceChildren(el("p", "history-empty", zh ? "此区间没有实测记录" : "No observations in this range"));
+      byId("history-point").textContent = "";
+      note.textContent = zh ? "请选择其他时间或切换粒度。" : "Choose another range or resolution.";
+      return;
     }
+    for (const [kind, value] of [["done", copy.historyDoneLegend(model.latest.done, model.latest.total)],
+                                  ["in-progress", copy.historyInProgressLegend(model.latest.inProgress)]]) {
+      const line = el("span", "history-legend-item");
+      line.append(el("span", "history-swatch-" + kind), el("span", "", value));
+      byId("history-legend").append(line);
+    }
+    chart.replaceChildren(makeHistoryChartSvg(model));
+    chart.setAttribute("role", "slider");
+    chart.tabIndex = 0;
+    chart.setAttribute("aria-label", zh ? "选取采样点，按左右方向键逐点查看" : "Inspect observations with left and right arrow keys");
+    chart.setAttribute("aria-valuemin", 1);
+    chart.setAttribute("aria-valuemax", model.points.length);
+    selectPoint(model.points.length - 1);
+    note.textContent = model.isBaselineOnly
+      ? (zh ? "区间内仅 1 个采样点，无法判断趋势。" : "Only one observation in this range. No trend is shown.") + " " + formatSnapshotTimestamp(model.latest)
+      : copy.historyMultiNote(model.points.length, unit, model.latest, model.deltaDone);
+    if (model.missing) note.textContent += zh
+      ? " 中间缺测 " + model.missing + (unit === "hourly" ? " 小时" : " 天") + "，断开显示。"
+      : " Gaps: " + model.missing + (unit === "hourly" ? " missing hours." : " missing days.");
   }
+
+  function chooseRange(key) {
+    preset = key;
+    historyRange = null;
+    if (key !== "all") {
+      const bounds = historyBounds(activeProgressHistory, activeHistoryGranularity);
+      if (bounds) {
+        const end = bounds[1];
+        const start = activeHistoryGranularity === "daily"
+          ? parseMinute(beijingMinute(end).slice(0, 10) + "T00:00") - (Number(key) / 24 - 1) * DAY_MS
+          : Math.floor(end / HOUR_MS) * HOUR_MS - (Number(key) - 1) * HOUR_MS;
+        historyRange = [start, end];
+      }
+    }
+    renderProgressHistory();
+  }
+
+  function resetHistory() {
+    activeHistoryGranularity = activeProgressHistory.hourly.length ? "hourly" : "daily";
+    chooseRange("all");
+  }
+  byId("history-reset").addEventListener("click", resetHistory);
+  document.querySelectorAll("[data-range]").forEach(btn => btn.addEventListener("click", () => {
+    if (btn.dataset.range === "720" && activeProgressHistory.daily.length) activeHistoryGranularity = "daily";
+    chooseRange(btn.dataset.range);
+  }));
+  byId("history-range").addEventListener("submit", event => {
+    event.preventDefault();
+    const range = dateInputs.map(n => parseMinute(n.value));
+    if (!range.every(Number.isFinite) || range[0] > range[1]) {
+      dateInputs.forEach(n => n.setAttribute("aria-invalid", "true"));
+      byId("history-note").textContent = lang === "zh"
+        ? "请完整填写起止时间，开始不能晚于结束。图表仍为原区间。"
+        : "Enter both dates in order. The chart still shows the previous range.";
+      return;
+    }
+    preset = "custom";
+    historyRange = range;
+    renderProgressHistory();
+  });
+  for (const dir of [-1, 1]) {
+    const button = dir < 0 ? "prev" : "next";
+    byId("point-" + button).addEventListener("click", () => selectPoint(selected + dir));
+    byId("history-" + button).addEventListener("click", () => {
+      const bounds = historyBounds(activeProgressHistory, activeHistoryGranularity);
+      const moved = shiftWindow(historyRange || bounds, dir, bounds);
+      if (!moved) return;
+      historyRange = moved;
+      preset = "custom";
+      renderProgressHistory();
+    });
+  }
+  chart.addEventListener("keydown", event => {
+    if (!model?.points.length) return;
+    const keys = { ArrowLeft: selected - 1, ArrowDown: selected - 1, ArrowRight: selected + 1,
+      ArrowUp: selected + 1, Home: 0, End: model.points.length - 1, PageUp: selected + 10, PageDown: selected - 10 };
+    if (Object.hasOwn(keys, event.key)) {
+      event.preventDefault();
+      selectPoint(keys[event.key]);
+    }
+  });
+  function inspect(event) {
+    if (!model?.points.length) return;
+    const box = chart.querySelector("svg").getBoundingClientRect();
+    const x = (event.clientX - box.left) * model.width / box.width;
+    let index = 0;
+    model.coords.forEach((c, i) => {
+      if (Math.abs(c.x - x) < Math.abs(model.coords[index].x - x)) index = i;
+    });
+    if (index !== selected) selectPoint(index);
+  }
+  chart.addEventListener("pointermove", inspect);
+  chart.addEventListener("pointerdown", inspect);
+  new ResizeObserver(() => {
+    if (model && model.width !== Math.max(200, chart.clientWidth - 20)) renderProgressHistory();
+  }).observe(chart);
 
   function renderProductView() {
     if (!roadmapData) return;
@@ -1586,6 +1653,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
         hourly: payload.progressHistory.hourly.slice(),
         daily: payload.progressHistory.daily.slice(),
       };
+      activeHistoryGranularity = activeProgressHistory.hourly.length ? "hourly" : "daily";
       document.body.dataset.roadmapReady = "true";
       renderAllBands();
     } catch {
@@ -1661,7 +1729,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
           hourly: nextHistory.hourly.slice(),
           daily: nextHistory.daily.slice(),
         };
-        renderProgressHistory();
+        chooseRange("all");
       },
       resetProgressHistory: () => {
         if (!roadmapData) return;
@@ -1670,8 +1738,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
           hourly: roadmapData.progressHistory.hourly.slice(),
           daily: roadmapData.progressHistory.daily.slice(),
         };
-        activeHistoryGranularity = "daily";
-        renderProgressHistory();
+        resetHistory();
       },
       previewTaskItems: nextItems => {
         if (!Array.isArray(nextItems)) return;

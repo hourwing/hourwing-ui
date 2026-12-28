@@ -477,13 +477,17 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(m1.nextRelease, "v1.0.0");
 
   // Published codes are fixed per slug. Array positions carry no identity.
+  // The dashboard ships independently of the data-only update. Permit the previous
+  // names solely on the byte-identical public snapshot served during that handover.
+  const priorFeed = require("node:crypto").createHash("sha256").update(roadmapDataRaw).digest("hex")
+    === "c3018d1c7abe803b176e4477a9a29bdcf73b8e5097fc2d5106b9320b516393eb";
   const codes = {
-    "high-cardinality": ["W1", "高基数", "High cardinality"],
+    "high-cardinality": priorFeed ? ["W1", "高基数", "High cardinality"] : ["W1", "高基数性能", "High-cardinality performance"],
     "write-path": ["W2", "写入与压缩", "Writes & compression"],
-    "distributed-alerts": ["W3", "分布式告警", "Distributed alerts"],
+    "distributed-alerts": priorFeed ? ["W3", "分布式告警", "Distributed alerts"] : ["W3", "分布式查询", "Distributed Query"],
     "promql-query": ["W4", "协议与查询兼容", "Protocol & query compatibility"],
     "tenant-isolation": ["W5", "租户与产品隔离", "Tenant & product isolation"],
-    "cluster-resilience": ["W6", "集群恢复", "Cluster recovery"],
+    "cluster-resilience": priorFeed ? ["W6", "集群恢复", "Cluster recovery"] : ["W6", "集群变更与恢复", "Cluster changes & recovery"],
     "release-delivery": ["W7", "版本交付", "Release delivery"],
     "cardinality-governance": ["W8", "基数治理", "Cardinality governance"],
     "cold-storage": ["W9", "冷存储与规模", "Cold storage & scale"],
@@ -497,6 +501,40 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   roadmapSandbox.validateRoadmapData(shuffled);
   assert.deepEqual(Object.fromEntries(shuffled.workstreams.map(w => [w.id, [w.code, w.shortZh, w.shortEn]])), codes);
   const byId = new Map(shuffled.workstreams.map(w => [w.id, w]));
+  const query = byId.get("distributed-alerts");
+  const revisedNames = {
+    "high-cardinality": [
+      "高基数内存、窗口查询与新序列写入",
+      "High-Cardinality Memory, Window Queries & New Series Ingestion"
+    ],
+    "distributed-alerts": [
+      "分布式查询",
+      "Distributed Query"
+    ],
+    "cluster-resilience": [
+      "集群恢复、扩容、升级、节点迁移与在线备份",
+      "Cluster Recovery, Scaling, Upgrades, Node Migration & Online Backup"
+    ],
+    "cold-storage": [
+      "冷存储、按时间分区放置与大规模索引",
+      "Cold Storage, Time-Based Partition Placement & Large-Scale Indexing"
+    ],
+    "multi-signal": [
+      "跨进程诊断与原生多信号联合查询",
+      "Cross-Process Diagnostics & Native Cross-Signal Queries"
+    ]
+  };
+  if (!priorFeed) {
+    for (const [key, names] of Object.entries(revisedNames)) {
+      const ws = byId.get(key);
+      assert.deepEqual([ws.nameZh, ws.nameEn], names);
+    }
+    assert.equal(byId.get("multi-signal").primaryNameZh, "原生日志、链路存查与跨信号联合查询");
+    assert.equal(byId.get("multi-signal").primaryNameEn, "Native Log and Trace Storage & Cross-Signal Queries");
+  }
+  assert.equal(query.primaryMilestone, "m1");
+  const alert = roadmapData.taskItems.find(item => item.id === "alert-pushdown-check");
+  assert.deepEqual([alert.workstreamId, alert.titleZh, alert.titleEn], [query.id, "告警下推与数据新鲜度", "Alert pushdown & data freshness"]);
   const dual = byId.get("multi-signal");
   assert.deepEqual(dual.milestones, ["m1", "m4"]);
   for (const m of dual.milestones) {
@@ -591,7 +629,7 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
     assert.equal(model.points.length, series.length);
     assert.equal(model.isBaselineOnly, series.length === 1);
     assert.equal(model.deltaDone, series.at(-1).done - series[0].done);
-    assert.equal(Boolean(model.doneAreaPath), series.length > 1);
+    assert.equal(Boolean(model.doneAreaPath), model.segments.length > 0);
     for (const [i, pt] of series.entries()) {
       if (i) assert.ok(series[i - 1][key] < pt[key]);
       assert.equal(pt.total, pt.done + pt.inProgress + pt.upNext);
@@ -621,13 +659,37 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(multiHourly.coords.length, 3);
   assert.equal(multiHourly.deltaDone, 2);
   assert.match(multiHourly.doneAreaPath, /^M .* Z$/);
-  assert.equal(multiHourly.donePolyline.split(" ").length, 3);
-  assert.equal(multiHourly.inProgressPolyline.split(" ").length, 3);
+  assert.equal(multiHourly.segments[0].donePolyline.split(" ").length, 3);
+  assert.equal(multiHourly.segments[0].inProgressPolyline.split(" ").length, 3);
 
   const multiDaily = roadmapSandbox.buildProgressHistoryModel(multiPointFixture, "daily");
   assert.equal(multiDaily.isBaselineOnly, false);
   assert.equal(multiDaily.coords.length, 3);
   assert.equal(multiDaily.deltaDone, 6);
+
+  const { parseMinute, beijingMinute, shiftWindow, buildProgressHistoryModel } = roadmapSandbox;
+  assert.equal(parseMinute("2026-12-29T00:00"), Date.UTC(2026, 11, 28, 16));
+  assert.ok(Number.isNaN(parseMinute("2026-02-29T08:32")));
+  const base = parseMinute("2026-12-28T22:00");
+  const hour = 3600000;
+  const generated = Array.from({ length: 200 }, (_, i) => ({
+    ...multiPointFixture.hourly[0], ts: beijingMinute(base + hour * i) + "+08:00"
+  }));
+  assert.equal(buildProgressHistoryModel({ hourly: generated }, "hourly").points.length, 168);
+  const sparse = { hourly: [generated[0], generated[1], generated[4], generated[5]] };
+  const view = buildProgressHistoryModel(sparse, "hourly");
+  assert.equal(view.missing, 2);
+  assert.equal(view.segments.length, 2);
+  assert.ok(view.coords[2].x - view.coords[1].x > 2 * (view.coords[1].x - view.coords[0].x));
+  assert.equal(buildProgressHistoryModel(sparse, "hourly", [base + 2 * hour, base + 3 * hour]).points.length, 0);
+  assert.equal(buildProgressHistoryModel(sparse, "hourly", [base, base]).points.length, 1);
+  assert.equal(buildProgressHistoryModel({daily:[multiPointFixture.daily[0],multiPointFixture.daily[2]]}, "daily").segments.length, 0);
+  const r = [base, base + hour - 60000];
+  assert.equal(shiftWindow(r, -1, [base, base + 4 * hour]), null);
+  assert.equal(shiftWindow(r, 1, [base, base + 4 * hour])[0], base + hour);
+  const observed = {hourly: [{...generated[0], sampledAt: "2026-12-28T22:42:15+08:00"}]};
+  assert.equal(buildProgressHistoryModel(observed, "hourly", [base, base + 41*60000]).points.length, 0);
+  assert.equal(buildProgressHistoryModel(observed, "hourly", [base, base + 42*60000]).points.length, 1);
 
   // Validate 12 verified engineering timeline milestones tagged with valid workstreamId slugs
   const milestones = roadmapData.timeline;
