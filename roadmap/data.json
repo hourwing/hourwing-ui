@@ -8,8 +8,8 @@
     "kickerEn": "CURRENT RELEASE · v0.1.0 DEVELOPER PREVIEW",
     "titleZh": "v0.1.0 开发者预览版",
     "titleEn": "v0.1.0 Developer Preview",
-    "activeNoteZh": "正在排查写入结束后的等待时间和在线扩容问题。扩容失败原因尚未确认，待修正后复验。",
-    "activeNoteEn": "We’re investigating post-write delays and online scale-out issues. The cause of the scale-out failures is still unknown. A fix and retest are pending.",
+    "activeNoteZh": "扩容、在线备份和故障恢复共用本轮整合回归，结果待核验。",
+    "activeNoteEn": "Scaling, online backup and recovery share one integrated regression run. Results are pending.",
     "scopeFootnoteZh": "完成只表示卡片所列场景已通过核验，不代表当前候选已获准发布。日期为完成日或最近更新日，不是交付承诺。性能对照单独公布。",
     "scopeFootnoteEn": "Completed checks cover only the scenarios listed on each card. Release approval is separate. Dates show completed work or updates. Benchmark results will be reported separately."
   },
@@ -317,14 +317,12 @@
       "updatedAt": "2026-12-28",
       "titleZh": "序列键压缩专项验证",
       "titleEn": "Series-key compression targeted check",
-      "noteZh": "正在排查写入结束后的等待时间。",
-      "noteEn": "Investigating the wait after writes finish.",
+      "noteZh": "写入结束后的等待时间和内存波动已排查完毕。完整回归条件尚未满足，待在整合版中验证。",
+      "noteEn": "We’ve finished investigating post-write delays and memory fluctuations. The conditions for a full regression run are not yet met. Verification on the integrated build is pending.",
       "verifiedScopeZh": "单机专项仅核对了临时索引占盘、序列换代和同版重启读回。是否默认启用仍待决定。",
       "verifiedScopeEn": "The earlier single-host check covered temporary index disk usage, series churn and readback after a same-version restart. Default adoption remains undecided.",
       "evidenceLinks": [],
-      "status": "in_progress",
-      "statusLabelZh": "排查中",
-      "statusLabelEn": "Investigating"
+      "status": "up_next"
     },
     {
       "id": "rolling-restore",
@@ -351,8 +349,8 @@
       "updatedAt": "2026-12-28",
       "titleZh": "故障切换与节点疏散回归",
       "titleEn": "Failover & node drain regression",
-      "noteZh": "正在分开排查在线扩容时的写入失败和新节点接管超时，同时验证路由缓存有效期。",
-      "noteEn": "We’re investigating write failures and new-node takeover timeouts during online scale-out separately. We’re also checking how long cached routes remain valid.",
+      "noteZh": "正在同版回归中核对在线扩容时的写入和新节点接管。",
+      "noteEn": "We’re checking writes and new-node takeover during online scale-out in the same-build regression run.",
       "verifiedScopeZh": "续租与迁移探测的专项结果不覆盖本轮扩容问题，原因尚未确认。",
       "verifiedScopeEn": "Earlier lease renewal and drain checks do not explain the current scaling failure. The cause remains unknown.",
       "evidenceLinks": [],
@@ -363,19 +361,19 @@
           "done": true
         },
         {
-          "labelZh": "核查路由刷新失败时的缓存有效期",
-          "labelEn": "Check cache expiry after a failed route refresh",
+          "labelZh": "核对在线扩容期间的写入",
+          "labelEn": "Check writes during online scale-out",
           "done": false
         },
         {
-          "labelZh": "确认扩容问题原因并复验",
-          "labelEn": "Identify the cause of the scaling failure and retest",
+          "labelZh": "核对新节点接管",
+          "labelEn": "Check takeover by new nodes",
           "done": false
         }
       ],
       "status": "in_progress",
-      "statusLabelZh": "排查中",
-      "statusLabelEn": "Investigating"
+      "statusLabelZh": "回归中",
+      "statusLabelEn": "Regression in progress"
     },
     {
       "id": "preview-regression",
@@ -386,8 +384,8 @@
       "updatedAt": "2026-12-28",
       "titleZh": "成员变更、在线备份与全量回归",
       "titleEn": "Membership, online backup & full regression",
-      "noteZh": "本轮整合回归已结束，扩容用例未通过，待针对性修正后复验。",
-      "noteEn": "The integrated regression run ended with a failed scaling test. A targeted fix and retest are pending.",
+      "noteZh": "正在同版复验在线备份和故障恢复，并运行整合版全检。",
+      "noteEn": "We’re retesting online backup and failover on the same build and running the full integration checks.",
       "verifiedScopeZh": "格式、静态检查和在线备份专项已核对。扩容用例仍待复验，预览版尚未放行。",
       "verifiedScopeEn": "Formatting, static checks and the targeted online backup check passed. The scaling test needs a rerun before release review.",
       "evidenceLinks": [],
@@ -403,12 +401,14 @@
           "done": true
         },
         {
-          "labelZh": "修正并复验扩容用例",
-          "labelEn": "Fix and rerun the scaling test",
+          "labelZh": "同版复验在线备份、故障恢复并完成整合版全检",
+          "labelEn": "Retest online backup and failover and run full integration checks",
           "done": false
         }
       ],
-      "status": "up_next"
+      "status": "in_progress",
+      "statusLabelZh": "复验中",
+      "statusLabelEn": "Retesting"
     },
     {
       "id": "history-window",
@@ -1262,6 +1262,15 @@
         "sampledAt": "2026-12-28T19:54:45+08:00",
         "ts": "2026-12-28T19:00+08:00",
         "label": "12-28 19:00"
+      },
+      {
+        "done": 4,
+        "inProgress": 2,
+        "upNext": 9,
+        "total": 15,
+        "sampledAt": "2026-12-28T20:01:42+08:00",
+        "ts": "2026-12-28T20:00+08:00",
+        "label": "12-28 20:00"
       }
     ],
     "daily": [
@@ -1270,7 +1279,7 @@
         "inProgress": 2,
         "upNext": 9,
         "total": 15,
-        "sampledAt": "2026-12-28T19:54:45+08:00",
+        "sampledAt": "2026-12-28T20:01:42+08:00",
         "date": "2026-12-28",
         "label": "12-28"
       }
