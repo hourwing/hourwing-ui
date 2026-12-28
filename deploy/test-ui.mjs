@@ -528,32 +528,68 @@ try {
         assert.ok(!pageBodyText.includes(forbidden), `Roadmap live UI must not contain "${forbidden}"`);
       }
 
-      // Band 1 (#delivery-view): v0.1.0 Delivery Board loaded from schemaVersion 2 /roadmap/data.json
+      // Compare every card, count and label with the published, release-scoped catalog.
+      const source = JSON.parse(await readFile(new URL('roadmap/data.json', root), 'utf8'));
+      const cards = source.taskItems.filter(i => i.targetRelease === source.currentRelease);
+      const streams = new Map(source.workstreams.map(w => [w.id, w]));
+      const totalFor = status => cards.filter(i => i.status === status).length;
+      const done = totalFor('done'), running = totalFor('in_progress'), next = totalFor('up_next');
+      const total = done + running + next;
+      const { hourly, daily } = source.progressHistory;
+      const activeState = running ? 'active' : 'idle';
+      const verifyLabels = async lang => {
+        const zh = lang === 'zh';
+        const label = (w, m) => (m ? '[' + m.toUpperCase() + ']' : '') + '[' + w.code + ' ' + (zh ? w.shortZh : w.shortEn) + ']';
+        for (const item of cards) {
+          const row = page.locator('#delivery-view [data-item-id="' + item.id + '"]');
+          const ws = streams.get(item.workstreamId);
+          assert.equal(await row.getAttribute('data-status'), item.status);
+          assert.equal(await row.locator('.board-card-ws-link').textContent(), label(ws, item.milestoneId));
+          assert.equal(await row.locator('.board-card-ws-link').getAttribute('href'), '#ws-' + ws.id);
+          assert.ok((await row.textContent()).includes(zh ? item.noteZh : item.noteEn));
+          if (item.status === 'in_progress' && item.statusLabelEn) {
+            assert.equal(await row.locator('.board-status-chip').textContent(), zh ? item.statusLabelZh : item.statusLabelEn);
+          }
+          if (item.status === 'in_progress' && item.checklist) {
+            assert.equal(await row.locator('.board-check-item').count(), item.checklist.length);
+          }
+        }
+        for (const ws of streams.values()) {
+          const option = page.locator('#delivery-workstream-select option[value="' + ws.id + '"]');
+          if (cards.some(i => i.workstreamId === ws.id && i.status !== 'deferred')) {
+            assert.ok((await option.textContent()).startsWith(label(ws)));
+          }
+          for (const mid of ws.milestones) {
+            const heading = page.locator('#product-milestones [data-milestone="' + mid + '"] [data-workstream="' + ws.id + '"] .ws-name');
+            assert.ok((await heading.textContent()).startsWith('[' + ws.code + '] '));
+          }
+        }
+        for (const entry of source.timeline) {
+          const timelineLink = page.locator('#timeline-list [data-milestone="' + entry.id + '"] .tl-back-link');
+          assert.ok((await timelineLink.textContent()).endsWith(label(streams.get(entry.workstreamId), entry.milestoneId)));
+          assert.equal(await timelineLink.getAttribute('href'), '#ws-' + entry.workstreamId);
+        }
+        const note = source.deliveryMeta[zh ? 'activeNoteZh' : 'activeNoteEn'];
+        if (note && running) assert.equal(await page.locator('#board-active-band .board-band-note').textContent(), note);
+      };
       assert.equal(await page.locator('#roadmap-load-error').isHidden(), true);
       assert.equal(await page.locator('#board-kicker').textContent(), 'CURRENT RELEASE · v0.1.0 DEVELOPER PREVIEW');
-      assert.equal(await page.locator('#board-done-count').textContent(), '5 / 15 completed');
-      assert.equal(await page.locator('#board-tally').textContent(), '2 in progress · 8 up next · 5 completed');
+      assert.equal(await page.locator('#board-done-count').textContent(), `${done} / ${total} completed`);
+      assert.equal(await page.locator('#board-tally').textContent(), `${running} in progress · ${next} up next · ${done} completed`);
       assert.equal(await page.locator('#board-deferred-tally').textContent(), '1 deferred (excluded)');
-      assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect').count(), 15);
-      assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-done').count(), 5);
-      assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-in-progress').count(), 2);
-      assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-up-next').count(), 8);
-      assert.equal(await page.locator('#delivery-view [data-item-id]').count(), 16);
-
-      // Active Now Spotlight: both items share the current same-build integrated regression (preparing candidate build; no verdict yet)
-      assert.equal(await page.locator('#board-active-band').getAttribute('data-state'), 'active');
-      assert.equal(await page.locator('#board-active-band .board-band-title').textContent(), 'Active Now · 2 in progress');
-      assert.equal(await page.locator('#board-active-band .board-band-note').textContent(),
-        'Both items share the current same-build integrated regression (preparing candidate build; no pass, benchmark, or release verdict yet).');
-      assert.equal(await page.locator('#board-active-band [data-status="in_progress"]').count(), 2);
-      assert.equal(await page.locator('#board-active-band [data-item-id="recovery-regression"] .board-status-chip').textContent(), 'Integrated regression');
-      assert.equal(await page.locator('#board-active-band [data-item-id="preview-regression"] .board-status-chip').textContent(), 'Integrated regression');
-      assert.equal(await page.locator('#board-active-band [data-item-id="recovery-regression"] .board-check-item').count(), 3);
-      assert.equal(await page.locator('#board-active-band [data-item-id="preview-regression"] .board-check-item').count(), 3);
-      assert.equal(await page.locator('#board-split-band [data-status="done"]').count(), 5);
-      assert.equal(await page.locator('#board-split-band [data-status="up_next"]').count(), 8);
+      assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect').count(), total);
+      assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-done').count(), done);
+      assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-in-progress').count(), running);
+      assert.equal(await page.locator('#board-step-bar svg.step-bar-svg rect.step-seg-up-next').count(), next);
+      assert.equal(await page.locator('#delivery-view [data-item-id]').count(), cards.length);
+      assert.equal(await page.locator('#board-active-band').getAttribute('data-state'), activeState);
+      assert.equal(await page.locator('#board-active-band .board-band-title').textContent(), `Active Now · ${running} in progress`);
+      assert.equal(await page.locator('#board-active-band [data-status="in_progress"]').count(), running);
+      assert.equal(await page.locator('#board-split-band [data-status="done"]').count(), done);
+      assert.equal(await page.locator('#board-split-band [data-status="up_next"]').count(), next);
       assert.equal(await page.locator('#board-deferred-strip [data-item-id="tenant-isolation-check"][data-status="deferred"]').count(), 1);
-      assert.match(await page.locator('#board-scope-note').textContent(), /dates on Up Next items are not ETAs/i);
+      assert.match(await page.locator('#board-scope-note').textContent(), /Dates show completed work or updates/);
+      await verifyLabels('en');
 
       // Verify calm idle state when in_progress === 0 (via offline preview handle, then reset)
       await page.evaluate(() => {
@@ -566,33 +602,38 @@ try {
       assert.equal(await page.locator('#board-active-band').getAttribute('data-state'), 'idle');
       assert.equal(await page.locator('#board-active-band .board-band-title').textContent(), 'Active Now · 0 in progress');
       await page.evaluate(() => window.__hourwingRoadmap.resetTaskItems());
-      assert.equal(await page.locator('#board-active-band').getAttribute('data-state'), 'active');
+      assert.equal(await page.locator('#board-active-band').getAttribute('data-state'), activeState);
 
       // Band 1 Filter Controls: status pills + workstream selector
       await page.locator('#delivery-status-filters button[data-status-filter="in_progress"]').click();
       assert.equal(await page.locator('#board-filtered-band').isVisible(), true);
-      assert.equal(await page.locator('#board-filtered-band [data-item-id]').count(), 2);
+      assert.equal(await page.locator('#board-filtered-band [data-item-id]').count(), running);
       await page.locator('#delivery-status-filters button[data-status-filter="up_next"]').click();
-      assert.equal(await page.locator('#board-filtered-band [data-item-id]').count(), 8);
+      assert.equal(await page.locator('#board-filtered-band [data-item-id]').count(), next);
       await page.locator('#delivery-status-filters button[data-status-filter="done"]').click();
-      assert.equal(await page.locator('#board-filtered-band [data-item-id]').count(), 5);
+      assert.equal(await page.locator('#board-filtered-band [data-item-id]').count(), done);
       await page.locator('#delivery-clear-filter').click();
       assert.equal(await page.locator('#board-filtered-band').isHidden(), true);
       assert.equal(await page.locator('#board-split-band').isVisible(), true);
 
-      // Band 1b: TaskItem-only 1h / 1d Progress History SVG panel (1d baseline + 3 real 1h snapshots + multi-point fixture)
+      // Real history may contain gaps and can cross a date boundary.
       assert.equal(await page.locator('#history-granularity button[data-history-granularity="daily"]').getAttribute('aria-pressed'), 'true');
-      assert.equal(await page.locator('#history-chart svg.history-svg circle.history-dot-done').count(), 1);
-      assert.equal(await page.locator('#history-chart svg.history-svg polyline').count(), 0,
-        'Single daily baseline snapshot must not fabricate polyline segments');
-      assert.match(await page.locator('#history-note').textContent(), /Baseline snapshot recorded at 2026-12-28 18:00 \(UTC\+8\)/);
+      assert.equal(await page.locator('#history-chart svg.history-svg circle.history-dot-done').count(), daily.length);
+      assert.equal(await page.locator('#history-chart svg.history-svg polyline').count(), daily.length > 1 ? 2 : 0);
+      const anchor = (hourly.at(-1).sampledAt || hourly.at(-1).ts).slice(0, 16).replace('T', ' ');
+      if (daily.length === 1) assert.ok((await page.locator('#history-note').textContent()).includes(anchor));
       await page.locator('#history-granularity button[data-history-granularity="hourly"]').click();
       assert.equal(await page.locator('#history-granularity button[data-history-granularity="hourly"]').getAttribute('aria-pressed'), 'true');
       assert.equal(await page.locator('#history-chart').getAttribute('data-granularity'), 'hourly');
-      assert.equal(await page.locator('#history-chart svg.history-svg circle.history-dot-done').count(), 3);
-      assert.equal(await page.locator('#history-chart svg.history-svg polyline.history-line-done').count(), 1);
-      assert.equal(await page.locator('#history-chart svg.history-svg text.history-axis-label').last().textContent(), '12-28 18:00');
-      assert.match(await page.locator('#history-note').textContent(), /3 hourly \(1h\) snapshots.*5 \/ 15 completed \(±0\), 2 in progress, 8 up next/);
+      assert.equal(await page.locator('#history-chart svg.history-svg circle.history-dot-done').count(), hourly.length);
+      assert.equal(await page.locator('#history-chart svg.history-svg polyline.history-line-done').count(), hourly.length > 1 ? 1 : 0);
+      assert.equal(await page.locator('#history-chart svg.history-svg text.history-axis-label').last().textContent(), hourly.at(-1).label);
+      if (hourly.length > 1) {
+        const note = await page.locator('#history-note').textContent();
+        assert.ok(note.includes(`${hourly.length} hourly (1h) snapshots`));
+        assert.ok(note.includes(`${done} / ${total} completed`));
+        assert.ok(note.includes(`${running} in progress, ${next} up next`));
+      }
       await page.evaluate(() => {
         window.__hourwingRoadmap.previewProgressHistory({
           timezone: 'Asia/Shanghai',
@@ -617,7 +658,7 @@ try {
       assert.equal(await page.locator('#history-chart').getAttribute('data-granularity'), 'daily');
       assert.match(await page.locator('#history-note').textContent(), /3 daily \(1d\) snapshots.*11 \/ 15 completed \(\+6\)/);
       await page.evaluate(() => window.__hourwingRoadmap.resetProgressHistory());
-      assert.equal(await page.locator('#history-chart svg.history-svg polyline').count(), 0);
+      assert.equal(await page.locator('#history-chart svg.history-svg polyline').count(), daily.length > 1 ? 2 : 0);
 
       // Band 2 (#product-view): 4 fixed Milestones (NO duplicate M1) -> 11 Global Workstreams
       assert.equal(await page.locator('#product-milestones details.milestone-block').count(), 4);
@@ -629,7 +670,7 @@ try {
       assert.equal(await page.locator('#product-milestones li.ws-row[data-cross-milestone="false"]').count(), 11);
       assert.equal(await page.locator('#product-milestones li.ws-row[data-cross-milestone="true"]').count(), 1);
       assert.equal(await page.locator('#product-milestones details[data-milestone="m1"] .ms-rollup-count').textContent(),
-        '5 / 15 completed · 2 in progress');
+        `${done} / ${total} completed · ${running} in progress`);
       // Empty workstreams show "No active items in v0.1.0" and NEVER "0%" or "100%"
       for (const emptyWs of ['tenant-isolation', 'cold-storage', 'entities-events', 'multi-signal']) {
         const wsText = await page.locator(`#ws-${emptyWs}`).textContent();
@@ -673,19 +714,17 @@ try {
       assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
       assert.equal(await page.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'zh');
       assert.equal(await page.locator('#roadmap-title').textContent(), '产品进展与演进路线');
-      assert.equal(await page.locator('#board-done-count').textContent(), '已完成 5 / 15 项');
-      assert.equal(await page.locator('#board-tally').textContent(), '进行中 2 · 待验证 8 · 已完成 5');
+      assert.equal(await page.locator('#board-done-count').textContent(), `已完成 ${done} / ${total} 项`);
+      assert.equal(await page.locator('#board-tally').textContent(), `进行中 ${running} · 待验证 ${next} · 已完成 ${done}`);
       assert.equal(await page.locator('#board-deferred-tally').textContent(), '另 1 项延期不计分母');
-      assert.equal(await page.locator('#board-active-band .board-band-title').textContent(), '此刻进行中 · 2 项');
-      assert.equal(await page.locator('#board-active-band .board-band-note').textContent(), '两项共用本轮同版整合回归（正在准备受测提交，尚无通过、性能或发版结论）。');
-      assert.equal(await page.locator('#board-active-band [data-item-id="recovery-regression"] .board-status-chip').textContent(), '整合回归中');
-      assert.equal(await page.locator('#board-active-band [data-item-id="preview-regression"] .board-status-chip').textContent(), '整合回归中');
+      assert.equal(await page.locator('#board-active-band .board-band-title').textContent(), `此刻进行中 · ${running} 项`);
+      await verifyLabels('zh');
       const mainZh = await page.locator('main').textContent();
       for (const forbidden of ['42/80', '42 / 80', '52.5%', '33.3%', '两项已分开独立排查不同失败路径']) {
         assert.ok(!mainZh.includes(forbidden), `ZH Roadmap UI must not contain "${forbidden}"`);
       }
-      assert.match(await page.locator('#history-note').textContent(), /首期快照记录于 2026-12-28 18:00（北京时间）/);
-      assert.equal(await page.locator('#product-milestones details[data-milestone="m1"] .ms-rollup-count').textContent(), '已完成 5 / 15 · 进行中 2');
+      if (daily.length === 1) assert.ok((await page.locator('#history-note').textContent()).includes(anchor));
+      assert.equal(await page.locator('#product-milestones details[data-milestone="m1"] .ms-rollup-count').textContent(), `已完成 ${done} / ${total} · 进行中 ${running}`);
       for (const emptyWs of ['tenant-isolation', 'cold-storage', 'entities-events', 'multi-signal']) {
         assert.ok((await page.locator(`#ws-${emptyWs}`).textContent()).includes('暂无本期任务'));
       }

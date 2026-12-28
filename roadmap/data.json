@@ -8,22 +8,22 @@
     "kickerEn": "CURRENT RELEASE · v0.1.0 DEVELOPER PREVIEW",
     "titleZh": "v0.1.0 开发者预览版",
     "titleEn": "v0.1.0 Developer Preview",
-    "activeNoteZh": "两项共用本轮同版整合回归（正在准备受测提交，尚无通过、性能或发版结论）。",
-    "activeNoteEn": "Both items share the current same-build integrated regression (preparing candidate build; no pass, benchmark, or release verdict yet).",
-    "scopeFootnoteZh": "日期为完成日或最近实质更新日，待验证卡日期不代表预计完成日；专项通过不代表整版放行；并行性能对照不增加发版硬门槛。",
-    "scopeFootnoteEn": "Dates reflect completion or latest substantive update; dates on Up Next items are not ETAs. Targeted passes do not clear the full release; parallel benchmark comparisons do not add a release blocker."
+    "activeNoteZh": "写入等待和故障恢复分开排查，扩容用例仍待复验。",
+    "activeNoteEn": "Post-write delays and recovery are being investigated separately. The scaling test still needs a rerun.",
+    "scopeFootnoteZh": "完成只表示卡片所列场景已通过核验，不代表当前候选已获准发布。日期为完成日或最近更新日，不是交付承诺。性能对照单独公布。",
+    "scopeFootnoteEn": "Completed checks cover only the scenarios listed on each card. Release approval is separate. Dates show completed work or updates. Benchmark results will be reported separately."
   },
   "milestones": [
     {
       "id": "m1",
       "code": "M1",
       "tone": "tone-m1",
-      "currentRelease": "v0.1.0",
-      "nextRelease": "v1.0.0",
       "titleZh": "M1 · 核心指标引擎与集群",
       "titleEn": "M1 · Core Metrics Engine & Cluster",
       "summaryZh": "先收口 v0.1.0 开发者预览版，再在独立多机环境推进 v1.0.0 生产化验证、升级兼容与运行诊断。",
-      "summaryEn": "Close the v0.1.0 Developer Preview first, then complete v1.0.0 multi-host hardening, upgrade compatibility, and runtime diagnostics on dedicated infrastructure."
+      "summaryEn": "Close the v0.1.0 Developer Preview first, then complete v1.0.0 multi-host hardening, upgrade compatibility, and runtime diagnostics on dedicated infrastructure.",
+      "currentRelease": "v0.1.0",
+      "nextRelease": "v1.0.0"
     },
     {
       "id": "m2",
@@ -59,106 +59,159 @@
       "nameZh": "高基数内存与长测",
       "nameEn": "High-Cardinality Memory & Soak",
       "primaryMilestone": "m1",
-      "milestones": ["m1"],
+      "milestones": [
+        "m1"
+      ],
       "stage": "active",
       "v100Stage": "waiting_dedicated_env",
       "v100SummaryZh": "v1.0.0 规划：独立三机千万序列长测与稳态验证（待独立环境，与 v0.1.0 单机/共享证据分开计项）。",
-      "v100SummaryEn": "v1.0.0 plan: dedicated 3-node 10M-series soak and steady-state verification (awaiting dedicated hosts; tracked separately from v0.1.0)."
+      "v100SummaryEn": "v1.0.0 plan: dedicated 3-node 10M-series soak and steady-state verification (awaiting dedicated hosts; tracked separately from v0.1.0).",
+      "code": "W1",
+      "shortZh": "高基数",
+      "shortEn": "High cardinality"
     },
     {
       "id": "write-path",
       "nameZh": "写入路径与压缩",
       "nameEn": "Write Path & Compression",
       "primaryMilestone": "m1",
-      "milestones": ["m1"],
-      "stage": "active"
+      "milestones": [
+        "m1"
+      ],
+      "stage": "active",
+      "code": "W2",
+      "shortZh": "写入与压缩",
+      "shortEn": "Writes & compression"
     },
     {
       "id": "distributed-alerts",
       "nameZh": "分布式告警与新鲜度",
       "nameEn": "Distributed Alerts & Freshness",
       "primaryMilestone": "m1",
-      "milestones": ["m1"],
-      "stage": "active"
+      "milestones": [
+        "m1"
+      ],
+      "stage": "active",
+      "code": "W3",
+      "shortZh": "分布式告警",
+      "shortEn": "Distributed alerts"
     },
     {
       "id": "promql-query",
       "nameZh": "PromQL、数据协议与查询兼容",
       "nameEn": "PromQL, Data Protocols & Query Compatibility",
       "primaryMilestone": "m1",
-      "milestones": ["m1"],
+      "milestones": [
+        "m1"
+      ],
       "stage": "active",
       "v100Stage": "planned",
       "v100SummaryZh": "v1.0.0 规划：双构建五类读写协议升级兼容检查（PromQL、Exemplar、原生直方图、元数据与 RW2 起点）。",
-      "v100SummaryEn": "v1.0.0 plan: dual-build rolling upgrade compatibility across PromQL, Exemplars, native histograms, metadata, and RW2."
+      "v100SummaryEn": "v1.0.0 plan: dual-build rolling upgrade compatibility across PromQL, Exemplars, native histograms, metadata, and RW2.",
+      "code": "W4",
+      "shortZh": "协议与查询兼容",
+      "shortEn": "Protocol & query compatibility"
     },
     {
       "id": "cardinality-governance",
       "nameZh": "基数治理与双语控制台",
       "nameEn": "Cardinality Governance & Bilingual Consoles",
       "primaryMilestone": "m1",
-      "milestones": ["m1"],
+      "milestones": [
+        "m1"
+      ],
       "stage": "active",
       "v100Stage": "planned",
       "v100SummaryZh": "v1.0.0 规划：混版升级前后的动态配额与全局硬上限验证。",
-      "v100SummaryEn": "v1.0.0 plan: dynamic quotas and global hard caps across mixed-version upgrades."
+      "v100SummaryEn": "v1.0.0 plan: dynamic quotas and global hard caps across mixed-version upgrades.",
+      "code": "W8",
+      "shortZh": "基数治理",
+      "shortEn": "Cardinality governance"
     },
     {
       "id": "cluster-resilience",
       "nameZh": "故障恢复、扩容与在线备份",
       "nameEn": "Fault Recovery, Scaling & Online Backup",
       "primaryMilestone": "m1",
-      "milestones": ["m1"],
+      "milestones": [
+        "m1"
+      ],
       "stage": "active",
       "v100Stage": "waiting_dedicated_env",
       "v100SummaryZh": "v1.0.0 规划：独立三机真实断电恢复、六机在线扩容（均衡 ±10%、吞吐 ≥1.7× 目标）、换机预检、网关升级顺序与拒绝边界及跨版本备份恢复（待独立环境，与 v0.1.0 分开计项）。",
-      "v100SummaryEn": "v1.0.0 plan: dedicated 3-node power-loss recovery, 6-node online scaling, node-replacement precheck, gateway upgrade ordering/refusal boundaries, and cross-version backup restore."
+      "v100SummaryEn": "v1.0.0 plan: dedicated 3-node power-loss recovery, 6-node online scaling, node-replacement precheck, gateway upgrade ordering/refusal boundaries, and cross-version backup restore.",
+      "code": "W6",
+      "shortZh": "集群恢复",
+      "shortEn": "Cluster recovery"
     },
     {
       "id": "tenant-isolation",
       "nameZh": "租户与产品隔离",
       "nameEn": "Tenant & Product Isolation",
       "primaryMilestone": "m1",
-      "milestones": ["m1"],
+      "milestones": [
+        "m1"
+      ],
       "stage": "deferred",
       "v100Stage": "deferred",
       "v100SummaryZh": "当前预览版延期：干扰负载下的尾延迟隔离留待下一阶段在低噪环境复核，实验开关默认关闭。",
-      "v100SummaryEn": "Deferred from v0.1.0: noisy-neighbor tail-latency isolation awaits low-noise verification in the next phase; experimental scheduling stays off by default."
+      "v100SummaryEn": "Deferred from v0.1.0: noisy-neighbor tail-latency isolation awaits low-noise verification in the next phase; experimental scheduling stays off by default.",
+      "code": "W5",
+      "shortZh": "租户与产品隔离",
+      "shortEn": "Tenant & product isolation"
     },
     {
       "id": "release-delivery",
       "nameZh": "版本交付与性能实测",
       "nameEn": "Release Delivery & Benchmarks",
       "primaryMilestone": "m1",
-      "milestones": ["m1"],
-      "stage": "active"
+      "milestones": [
+        "m1"
+      ],
+      "stage": "active",
+      "code": "W7",
+      "shortZh": "版本交付",
+      "shortEn": "Release delivery"
     },
     {
       "id": "cold-storage",
       "nameZh": "冷存储、按时间放置与规模索引",
       "nameEn": "Cold Storage, Time Placement & Scale Indexing",
       "primaryMilestone": "m2",
-      "milestones": ["m2"],
+      "milestones": [
+        "m2"
+      ],
       "stage": "limited_verified",
       "stageSummaryZh": "已有受限验证：本地对象存储契约与冷热归档路径已跑通；真实 S3 兼容对象存储卸载与大规模冷索引待进入下一阶段（不含云端生产或 3,000 万至 1 亿序列声称）。",
-      "stageSummaryEn": "Limited verification: local object-store contracts and cold-tier archive paths are exercised; real S3-compatible offload and large-scale cold indexing await the next phase."
+      "stageSummaryEn": "Limited verification: local object-store contracts and cold-tier archive paths are exercised; real S3-compatible offload and large-scale cold indexing await the next phase.",
+      "code": "W9",
+      "shortZh": "冷存储与规模",
+      "shortEn": "Cold storage & scale"
     },
     {
       "id": "entities-events",
       "nameZh": "实体关系、事件与历史查询",
       "nameEn": "Entities, Events & Historical Queries",
       "primaryMilestone": "m3",
-      "milestones": ["m3"],
+      "milestones": [
+        "m3"
+      ],
       "stage": "limited_verified",
       "stageSummaryZh": "已有受限验证：核心实体与事件模型及外部日志/链路检索条件范围已建立（依赖 M2 归档能力）；持久化实体历史服务与统一在线查询待进入下一阶段。",
-      "stageSummaryEn": "Limited verification: core entity/event models and external log/trace filter scopes are established (with M2 archive dependency); persistent entity history and unified online queries await the next phase."
+      "stageSummaryEn": "Limited verification: core entity/event models and external log/trace filter scopes are established (with M2 archive dependency); persistent entity history and unified online queries await the next phase.",
+      "code": "W10",
+      "shortZh": "实体与事件",
+      "shortEn": "Entities & events"
     },
     {
       "id": "multi-signal",
       "nameZh": "原生多信号与跨进程诊断",
       "nameEn": "Native Multi-Signal & Cross-Process Diagnostics",
       "primaryMilestone": "m4",
-      "milestones": ["m1", "m4"],
+      "milestones": [
+        "m1",
+        "m4"
+      ],
       "stage": "design_only",
       "v100Stage": "planned",
       "v100SummaryZh": "M1 v1.0.0 运行诊断规划：跨进程链路追踪用于集群运行排障（与 M4 原生日志/链路存储分离）。",
@@ -171,7 +224,14 @@
           "labelEn": "Entity correlation design proposal",
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/design-proposals/entity-correlation-and-open-collectors.md"
         }
-      ]
+      ],
+      "code": "W11",
+      "shortZh": "多信号与诊断",
+      "shortEn": "Multi-signal & diagnostics",
+      "crossNameZh": "跨进程诊断",
+      "crossNameEn": "Cross-process diagnostics",
+      "primaryNameZh": "原生多信号存查",
+      "primaryNameEn": "Native multi-signal storage & queries"
     }
   ],
   "taskItems": [
@@ -181,21 +241,21 @@
       "workstreamId": "distributed-alerts",
       "targetRelease": "v0.1.0",
       "type": "test",
-      "status": "done",
       "updatedAt": "2026-12-23",
       "titleZh": "告警下推与数据新鲜度",
       "titleEn": "Alert pushdown & data freshness",
-      "noteZh": "受测版本的告警下推、持续写入下的数据新鲜度和混合版本回退已通过独立核验。",
-      "noteEn": "Alert pushdown, data freshness under sustained writes, and mixed-version fallback passed independent verification on the tested build.",
-      "verifiedScopeZh": "单机三进程 RF=2 受测版本；节点间响应体降幅不等同于总网络流量，ACK 到可见耗时不等同于端到端通知延迟。",
-      "verifiedScopeEn": "Single-host 3-process RF=2 tested build; peer body reduction is not total network traffic, and ACK-to-visibility is not end-to-end notification latency.",
+      "noteZh": "已核对指定告警表达式的下推、持续写入后的首次读取和混合版本回退。",
+      "noteEn": "Selected alert expressions passed pushdown, first-read freshness and mixed-version fallback checks.",
+      "verifiedScopeZh": "仅限单机三进程测试。混合错误仍可能使同一租户的其他请求需要重试。未核验跨机流量和端到端通知耗时。",
+      "verifiedScopeEn": "Tested with three local processes. Mixed errors can still force another request from the same tenant to retry. Cross-host traffic and notification latency were outside this check.",
       "evidenceLinks": [
         {
           "labelZh": "换代告警与下推报告",
           "labelEn": "Churn alerts report",
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-20-w3-churn-alerts.md"
         }
-      ]
+      ],
+      "status": "done"
     },
     {
       "id": "promql-replay",
@@ -203,21 +263,21 @@
       "workstreamId": "promql-query",
       "targetRelease": "v0.1.0",
       "type": "test",
-      "status": "done",
       "updatedAt": "2026-12-25",
       "titleZh": "PromQL 双模式回放与合规",
       "titleEn": "PromQL dual-mode replay & compliance",
-      "noteZh": "单机和本地集群均已通过固定语料回放及合规测试。",
-      "noteEn": "Both single-node and local-cluster modes passed pinned corpus replay and compliance suites.",
-      "verifiedScopeZh": "仅适用于受测版本的单机与本地集群固定语料回放及合规套件。",
-      "verifiedScopeEn": "Applies strictly to single-node and local-cluster pinned corpus replay and compliance runs on the tested build.",
+      "noteZh": "固定语料回放和合规套件在单进程与本地集群中均已通过。",
+      "noteEn": "The fixed replay corpus and compliance suite passed in both single-process and local cluster modes.",
+      "verifiedScopeZh": "仅限这两组测试。扩展语料和随机测试仍有差异。",
+      "verifiedScopeEn": "This result covers those suites only. The extended corpus and fuzz tests still show differences.",
       "evidenceLinks": [
         {
           "labelZh": "PromQL 合规报告",
           "labelEn": "PromQL compliance report",
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-15-promql-p0.md"
         }
-      ]
+      ],
+      "status": "done"
     },
     {
       "id": "console-compat",
@@ -225,14 +285,13 @@
       "workstreamId": "cardinality-governance",
       "targetRelease": "v0.1.0",
       "type": "feature",
-      "status": "done",
-      "updatedAt": "2026-12-28",
+      "updatedAt": "2026-12-24",
       "titleZh": "内置与独立双语控制台",
       "titleEn": "Built-in & standalone bilingual consoles",
-      "noteZh": "两套控制台的基数榜单和归因已核对，独立控制台与引擎的兼容性回归通过。",
-      "noteEn": "Cardinality rankings and attribution were verified across both consoles, and standalone console-to-engine compatibility regression passed.",
-      "verifiedScopeZh": "独立控制台两项 CI 任务通过，覆盖双语界面及引擎接口兼容。",
-      "verifiedScopeEn": "Both standalone console CI checks passed covering bilingual views and engine endpoint compatibility.",
+      "noteZh": "已核对内置和独立控制台的中英文榜单、时间窗口、来源归因与旧版字段回退。",
+      "noteEn": "Both consoles passed checks for bilingual rankings, time windows, attribution and fallback to older fields.",
+      "verifiedScopeZh": "仅限受测的两套界面和后端组合。标签去重是估算值，节点切换后的局部零值不能证明整个时间窗口内没有新增。",
+      "verifiedScopeEn": "Applies to the tested UI and backend combinations. Distinct label counts are estimates. A local zero after failover may reflect missing history.",
       "evidenceLinks": [
         {
           "labelZh": "控制台 CI 记录",
@@ -244,7 +303,8 @@
           "labelEn": "Public roadmap",
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/ROADMAP.md"
         }
-      ]
+      ],
+      "status": "done"
     },
     {
       "id": "series-key-storage",
@@ -252,15 +312,17 @@
       "workstreamId": "write-path",
       "targetRelease": "v0.1.0",
       "type": "feature",
-      "status": "done",
       "updatedAt": "2026-12-28",
       "titleZh": "序列键压缩专项验证",
       "titleEn": "Series-key compression targeted check",
-      "noteZh": "单机对照显示临时索引占盘下降，序列换代和重启读回验证通过，优化已保留在整合版中。",
-      "noteEn": "Single-host comparisons showed lower temporary index disk usage with verified churn and restart readback; the optimization is kept in the integrated build.",
-      "verifiedScopeZh": "单机对照与换代重启读回已通过；完整集群性能仍待冻结候选统一复核。",
-      "verifiedScopeEn": "Single-host comparison and churn/restart readback passed; full cluster performance awaits frozen candidate testing.",
-      "evidenceLinks": []
+      "noteZh": "正在排查写入结束后的等待时间。",
+      "noteEn": "Investigating the wait after writes finish.",
+      "verifiedScopeZh": "单机专项仅核对了临时索引占盘、序列换代和同版重启读回。是否默认启用仍待决定。",
+      "verifiedScopeEn": "The earlier single-host check covered temporary index disk usage, series churn and readback after a same-version restart. Default adoption remains undecided.",
+      "evidenceLinks": [],
+      "status": "in_progress",
+      "statusLabelZh": "排查中",
+      "statusLabelEn": "Investigating"
     },
     {
       "id": "rolling-restore",
@@ -268,15 +330,15 @@
       "workstreamId": "cluster-resilience",
       "targetRelease": "v0.1.0",
       "type": "test",
-      "status": "done",
       "updatedAt": "2026-12-28",
       "titleZh": "同版滚动重启与恢复首读",
       "titleEn": "Same-version rolling restart & restore readback",
-      "noteZh": "共享集群在持续写入下完成同版滚动重启，换用新证书恢复后首次读取已核对。",
-      "noteEn": "A shared cluster completed same-version rolling restarts under sustained writes, and first reads after restoring with rotated certificates were verified.",
-      "verifiedScopeZh": "共享集群同版滚动重启与隔离恢复首读已核对；跨版本升级兼容归入 v1.0.0 规划。",
-      "verifiedScopeEn": "Verified on a shared cluster for same-version rolling restarts and isolated restore first reads; cross-version upgrades are tracked in v1.0.0.",
-      "evidenceLinks": []
+      "noteZh": "已在共享集群核对同版滚动重启、六盘备份切点，以及更换证书后在隔离环境恢复的首次读取。",
+      "noteEn": "Checks covered a same-version rolling restart, a consistent six-disk backup cut and the first read after an isolated restore with a new certificate authority.",
+      "verifiedScopeZh": "仅限受测场景。备份期间并发写入的归属、扩容全程持续写入及跨版本升级仍待核验。",
+      "verifiedScopeEn": "Concurrent writes at the backup boundary, uninterrupted writes during expansion and cross-version upgrades remain unverified.",
+      "evidenceLinks": [],
+      "status": "done"
     },
     {
       "id": "recovery-regression",
@@ -284,16 +346,13 @@
       "workstreamId": "cluster-resilience",
       "targetRelease": "v0.1.0",
       "type": "test",
-      "status": "in_progress",
-      "statusLabelZh": "整合回归中",
-      "statusLabelEn": "Integrated regression",
       "updatedAt": "2026-12-28",
       "titleZh": "故障切换与节点疏散回归",
       "titleEn": "Failover & node drain regression",
-      "noteZh": "同版回归核对换主后的写入恢复、扩容与副本确认。",
-      "noteEn": "Same-build regression verifying post-failover write recovery, expansion, and replica acknowledgment.",
-      "verifiedScopeZh": "续租与迁移探测专项通过，已补副本拒写原因记录；正在同版回归核对换主写入恢复、扩容与副本确认，尚无通过、性能或发版结论。",
-      "verifiedScopeEn": "Lease-renewal and drain probe checks passed with replica rejection logging added; verifying post-failover write recovery, expansion, and replica acknowledgment in the same-build regression run, with no pass, benchmark, or release verdict yet.",
+      "noteZh": "正在核查路由刷新失败时缓存的有效期，扩容问题的原因尚未确认。",
+      "noteEn": "Checking cache expiry after a failed route refresh. The cause of the scaling failure is still unknown.",
+      "verifiedScopeZh": "续租与迁移探测的专项结果不覆盖本轮扩容问题，原因尚未确认。",
+      "verifiedScopeEn": "Earlier lease renewal and drain checks do not explain the current scaling failure. The cause remains unknown.",
       "evidenceLinks": [],
       "checklist": [
         {
@@ -302,16 +361,19 @@
           "done": true
         },
         {
-          "labelZh": "正在同版回归核对换主写入恢复、扩容与副本确认",
-          "labelEn": "Verifying post-failover write recovery, expansion & replica ack in same-build run",
+          "labelZh": "核查路由刷新失败时的缓存有效期",
+          "labelEn": "Check cache expiry after a failed route refresh",
           "done": false
         },
         {
-          "labelZh": "等待本轮同版回归结论（尚无通过、性能或发版结论）",
-          "labelEn": "Awaiting same-build regression verdict (no pass, benchmark, or release verdict yet)",
+          "labelZh": "确认扩容问题原因并复验",
+          "labelEn": "Identify the cause of the scaling failure and retest",
           "done": false
         }
-      ]
+      ],
+      "status": "in_progress",
+      "statusLabelZh": "排查中",
+      "statusLabelEn": "Investigating"
     },
     {
       "id": "preview-regression",
@@ -319,16 +381,13 @@
       "workstreamId": "release-delivery",
       "targetRelease": "v0.1.0",
       "type": "test",
-      "status": "in_progress",
-      "statusLabelZh": "整合回归中",
-      "statusLabelEn": "Integrated regression",
       "updatedAt": "2026-12-28",
       "titleZh": "成员变更、在线备份与全量回归",
       "titleEn": "Membership, online backup & full regression",
-      "noteZh": "同版回归覆盖指标接入错误响应、节点疏散、成员变更及备份。",
-      "noteEn": "Same-build regression covering metrics-ingest error responses, node drain, membership changes, and online backup.",
-      "verifiedScopeZh": "格式、静态检查与在线备份专项通过，已修正指标接入错误响应与节点疏散状态判断；正在进行同版整合全量回归，尚无通过结论，预览版尚未放行。",
-      "verifiedScopeEn": "Formatting, static checks, and online backup targeted checks passed, and metrics-ingest error handling and node-drain status checks are fixed; same-build integrated full regression is running with no pass verdict yet.",
+      "noteZh": "本轮整合回归已结束，扩容用例未通过，待针对性修正后复验。",
+      "noteEn": "The integrated regression run ended with a failed scaling test. A targeted fix and retest are pending.",
+      "verifiedScopeZh": "格式、静态检查和在线备份专项已核对。扩容用例仍待复验，预览版尚未放行。",
+      "verifiedScopeEn": "Formatting, static checks and the targeted online backup check passed. The scaling test needs a rerun before release review.",
       "evidenceLinks": [],
       "checklist": [
         {
@@ -342,11 +401,12 @@
           "done": true
         },
         {
-          "labelZh": "正在进行同版整合全量回归（尚无通过结论）",
-          "labelEn": "Running same-build integrated full regression (no pass verdict yet)",
+          "labelZh": "修正并复验扩容用例",
+          "labelEn": "Fix and rerun the scaling test",
           "done": false
         }
-      ]
+      ],
+      "status": "up_next"
     },
     {
       "id": "history-window",
@@ -354,7 +414,6 @@
       "workstreamId": "high-cardinality",
       "targetRelease": "v0.1.0",
       "type": "test",
-      "status": "up_next",
       "updatedAt": "2026-12-28",
       "titleZh": "长历史内存与固定窗口查询",
       "titleEn": "Long-history memory & fixed-window queries",
@@ -368,7 +427,8 @@
           "labelEn": "Memory baseline report",
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-18-w1-churn-baseline.md"
         }
-      ]
+      ],
+      "status": "up_next"
     },
     {
       "id": "wal-validation",
@@ -376,7 +436,6 @@
       "workstreamId": "write-path",
       "targetRelease": "v0.1.0",
       "type": "test",
-      "status": "up_next",
       "updatedAt": "2026-12-28",
       "titleZh": "Linux 共享写前日志验证",
       "titleEn": "Linux shared-WAL validation",
@@ -390,7 +449,8 @@
           "labelEn": "Shared-WAL benchmark report",
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-15-engine-performance-and-catalog.md"
         }
-      ]
+      ],
+      "status": "up_next"
     },
     {
       "id": "scale-write-continuity",
@@ -398,7 +458,6 @@
       "workstreamId": "cluster-resilience",
       "targetRelease": "v0.1.0",
       "type": "test",
-      "status": "up_next",
       "updatedAt": "2026-12-28",
       "titleZh": "扩容期间持续写入与读回",
       "titleEn": "Sustained writes & readback during expansion",
@@ -412,7 +471,8 @@
           "labelEn": "Online expansion report",
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-12-online-scale-latency.md"
         }
-      ]
+      ],
+      "status": "up_next"
     },
     {
       "id": "backup-cut-consistency",
@@ -420,7 +480,6 @@
       "workstreamId": "cluster-resilience",
       "targetRelease": "v0.1.0",
       "type": "test",
-      "status": "up_next",
       "updatedAt": "2026-12-28",
       "titleZh": "备份切点与并发写入核对",
       "titleEn": "Backup cut consistency under concurrent writes",
@@ -428,7 +487,8 @@
       "noteEn": "Will run sustained writes across backup cuts and verify restored points against per-tablet commit positions, listing order-ambiguous boundary samples separately.",
       "verifiedScopeZh": "待按分片提交位置逐点核对并发写入下的恢复一致性，边界样本单独记录。",
       "verifiedScopeEn": "Pending per-tablet commit-position verification under concurrent writes with boundary samples accounted for separately.",
-      "evidenceLinks": []
+      "evidenceLinks": [],
+      "status": "up_next"
     },
     {
       "id": "cluster-attribution",
@@ -436,7 +496,6 @@
       "workstreamId": "cardinality-governance",
       "targetRelease": "v0.1.0",
       "type": "test",
-      "status": "up_next",
       "updatedAt": "2026-12-28",
       "titleZh": "集群基数统计与限额归因",
       "titleEn": "Cluster cardinality stats & quota attribution",
@@ -450,7 +509,8 @@
           "labelEn": "Churn governance report",
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-20-w8-churn-governance.md"
         }
-      ]
+      ],
+      "status": "up_next"
     },
     {
       "id": "cluster-comparison",
@@ -458,7 +518,6 @@
       "workstreamId": "release-delivery",
       "targetRelease": "v0.1.0",
       "type": "test",
-      "status": "up_next",
       "updatedAt": "2026-12-28",
       "titleZh": "真实集群同规格性能对照",
       "titleEn": "Same-spec real-cluster comparison",
@@ -466,7 +525,8 @@
       "noteEn": "Pending same-spec comparison between the frozen candidate and the latest stable VictoriaMetrics cluster at test time, published only after independent check (parallel public evidence, not a release blocker).",
       "verifiedScopeZh": "并行公开证据，独立核验后公布，不增加预览版发版硬门槛。",
       "verifiedScopeEn": "Parallel public evidence published after independent check; does not add a release blocker.",
-      "evidenceLinks": []
+      "evidenceLinks": [],
+      "status": "up_next"
     },
     {
       "id": "release-rehearsal",
@@ -474,7 +534,6 @@
       "workstreamId": "release-delivery",
       "targetRelease": "v0.1.0",
       "type": "release",
-      "status": "up_next",
       "updatedAt": "2026-12-28",
       "titleZh": "冻结候选与构建演练",
       "titleEn": "Candidate freeze & release rehearsal",
@@ -482,7 +541,8 @@
       "noteEn": "Once full regressions pass, unify the candidate and verify CI, multi-platform builds, install docs, compatibility, and rolling-upgrade checks.",
       "verifiedScopeZh": "依赖全量回归通过后冻结候选并完成构建与发布演练。",
       "verifiedScopeEn": "Follows full regression pass to freeze the candidate and verify builds, docs, and upgrade checks.",
-      "evidenceLinks": []
+      "evidenceLinks": [],
+      "status": "up_next"
     },
     {
       "id": "preview-signoff",
@@ -490,7 +550,6 @@
       "workstreamId": "release-delivery",
       "targetRelease": "v0.1.0",
       "type": "release",
-      "status": "up_next",
       "updatedAt": "2026-12-28",
       "titleZh": "预览版独立验收与发布审批",
       "titleEn": "Preview independent review & release approval",
@@ -498,7 +557,8 @@
       "noteEn": "Will audit same-build evidence, write-ack semantics, client failure behavior, and known limits item by item before requesting release approval.",
       "verifiedScopeZh": "通过独立验收并获批后方可正式发布 v0.1.0 开发者预览版。",
       "verifiedScopeEn": "Requires independent item-by-item audit and formal approval before publishing v0.1.0.",
-      "evidenceLinks": []
+      "evidenceLinks": [],
+      "status": "up_next"
     },
     {
       "id": "tenant-isolation-check",
@@ -506,7 +566,6 @@
       "workstreamId": "tenant-isolation",
       "targetRelease": "v0.1.0",
       "type": "test",
-      "status": "deferred",
       "updatedAt": "2026-12-26",
       "titleZh": "干扰负载下的隔离验证",
       "titleEn": "Noisy-neighbor tail-latency isolation",
@@ -514,48 +573,10 @@
       "noteEn": "Deferred to the next phase in a low-noise environment; experimental isolation scheduling remains off by default in the developer preview.",
       "verifiedScopeZh": "当前预览版延期，不计入 15 项分母；实验开关默认关闭。",
       "verifiedScopeEn": "Deferred from v0.1.0 and excluded from the 15-item denominator; experimental scheduling stays off by default.",
-      "evidenceLinks": []
+      "evidenceLinks": [],
+      "status": "deferred"
     }
   ],
-  "progressHistory": {
-    "timezone": "Asia/Shanghai",
-    "hourly": [
-      {
-        "ts": "2026-12-28T16:00+08:00",
-        "label": "12-28 16:00",
-        "done": 5,
-        "inProgress": 2,
-        "upNext": 8,
-        "total": 15
-      },
-      {
-        "ts": "2026-12-28T17:00+08:00",
-        "label": "12-28 17:00",
-        "done": 5,
-        "inProgress": 2,
-        "upNext": 8,
-        "total": 15
-      },
-      {
-        "ts": "2026-12-28T18:00+08:00",
-        "label": "12-28 18:00",
-        "done": 5,
-        "inProgress": 2,
-        "upNext": 8,
-        "total": 15
-      }
-    ],
-    "daily": [
-      {
-        "date": "2026-12-28",
-        "label": "12-28",
-        "done": 5,
-        "inProgress": 2,
-        "upNext": 8,
-        "total": 15
-      }
-    ]
-  },
   "timeline": [
     {
       "id": "2026-12-28-console-dual-rankings",
@@ -615,7 +636,8 @@
           },
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/ROADMAP.md"
         }
-      ]
+      ],
+      "milestoneId": "m1"
     },
     {
       "id": "2026-12-20-alerts-pushdown-governance",
@@ -676,7 +698,8 @@
           },
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-20-w8-churn-governance.md"
         }
-      ]
+      ],
+      "milestoneId": "m1"
     },
     {
       "id": "2026-12-19-10x-retired-memory-comparison",
@@ -723,7 +746,8 @@
           },
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-18-w1-churn-baseline.md"
         }
-      ]
+      ],
+      "milestoneId": "m1"
     },
     {
       "id": "2026-12-18-10m-active-series-audit",
@@ -777,7 +801,8 @@
           },
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-18-w1-churn-baseline.md"
         }
-      ]
+      ],
+      "milestoneId": "m1"
     },
     {
       "id": "2026-12-15-promql-compliance-shared-wal",
@@ -838,7 +863,8 @@
           },
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-15-engine-performance-and-catalog.md"
         }
-      ]
+      ],
+      "milestoneId": "m1"
     },
     {
       "id": "2026-12-13-otlp-exemplars-parity",
@@ -885,7 +911,8 @@
           },
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-13-otlp-and-exemplars.md"
         }
-      ]
+      ],
+      "milestoneId": "m1"
     },
     {
       "id": "2026-12-12-online-3-to-6-expansion",
@@ -939,7 +966,8 @@
           },
           "href": "https://github.com/hourwing/hourwing-ui/blob/b255ed356d7c79c803cd6795a9179beeede13981/evolution.json"
         }
-      ]
+      ],
+      "milestoneId": "m1"
     },
     {
       "id": "2026-12-10-first-public-source-snapshot",
@@ -986,7 +1014,8 @@
           },
           "href": "https://github.com/hourwing/hourwing/commit/29416b91"
         }
-      ]
+      ],
+      "milestoneId": "m1"
     },
     {
       "id": "2026-12-08-30m-linux-mixed-soak",
@@ -1033,7 +1062,8 @@
           },
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-08-m1-g7-v9-retention-ttl-and-30m-soak.md"
         }
-      ]
+      ],
+      "milestoneId": "m1"
     },
     {
       "id": "2026-12-01-pacifica-fault-simulation",
@@ -1086,7 +1116,8 @@
           },
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-01-m1-g4-pacifica-sim-acceptance.md"
         }
-      ]
+      ],
+      "milestoneId": "m1"
     },
     {
       "id": "2026-11-30-contract-unit-tla-checks",
@@ -1136,7 +1167,8 @@
           },
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-11-30-m1-g1-g2-acceptance.md"
         }
-      ]
+      ],
+      "milestoneId": "m1"
     },
     {
       "id": "2026-11-09-earliest-prototype-trials",
@@ -1189,7 +1221,57 @@
           },
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-11-09-existing-results.md"
         }
-      ]
+      ],
+      "milestoneId": "m1"
     }
-  ]
+  ],
+  "progressHistory": {
+    "timezone": "Asia/Shanghai",
+    "hourly": [
+      {
+        "ts": "2026-12-28T16:00+08:00",
+        "label": "12-28 16:00",
+        "done": 5,
+        "inProgress": 2,
+        "upNext": 8,
+        "total": 15
+      },
+      {
+        "ts": "2026-12-28T17:00+08:00",
+        "label": "12-28 17:00",
+        "done": 5,
+        "inProgress": 2,
+        "upNext": 8,
+        "total": 15
+      },
+      {
+        "ts": "2026-12-28T18:00+08:00",
+        "label": "12-28 18:00",
+        "done": 5,
+        "inProgress": 2,
+        "upNext": 8,
+        "total": 15
+      },
+      {
+        "done": 4,
+        "inProgress": 2,
+        "upNext": 9,
+        "total": 15,
+        "sampledAt": "2026-12-28T19:32:08+08:00",
+        "ts": "2026-12-28T19:00+08:00",
+        "label": "12-28 19:00"
+      }
+    ],
+    "daily": [
+      {
+        "done": 4,
+        "inProgress": 2,
+        "upNext": 9,
+        "total": 15,
+        "sampledAt": "2026-12-28T19:32:08+08:00",
+        "date": "2026-12-28",
+        "label": "12-28"
+      }
+    ]
+  }
 }

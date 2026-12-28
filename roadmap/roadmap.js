@@ -151,7 +151,7 @@ const UI_COPY = {
     historyDoneLegend: (done, total) => `Completed ${done} / ${total}`,
     historyInProgressLegend: count => `In progress ${count}`,
     historyBaselineNote: ts =>
-      `Baseline snapshot recorded at ${ts} (UTC+8). Tracks v0.1.0 task items only; hourly (1h) and daily (1d) points accumulate automatically from here.`,
+      `Latest snapshot recorded at ${ts} (UTC+8). Tracks v0.1.0 task items only; hourly (1h) and daily (1d) points accumulate automatically from here.`,
     historyMultiNote: (count, gran, latest, deltaDone) => {
       const unit = gran === "hourly" ? "hourly (1h)" : "daily (1d)";
       const dStr = deltaDone === 0 ? "±0" : (deltaDone > 0 ? `+${deltaDone}` : String(deltaDone));
@@ -233,7 +233,7 @@ const UI_COPY = {
     historyDoneLegend: (done, total) => `已完成 ${done} / ${total} 项`,
     historyInProgressLegend: count => `进行中 ${count} 项`,
     historyBaselineNote: ts =>
-      `首期快照记录于 ${ts}（北京时间），仅追踪 v0.1.0 任务项；后续按小时（1h）与按天（1d）自动累积历史进展曲线。`,
+      `最近一次采样于 ${ts}（北京时间），仅追踪 v0.1.0 任务项；后续按小时（1h）与按天（1d）自动累积历史进展曲线。`,
     historyMultiNote: (count, gran, latest, deltaDone) => {
       const unit = gran === "hourly" ? "按小时（1h）" : "按天（1d）";
       const dStr = deltaDone === 0 ? "±0" : (deltaDone > 0 ? `+${deltaDone}` : String(deltaDone));
@@ -301,14 +301,21 @@ function formatShortDate(isoDate) {
 }
 
 function formatSnapshotTimestamp(point) {
-  if (!point) return "2026-12-28 16:00";
-  if (typeof point.ts === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(point.ts)) {
-    return point.ts.slice(0, 16).replace("T", " ");
+  if (!point) return "";
+  const timestamp = point.sampledAt || point.ts;
+  if (typeof timestamp === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(timestamp)) {
+    return timestamp.slice(0, 16).replace("T", " ");
   }
   if (typeof point.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(point.date)) {
     return point.date;
   }
   return String(point.label || "");
+}
+
+// Codes belong to the stable workstream, never to a position in a list.
+function workstreamLabel(ws, lang, milestoneId = null) {
+  const milestone = milestoneId ? `[${milestoneId.toUpperCase()}]` : "";
+  return `${milestone}[${ws.code} ${pickText(ws, "short", lang)}]`;
 }
 
 function validateRoadmapData(payload) {
@@ -326,7 +333,7 @@ function validateRoadmapData(payload) {
   }
   const milestoneIds = new Set();
   for (const m of payload.milestones) {
-    if (!m || typeof m.id !== "string" || milestoneIds.has(m.id)) {
+    if (!m || !/^m[1-4]$/.test(m.id) || m.code !== m.id.toUpperCase() || milestoneIds.has(m.id)) {
       throw new Error(`Invalid or duplicate milestone id: ${m?.id}`);
     }
     milestoneIds.add(m.id);
@@ -335,6 +342,8 @@ function validateRoadmapData(payload) {
     throw new Error("Missing workstreams array");
   }
   const workstreamIds = new Set();
+  const workstreamCodes = new Set();
+  const belongs = new Map();
   for (const w of payload.workstreams) {
     if (!w || typeof w.id !== "string" || !SLUG_RE.test(w.id) || workstreamIds.has(w.id)) {
       throw new Error(`Invalid or duplicate workstream slug: ${w?.id}`);
@@ -345,6 +354,13 @@ function validateRoadmapData(payload) {
     if (!Array.isArray(w.milestones) || w.milestones.length === 0 || !w.milestones.every(id => milestoneIds.has(id))) {
       throw new Error(`Invalid milestones list on workstream ${w.id}`);
     }
+    if (!/^W[1-9]\d*$/.test(w.code) || workstreamCodes.has(w.code)
+        || ![w.shortZh, w.shortEn].every(value => typeof value === "string" && value.trim())
+        || !w.milestones.includes(w.primaryMilestone) || new Set(w.milestones).size !== w.milestones.length) {
+      throw new Error(`Invalid or duplicate workstream code or scope: ${w.id}`);
+    }
+    workstreamCodes.add(w.code);
+    belongs.set(w.id, w.milestones);
     workstreamIds.add(w.id);
   }
   if (!Array.isArray(payload.taskItems)) {
@@ -358,7 +374,7 @@ function validateRoadmapData(payload) {
     if (!milestoneIds.has(item.milestoneId)) {
       throw new Error(`Unknown milestoneId on taskItem ${item.id}`);
     }
-    if (!workstreamIds.has(item.workstreamId)) {
+    if (!belongs.get(item.workstreamId)?.includes(item.milestoneId)) {
       throw new Error(`Unknown workstreamId on taskItem ${item.id}`);
     }
     if (!VALID_TASK_TYPES.has(item.type)) {
@@ -393,7 +409,7 @@ function validateRoadmapData(payload) {
     throw new Error("Missing timeline array");
   }
   for (const entry of payload.timeline) {
-    if (!entry || !workstreamIds.has(entry.workstreamId)) {
+    if (!entry || !belongs.get(entry.workstreamId)?.includes(entry.milestoneId)) {
       throw new Error(`Timeline entry ${entry?.id} missing valid workstreamId`);
     }
   }
@@ -803,7 +819,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
       details.open = true;
       syncExpandAllMilestones();
     }
-    const target = byId(`ws-${wsId}`);
+    const target = details?.querySelector(`[data-workstream="${wsId}"]`) || byId(`ws-${wsId}`);
     if (!target) return;
 
     document.querySelectorAll("#product-milestones .ws-row.is-highlighted").forEach(node => {
@@ -836,7 +852,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
   function makeTaskCard(item, { isSpotlight = false, showStatusBadge = false } = {}) {
     const copy = UI_COPY[lang];
     const ws = workstreamById(item.workstreamId);
-    const wsName = ws ? pickText(ws, "name", lang) : item.workstreamId;
+    const wsName = ws ? workstreamLabel(ws, lang, item.milestoneId) : item.workstreamId;
     const statusLabel = pickText(item, "statusLabel", lang);
 
     const node = el(isSpotlight ? "article" : "li", isSpotlight ? "board-active-card" : "board-card");
@@ -864,7 +880,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
     wsLink.setAttribute("title", copy.workstreamJumpTitle(wsName));
     wsLink.addEventListener("click", event => {
       event.preventDefault();
-      jumpToProductWorkstream(item.workstreamId);
+      jumpToProductWorkstream(item.workstreamId, item.milestoneId);
     });
     const typeTag = el("span", "board-card-type", copy.taskType[item.type] || item.type);
     body.append(
@@ -943,7 +959,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
       for (const ws of roadmapData.workstreams) {
         const wsRollup = rollup.byWorkstream.get(ws.id);
         if (!wsRollup || wsRollup.activeTotal === 0) continue;
-        const opt = el("option", "", copy.workstreamOption(pickText(ws, "name", lang), wsRollup.activeTotal));
+        const opt = el("option", "", copy.workstreamOption(workstreamLabel(ws, lang), wsRollup.activeTotal));
         opt.value = ws.id;
         opt.selected = activeWorkstreamFilter === ws.id;
         frag.append(opt);
@@ -1023,7 +1039,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
           release,
         });
         const ws = activeWorkstreamFilter !== "all" ? workstreamById(activeWorkstreamFilter) : null;
-        const wsName = ws ? pickText(ws, "name", lang) : "";
+        const wsName = ws ? workstreamLabel(ws, lang) : "";
         const statusDef = activeStatusFilter !== "all" ? STATUS_FILTERS.find(s => s.id === activeStatusFilter) : null;
         const statusText = statusDef ? statusDef[lang] : "";
 
@@ -1124,7 +1140,15 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
           entry.dataset.status = item.status;
           const timeEl = el("time", "board-deferred-date", `(${item.updatedAt})`);
           timeEl.setAttribute("datetime", item.updatedAt);
+          const ws = workstreamById(item.workstreamId);
+          const link = el("a", "board-card-ws-link", workstreamLabel(ws, lang, item.milestoneId));
+          link.href = `#ws-${ws.id}`;
+          link.addEventListener("click", event => {
+            event.preventDefault();
+            jumpToProductWorkstream(ws.id, item.milestoneId);
+          });
           entry.append(
+            link, document.createTextNode(" "),
             el("span", "board-deferred-title", pickText(item, "title", lang)),
             document.createTextNode(" "),
             timeEl,
@@ -1280,7 +1304,8 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
 
         const main = el("div", "ws-main");
         const head = el("div", "ws-head");
-        head.append(el("span", "ws-name", pickText(ws, "name", lang)));
+        const detail = pickText(ws, isCrossMilestone ? "crossName" : "primaryName", lang) || pickText(ws, "name", lang);
+        head.append(el("span", "ws-name", `[${ws.code}] ${detail}`));
 
         if (isCrossMilestone) {
           head.append(el("span", "stage-pill stage-planned", copy.wsCrossMilestoneBadge));
@@ -1324,7 +1349,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
           const viewBtn = el("button", "ws-view-btn", copy.wsViewItems);
           viewBtn.type = "button";
           viewBtn.dataset.filterWs = ws.id;
-          viewBtn.setAttribute("aria-label", copy.wsViewItemsAria(pickText(ws, "name", lang)));
+          viewBtn.setAttribute("aria-label", copy.wsViewItemsAria(workstreamLabel(ws, lang)));
           viewBtn.addEventListener("click", () => {
             filterDeliveryByWorkstream(ws.id);
           });
@@ -1436,7 +1461,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
 
       const ws = workstreamById(item.workstreamId);
       if (ws) {
-        const wsName = pickText(ws, "name", lang);
+        const wsName = workstreamLabel(ws, lang, item.milestoneId);
         const backWrap = el("div", "tl-area-links");
         const backLink = el("a", "tl-back-link", copy.timelineWsPrefix + wsName);
         backLink.href = `#ws-${ws.id}`;
@@ -1444,7 +1469,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
         backLink.setAttribute("aria-label", copy.timelineWsAria(wsName));
         backLink.addEventListener("click", event => {
           event.preventDefault();
-          jumpToProductWorkstream(ws.id);
+          jumpToProductWorkstream(ws.id, item.milestoneId);
         });
         backWrap.append(backLink);
         top.append(backWrap);
