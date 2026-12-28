@@ -421,8 +421,8 @@
       "updatedAt": "2026-12-29",
       "titleZh": "成员变更、在线备份与全量回归",
       "titleEn": "Membership, online backup & full regression",
-      "noteZh": "正在核对本项，结果尚未确认。",
-      "noteEn": "Checks are underway. Results are pending.",
+      "noteZh": "在线备份、故障恢复和整合版全检结果仍待核验。",
+      "noteEn": "Online backup, failover and the full integration results await verification.",
       "verifiedScopeZh": "在线备份专项曾通过。12 月 28 日 19:22 的默认并行回归仍有四项扩容用例失败，整版未通过。",
       "verifiedScopeEn": "A targeted backup check passed. Four scale-out cases failed in the Dec 28, 19:22 default-parallel run. The full build did not pass.",
       "evidenceLinks": [],
@@ -443,7 +443,7 @@
           "done": false
         }
       ],
-      "status": "in_progress"
+      "status": "up_next"
     },
     {
       "id": "history-window",
@@ -1351,6 +1351,15 @@
         "sampledAt": "2026-12-29T01:00:57+08:00",
         "ts": "2026-12-29T01:00+08:00",
         "label": "12-29 01:00"
+      },
+      {
+        "done": 4,
+        "inProgress": 1,
+        "upNext": 10,
+        "total": 15,
+        "sampledAt": "2026-12-29T02:00:57+08:00",
+        "ts": "2026-12-29T02:00+08:00",
+        "label": "12-29 02:00"
       }
     ],
     "daily": [
@@ -1365,23 +1374,23 @@
       },
       {
         "done": 4,
-        "inProgress": 2,
-        "upNext": 9,
+        "inProgress": 1,
+        "upNext": 10,
         "total": 15,
-        "sampledAt": "2026-12-29T01:00:57+08:00",
+        "sampledAt": "2026-12-29T02:00:57+08:00",
         "date": "2026-12-29",
         "label": "12-29"
       }
     ]
   },
   "observation": {
-    "at": "2026-12-29T01:00:57+08:00",
-    "previousAt": "2026-12-29T00:00:56+08:00",
+    "at": "2026-12-29T02:00:57+08:00",
+    "previousAt": "2026-12-29T01:00:57+08:00",
     "changes": [
       {
         "id": "preview-regression",
-        "from": "up_next",
-        "to": "in_progress"
+        "from": "in_progress",
+        "to": "up_next"
       }
     ]
   }
