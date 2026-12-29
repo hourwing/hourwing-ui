@@ -49,7 +49,7 @@
       "interruptedEn": "Regression interrupted. Scale-out checks are still pending.",
       "checkingZh": "集群回归进行中，整版仍待验证",
       "checkingEn": "Cluster checks are underway. Full verification is pending.",
-      "phase": "pending"
+      "phase": "checking"
     }
   },
   "milestones": [
@@ -388,8 +388,8 @@
       "updatedAt": "2026-12-29",
       "titleZh": "故障切换与节点疏散回归",
       "titleEn": "Failover & node drain regression",
-      "noteZh": "在线扩容时的写入和新节点接管仍待核验。",
-      "noteEn": "Writes and new-node takeover during online scale-out still need verification.",
+      "noteZh": "正在核对本项，结果尚未确认。",
+      "noteEn": "Checks are underway. Results are pending.",
       "verifiedScopeZh": "路由缓存过期判断修正通过了定向验证。两轮整合回归中的扩容失败仍需单独查明原因。",
       "verifiedScopeEn": "The route cache expiry fix passed targeted checks. The scale-out failures still need a separate investigation.",
       "evidenceLinks": [],
@@ -410,7 +410,7 @@
           "done": false
         }
       ],
-      "status": "up_next"
+      "status": "in_progress"
     },
     {
       "id": "preview-regression",
@@ -1477,6 +1477,15 @@
         "sampledAt": "2026-12-29T21:48:27+08:00",
         "ts": "2026-12-29T21:00+08:00",
         "label": "12-29 21:00"
+      },
+      {
+        "done": 4,
+        "inProgress": 1,
+        "upNext": 10,
+        "total": 15,
+        "sampledAt": "2026-12-29T23:07:45+08:00",
+        "ts": "2026-12-29T23:00+08:00",
+        "label": "12-29 23:00"
       }
     ],
     "daily": [
@@ -1491,23 +1500,23 @@
       },
       {
         "done": 4,
-        "inProgress": 0,
-        "upNext": 11,
+        "inProgress": 1,
+        "upNext": 10,
         "total": 15,
-        "sampledAt": "2026-12-29T21:48:27+08:00",
+        "sampledAt": "2026-12-29T23:07:45+08:00",
         "date": "2026-12-29",
         "label": "12-29"
       }
     ]
   },
   "observation": {
-    "at": "2026-12-29T21:48:27+08:00",
-    "previousAt": "2026-12-29T20:00:28+08:00",
+    "at": "2026-12-29T23:07:45+08:00",
+    "previousAt": "2026-12-29T21:48:27+08:00",
     "changes": [
       {
         "id": "recovery-regression",
-        "from": "in_progress",
-        "to": "up_next"
+        "from": "up_next",
+        "to": "in_progress"
       }
     ]
   }
