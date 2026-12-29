@@ -39,13 +39,13 @@
     <div class="mobile-blog-nav-body" data-blog-sidebar-slot>
       <div class="sidebar-section">
         <p class="sidebar-section-label">Overview</p>
-        <a class="sidebar-overview-link is-active" href="/blog/" aria-current="true"><span>All Posts</span><span class="sidebar-count">2</span></a>
+        <a class="sidebar-overview-link is-active" href="/blog/" aria-current="true"><span>All Posts</span><span class="sidebar-count">3</span></a>
       </div>
       <div class="sidebar-section">
         <p class="sidebar-section-label">Collections</p>
         <div class="sidebar-index-list">
           <a class="sidebar-collection is-index-col" href="/blog/#engineering-log"><span class="sidebar-col-top"><span>Engineering Log</span><span class="sidebar-count">1</span></span><span class="sidebar-col-sub">Milestone logs from building with AI</span></a>
-          <a class="sidebar-collection is-index-col" href="/blog/#storage-internals"><span class="sidebar-col-top"><span>Storage Internals</span><span class="sidebar-count">1</span></span><span class="sidebar-col-sub">Storage engine &amp; churn deep dives</span></a>
+          <a class="sidebar-collection is-index-col" href="/blog/#storage-internals"><span class="sidebar-col-top"><span>Storage Internals</span><span class="sidebar-count">2</span></span><span class="sidebar-col-sub">Storage engine &amp; churn deep dives</span></a>
         </div>
       </div>
     </div>
@@ -54,13 +54,13 @@
   <aside class="blog-sidebar" aria-label="Blog navigation" data-blog-sidebar-slot>
     <div class="sidebar-section">
       <p class="sidebar-section-label">Overview</p>
-      <a class="sidebar-overview-link is-active" href="/blog/" aria-current="true"><span>All Posts</span><span class="sidebar-count">2</span></a>
+      <a class="sidebar-overview-link is-active" href="/blog/" aria-current="true"><span>All Posts</span><span class="sidebar-count">3</span></a>
     </div>
     <div class="sidebar-section">
       <p class="sidebar-section-label">Collections</p>
       <div class="sidebar-index-list">
         <a class="sidebar-collection is-index-col" href="/blog/#engineering-log"><span class="sidebar-col-top"><span>Engineering Log</span><span class="sidebar-count">1</span></span><span class="sidebar-col-sub">Milestone logs from building with AI</span></a>
-        <a class="sidebar-collection is-index-col" href="/blog/#storage-internals"><span class="sidebar-col-top"><span>Storage Internals</span><span class="sidebar-count">1</span></span><span class="sidebar-col-sub">Storage engine &amp; churn deep dives</span></a>
+        <a class="sidebar-collection is-index-col" href="/blog/#storage-internals"><span class="sidebar-col-top"><span>Storage Internals</span><span class="sidebar-count">2</span></span><span class="sidebar-col-sub">Storage engine &amp; churn deep dives</span></a>
       </div>
     </div>
   </aside>
@@ -77,6 +77,24 @@
     </header>
 
     <section class="entry-list" aria-label="Published articles">
+      <article class="entry-row" data-collection="storage-internals">
+        <div class="entry-meta">
+          <time class="entry-date" datetime="2026-12-30">Dec 30, 2026</time>
+          <span class="entry-sep" aria-hidden="true">·</span>
+          <a class="entry-collection-pill" href="/blog/#storage-internals">Storage Internals</a>
+          <span class="entry-issue">Deep Dive #04</span>
+          <span class="entry-sep" aria-hidden="true">·</span>
+          <span class="entry-readtime">22 min read</span>
+        </div>
+        <h2 class="entry-title"><a class="entry-title-link" href="/blog/storage-engines-comparison/">Six Distributed TSDB &amp; Observability Storage Engines: Internals and Selection</a></h2>
+        <p class="entry-summary">From write-time SeriesID mapping to read-time columnar scans: comparing VictoriaMetrics, InfluxDB 3, GreptimeDB, ClickHouse, Elasticsearch, and Hourwing across high churn vs. instantaneous cardinality, index pruning, object-storage tiering, six Hourwing kernel highlights, and explicit non-goals.</p>
+        <div class="entry-actions">
+          <a class="post-cta" href="/blog/storage-engines-comparison/">Read article <span class="cta-arrow" aria-hidden="true">→</span></a>
+          <a class="post-alt-lang" href="/blog/zh/storage-engines-comparison/" hreflang="zh-CN" data-target-lang="zh">阅读中文版</a>
+          <span class="entry-scope-tag">Architecture &amp; selection</span>
+        </div>
+      </article>
+
       <article class="entry-row" data-collection="engineering-log">
         <div class="entry-meta">
           <time class="entry-date" datetime="2026-12-25">Dec 25, 2026</time>

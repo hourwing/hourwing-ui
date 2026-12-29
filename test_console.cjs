@@ -431,6 +431,9 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.deepEqual(act({ pathname: "/blog/zh/", search: "?lang=zh", hash: "" }, "zh", "en"), { persist: "zh", redirect: null });
   assert.deepEqual(act({ pathname: "/blog/zh/", search: "?lang=en", hash: "#a" }, "zh", "zh"), { persist: "en", redirect: "/blog/#a" });
   assert.deepEqual(act({ pathname: "/blog/zh/churn-memory/", search: "?lang=en", hash: "#bench" }, "zh", "zh"), { persist: "en", redirect: "/blog/churn-memory/#bench" });
+  assert.deepEqual(act({ pathname: "/blog/storage-engines-comparison/", search: "", hash: "#core-impl" }, "en", "zh"), { persist: null, redirect: "/blog/zh/storage-engines-comparison/#core-impl" });
+  assert.deepEqual(act({ pathname: "/blog/storage-engines-comparison/", search: "?lang=zh", hash: "#six-systems" }, "en", null), { persist: "zh", redirect: "/blog/zh/storage-engines-comparison/#six-systems" });
+  assert.deepEqual(act({ pathname: "/blog/zh/storage-engines-comparison/", search: "?lang=en", hash: "#decision" }, "zh", "zh"), { persist: "en", redirect: "/blog/storage-engines-comparison/#decision" });
   const cols = blogSandbox.getBlogCatalog("en").collections;
   assert.equal(blogSandbox.parseCollectionHash("", cols), null);
   assert.equal(blogSandbox.parseCollectionHash("#engineering-log", cols), "engineering-log");

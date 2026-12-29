@@ -192,7 +192,7 @@ const BLOG_CATALOG = {
         id: "storage-internals",
         title: "Storage Internals",
         shortDesc: "Storage engine & churn deep dives",
-        desc: "How the storage engine works and what each design costs, compared against VictoriaMetrics v1.158.0-cluster, Prometheus TSDB, and Grafana Mimir.",
+        desc: "How time-series and observability storage engines work under the hood, what each design costs, and where Hourwing draws its boundaries.",
         items: [
           {
             slug: "churn-memory",
@@ -214,6 +214,13 @@ const BLOG_CATALOG = {
             navTitle: "Churn Governance & Entities",
             href: null,
             status: "planned",
+          },
+          {
+            slug: "storage-engines-comparison",
+            num: "04",
+            navTitle: "6 Storage Engines Compared",
+            href: "/blog/storage-engines-comparison/",
+            status: "published",
           },
         ],
       },
@@ -257,7 +264,7 @@ const BLOG_CATALOG = {
         id: "storage-internals",
         title: "存储内核深潜",
         shortDesc: "存储引擎与高基数机制拆解",
-        desc: "拆解存储引擎的底层机制与代价，固定对照 VictoriaMetrics v1.158.0-cluster、Prometheus 单机 TSDB 与 Grafana Mimir，并标明实测边界。",
+        desc: "拆解主流时序与可观测存储引擎的底层机制、成本转移规律与工程取舍，明确给出 Hourwing 的强项与不做边界。",
         items: [
           {
             slug: "churn-memory",
@@ -279,6 +286,13 @@ const BLOG_CATALOG = {
             navTitle: "实体身份与 Churn 治理",
             href: null,
             status: "planned",
+          },
+          {
+            slug: "storage-engines-comparison",
+            num: "04",
+            navTitle: "六大存储内核对比与选型",
+            href: "/blog/zh/storage-engines-comparison/",
+            status: "published",
           },
         ],
       },
@@ -944,6 +958,219 @@ function initScrollSpy() {
 
 initHeadingAnchors();
 initScrollSpy();
+
+function initPruningSimulator() {
+  const simBox = byId("pruning-sim");
+  if (!simBox) return;
+  const zh = articleLang === "zh";
+  const playLabel = zh ? "▶ 播放 3 步演示" : "▶ Play 3-step demo";
+  const pauseLabel = zh ? "⏸ 暂停演示" : "⏸ Pause demo";
+
+  const modes = {
+    ts: {
+      steps: zh
+        ? [
+            "第 1 步：查两个标签各自位图",
+            "第 2 步：CPU 按位与（AND）算交集",
+            "第 3 步：按命中 SeriesID 精准直读",
+          ]
+        : [
+            "Step 1: Fetch each tag's bitmap",
+            "Step 2: CPU bitwise AND intersection",
+            "Step 3: Direct read by SeriesID",
+          ],
+      explains: zh
+        ? [
+            '收到告警查询 env="prod" AND svc="checkout"。引擎不扫数据块，而是先从倒排索引取出两个标签对应的 0/1 位图（每个格子代表一条时间线 SeriesID）。',
+            "CPU 用 SIMD 指令把两排 0/1 格子对齐做按位与（AND）：只有上下同时为 1 的 #42 和 #87 瞬间亮起，其余 6 条时间线当场淘汰！",
+            "拿着交集结果 {#42, #87}，直接跳到磁盘上这两条时间线的紧凑压缩块读取数据，彻底跳过其他无关时间线，延迟和 CPU 极低。",
+          ]
+        : [
+            'An alert queries env="prod" AND svc="checkout". Instead of scanning data blocks, the engine pulls each tag\'s 0/1 bitmap from the inverted index (each cell is one SeriesID).',
+            "SIMD instructions align both bitmaps for a bitwise AND: only #42 and #87 stay lit where both bits are 1, eliminating the other 6 series on the spot.",
+            "With {#42, #87} in hand, the engine jumps straight to the compact compressed chunks for those two series on disk, skipping every unrelated series with minimal CPU and latency.",
+          ],
+      ids: ["#11", "#12", "#42", "#55", "#68", "#87", "#91", "#99"],
+      rows: [
+        { lbl: 'env="prod"', bits: [0, 1, 1, 0, 1, 1, 0, 1], isRes: false },
+        { lbl: 'svc="checkout"', bits: [1, 0, 1, 0, 0, 1, 1, 0], isRes: false },
+      ],
+      resLbl: zh ? "交集 AND 结果" : "Bitwise AND",
+      blockPrefix: zh ? "块 " : "Series ",
+      blockIdle: zh ? "时序块" : "Chunk",
+      blockHit: zh ? "✓ 直读" : "✓ Read",
+      blockSkip: zh ? "跳过" : "Skip",
+      valText: v => String(v),
+    },
+    col: {
+      steps: zh
+        ? [
+            "第 1 步：磁盘排着 8 个列存数据块",
+            "第 2 步：排序键 + 跳数位图整块剪枝",
+            "第 3 步：只对命中块做 SIMD 列扫描",
+          ]
+        : [
+            "Step 1: 8 columnar blocks on disk",
+            "Step 2: Sort-key + skip-index pruning",
+            "Step 3: SIMD column scan on hit blocks",
+          ],
+      explains: zh
+        ? [
+            "列存把日志/Trace 按时间与服务排序，每数千行打成一个块（Granule / RowGroup），共 8 个块。写入时不建全局 SeriesID 字典，写开销极轻。",
+            '查询 status=503 AND svc="checkout"：先用排序键稀疏索引划掉时间/服务不在范围的块，再用局部跳数/位图索引筛出只有块 #2 和 #6 包含 503。',
+            "跳过 75% 无关块，只把块 #2 和 #6 里的目标列（status、latency 等）加载进 CPU 做 SIMD 向量化扫描——大聚合极快，但小查仍需解压整块。",
+          ]
+        : [
+            "The columnar engine sorts logs and traces by time and service, packing thousands of rows per block (Granule / RowGroup) across 8 blocks—zero global SeriesID dictionary on ingest.",
+            'For status=503 AND svc="checkout", the sort-key sparse index drops blocks outside the service/time range, then the local skip/bitmap index narrows hits to blocks #2 and #6.',
+            "75% of blocks are skipped outright; only target columns (status, latency) from #2 and #6 enter SIMD vectorized scan—blazing for wide aggregations, though narrow lookups still decompress whole blocks.",
+          ],
+      ids: zh
+        ? ["块 #0", "块 #1", "块 #2", "块 #3", "块 #4", "块 #5", "块 #6", "块 #7"]
+        : ["Blk #0", "Blk #1", "Blk #2", "Blk #3", "Blk #4", "Blk #5", "Blk #6", "Blk #7"],
+      rows: [
+        { lbl: zh ? "排序键 svc 范围" : "Sort-key svc range", bits: [0, 1, 1, 1, 0, 0, 1, 0], isRes: false },
+        { lbl: zh ? "跳数位图 503" : "Skip bitmap 503", bits: [1, 0, 1, 0, 1, 0, 1, 0], isRes: false },
+      ],
+      resLbl: null,
+      blockPrefix: "",
+      blockIdle: zh ? "8192 行" : "8192 rows",
+      blockHit: zh ? "✓ SIMD 扫" : "✓ SIMD scan",
+      blockSkip: zh ? "整块跳过" : "Skip block",
+      valText: v => (zh ? (v ? "含" : "无") : (v ? "Y" : "—")),
+    },
+  };
+
+  let curMode = "ts";
+  let curStep = 0;
+  let timer = null;
+  const modeBtns = Array.from(simBox.querySelectorAll("[data-sim]"));
+  const stepsEl = byId("sim-steps");
+  const canvasEl = byId("sim-canvas");
+  const explainEl = byId("sim-explain");
+  const playBtn = byId("sim-play");
+  const nextBtn = byId("sim-next");
+  if (!stepsEl || !canvasEl || !explainEl || !playBtn || !nextBtn) return;
+
+  const stopTimer = () => {
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+      playBtn.textContent = playLabel;
+    }
+  };
+
+  const makeRow = (m, lbl, arr, rowCls, hits, isRes) => {
+    const row = document.createElement("div");
+    row.className = "bit-row" + (rowCls ? " " + rowCls : "");
+    const labelEl = document.createElement("div");
+    labelEl.className = "bit-lbl";
+    labelEl.textContent = lbl;
+    const cells = document.createElement("div");
+    cells.className = "bit-cells";
+    arr.forEach((v, i) => {
+      const cell = document.createElement("div");
+      let cls = "bcell";
+      if (isRes) {
+        cls += curStep >= 1 ? (v ? " hit" : " dim") : " dim";
+      } else if (curMode === "ts") {
+        cls += v ? (curStep >= 1 && hits[i] ? " hit" : " on") : (curStep >= 1 ? " dim" : "");
+      } else {
+        if (curStep >= 1) cls += hits[i] ? " hit" : (v ? " on" : " dim");
+        else cls += v ? " on" : "";
+      }
+      cell.className = cls;
+      const small = document.createElement("small");
+      small.textContent = m.ids[i];
+      cell.append(small, document.createTextNode(m.valText(v)));
+      cells.append(cell);
+    });
+    row.append(labelEl, cells);
+    return row;
+  };
+
+  const paint = () => {
+    const m = modes[curMode];
+    const hits = m.ids.map((_, i) => m.rows[0].bits[i] & m.rows[1].bits[i]);
+    modeBtns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sim === curMode)));
+
+    const stepFrag = document.createDocumentFragment();
+    m.steps.forEach((text, i) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "sp" + (i === curStep ? " active" : "");
+      btn.dataset.st = String(i);
+      btn.textContent = text;
+      btn.addEventListener("click", () => {
+        stopTimer();
+        curStep = i;
+        paint();
+      });
+      stepFrag.append(btn);
+    });
+    stepsEl.replaceChildren(stepFrag);
+
+    const grid = document.createElement("div");
+    grid.className = "bit-grid-wrap";
+    const rowLit = curMode === "ts" ? curStep === 0 : curStep === 1;
+    for (const r of m.rows) {
+      grid.append(makeRow(m, r.lbl, r.bits, rowLit ? "lit" : "", hits, false));
+    }
+    if (m.resLbl) {
+      grid.append(makeRow(m, m.resLbl, hits, curStep >= 1 ? "res-lit" : "", hits, true));
+    }
+
+    const disk = document.createElement("div");
+    disk.className = "disk-strip";
+    m.ids.forEach((id, i) => {
+      const block = document.createElement("div");
+      let cls = "dblock";
+      if (curStep === 2) cls += hits[i] ? " read" : " skip";
+      block.className = cls;
+      const head = document.createTextNode(m.blockPrefix + id);
+      const sub = document.createElement("span");
+      sub.className = "dblock-sub";
+      sub.textContent = curStep === 2 ? (hits[i] ? m.blockHit : m.blockSkip) : m.blockIdle;
+      block.append(head, sub);
+      disk.append(block);
+    });
+
+    canvasEl.replaceChildren(grid, disk);
+    explainEl.textContent = m.explains[curStep];
+  };
+
+  modeBtns.forEach(b => b.addEventListener("click", () => {
+    stopTimer();
+    curMode = b.dataset.sim;
+    curStep = 0;
+    paint();
+  }));
+  nextBtn.addEventListener("click", () => {
+    stopTimer();
+    curStep = (curStep + 1) % 3;
+    paint();
+  });
+  playBtn.addEventListener("click", () => {
+    if (timer) {
+      stopTimer();
+      return;
+    }
+    curStep = 0;
+    paint();
+    playBtn.textContent = pauseLabel;
+    timer = setInterval(() => {
+      curStep += 1;
+      if (curStep > 2) {
+        stopTimer();
+        return;
+      }
+      paint();
+    }, 1500);
+  });
+  paint();
+}
+
+initPruningSimulator();
 
 let openedForPrint = [];
 window.addEventListener("beforeprint", () => {

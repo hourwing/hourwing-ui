@@ -19,6 +19,7 @@ BLOG = {
     "blog/index.html", "blog/zh/index.html",
     "blog/building-hourwing-with-ai/index.html", "blog/zh/building-hourwing-with-ai/index.html",
     "blog/churn-memory/index.html", "blog/zh/churn-memory/index.html",
+    "blog/storage-engines-comparison/index.html", "blog/zh/storage-engines-comparison/index.html",
     "blog/blog.css", "blog/blog.js",
 }
 ROADMAP = {"roadmap/index.html", "roadmap/roadmap.css", "roadmap/roadmap.js", "roadmap/data.json"}

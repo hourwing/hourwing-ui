@@ -1,0 +1,1016 @@
+<!doctype html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>六大热门分布式时序与可观测数据库存储内核对比与选型 · Hourwing 工程博客</title>
+  <meta name="description" content="从写时建映射到读时扫列存，一步步拆透 VictoriaMetrics、InfluxDB 3、GreptimeDB、ClickHouse、Elasticsearch 与 Hourwing 的底层实现、成本转移规律与选型方法论。">
+  <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+  <meta name="theme-color" content="#fafbf8">
+  <meta property="og:title" content="六大热门分布式时序与可观测数据库存储内核对比与选型 · Hourwing">
+  <meta property="og:description" content="拆透 VictoriaMetrics、InfluxDB 3、GreptimeDB、ClickHouse、Elasticsearch 与 Hourwing 的存储内核机制、工程取舍与团队实战选型矩阵。">
+  <meta property="og:image" content="/brand/hourwing-og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/blog/blog.css">
+  <script defer src="/blog/blog.js"></script>
+</head>
+<body id="top" class="blog-article-page" data-article-slug="storage-engines-comparison">
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="36" height="36" alt="">Hourwing</a>
+    <nav class="site-nav" aria-label="导航">
+      <a href="/">首页</a>
+      <a href="/roadmap/">进展与路线</a>
+      <a href="/blog/zh/" class="nav-active" aria-current="page" data-blog-link>博客</a>
+    </nav>
+    <div class="tools">
+      <a class="lang-btn" href="/blog/storage-engines-comparison/" hreflang="en" data-target-lang="en" aria-label="Switch to English">EN</a>
+      <button id="print" class="print-btn" type="button">打印 / PDF</button>
+      <a class="repo" href="https://github.com/hourwing/hourwing" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 22v-4c-4 .9-4-2-6-2m12 6v-3.87a3.4 3.4 0 0 0-1-2.63c3.28-.36 6.72-1.61 6.72-7.23A5.65 5.65 0 0 0 19.22 4.4 5.23 5.23 0 0 0 19.08 1S17.9.64 15 2.48a13.38 13.38 0 0 0-6 0C6.1.64 4.92 1 4.92 1a5.23 5.23 0 0 0-.14 3.4 5.65 5.65 0 0 0-1.5 3.87c0 5.62 3.44 6.87 6.72 7.23A3.4 3.4 0 0 0 9 18.13"/></svg><span>GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<div class="article-shell">
+  <details class="mobile-blog-nav">
+    <summary><span>切换文章与专题</span><span class="mobile-nav-caret" aria-hidden="true"></span></summary>
+    <div class="mobile-blog-nav-body" data-blog-sidebar-slot>
+      <div class="sidebar-section">
+        <p class="sidebar-section-label">总览</p>
+        <a class="sidebar-overview-link" href="/blog/zh/"><span>全部文章</span><span class="sidebar-count">3</span></a>
+      </div>
+      <div class="sidebar-section">
+        <p class="sidebar-section-label">专题合集</p>
+        <div class="sidebar-group">
+          <a class="sidebar-collection" href="/blog/zh/#engineering-log"><span>工程手记</span><span class="sidebar-count">1</span></a>
+          <ul class="sidebar-tree">
+            <li><a class="sidebar-post" href="/blog/zh/building-hourwing-with-ai/"><span class="sidebar-num">01</span><span class="sidebar-post-title">用 49 天和多代 AI 造时序库</span></a></li>
+          </ul>
+        </div>
+        <div class="sidebar-group">
+          <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">2</span></a>
+          <ul class="sidebar-tree">
+            <li><a class="sidebar-post" href="/blog/zh/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
+            <li><a class="sidebar-post is-active" href="/blog/zh/storage-engines-comparison/" aria-current="page"><span class="sidebar-num">04</span><span class="sidebar-post-title">六大存储内核对比与选型</span></a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <aside class="blog-sidebar" aria-label="博客导航" data-blog-sidebar-slot>
+    <div class="sidebar-section">
+      <p class="sidebar-section-label">总览</p>
+      <a class="sidebar-overview-link" href="/blog/zh/"><span>全部文章</span><span class="sidebar-count">3</span></a>
+    </div>
+    <div class="sidebar-section">
+      <p class="sidebar-section-label">专题合集</p>
+      <div class="sidebar-group">
+        <a class="sidebar-collection" href="/blog/zh/#engineering-log"><span>工程手记</span><span class="sidebar-count">1</span></a>
+        <ul class="sidebar-tree">
+          <li><a class="sidebar-post" href="/blog/zh/building-hourwing-with-ai/"><span class="sidebar-num">01</span><span class="sidebar-post-title">用 49 天和多代 AI 造时序库</span></a></li>
+        </ul>
+      </div>
+      <div class="sidebar-group">
+        <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">2</span></a>
+        <ul class="sidebar-tree">
+          <li><a class="sidebar-post" href="/blog/zh/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
+          <li><a class="sidebar-post is-active" href="/blog/zh/storage-engines-comparison/" aria-current="page"><span class="sidebar-num">04</span><span class="sidebar-post-title">六大存储内核对比与选型</span></a></li>
+        </ul>
+      </div>
+    </div>
+  </aside>
+
+  <main class="article-main" data-lang="zh">
+    <nav class="series-bar" aria-label="系列上下文">
+      <div class="series-crumbs">
+        <a href="/blog/zh/">博客</a>
+        <span class="sep">/</span>
+        <a href="/blog/zh/#storage-internals">存储内核深潜</a>
+        <span class="sep">/</span>
+        <span class="series-current">专题 04</span>
+      </div>
+    </nav>
+    <h1>六大热门分布式时序与可观测数据库存储内核对比与选型</h1>
+    <p class="subtitle">从「写时建映射」到「读时扫列存」，一步步拆透 VictoriaMetrics、InfluxDB 3、GreptimeDB、ClickHouse、Elasticsearch 与 <span class="hw-inline">Hourwing</span> 的底层实现与工程取舍。</p>
+    <p class="article-byline">2026-12-30 · 专题 04 · 约 22 分钟阅读 · 存储内核原理与选型方法论 · 不引用未验收跑分</p>
+
+    <details class="scope-disclosure" aria-label="阅读口径">
+      <summary>
+        <span class="scope-summary-text">口径说明：本文聚焦存储内核机制、成本转移规律与选型方法论，不放未验收跑分；Hourwing 处于开发演进与预览验证阶段，强项与代价客观并列。</span>
+        <span class="scope-summary-cue"><span class="cue-closed">展开阅读说明</span><span class="cue-open">收起</span></span>
+      </summary>
+      <div class="scope-body">
+        <dl>
+          <dt>对比对象</dt>
+          <dd>聚焦六大热门分布式时序与可观测引擎：<strong>VictoriaMetrics、InfluxDB 3、GreptimeDB、ClickHouse、Elasticsearch</strong>，以及我们自己的 <span class="hw-mark">Hourwing</span>。</dd>
+          <dt>写作口径</dt>
+          <dd>本文聚焦存储内核机制、成本转移规律与选型方法论，不放未经同规格独立核验的跑分柱状图；<span class="hw-inline">Hourwing</span> 尚处开发演进与预览验证阶段，文中统一以其当前架构设计为准，客观交代强项与代价。</dd>
+        </dl>
+      </div>
+    </details>
+
+    <p class="lead">做监控、日志和链路平台选型时，几乎每个团队都踩过类似的坑：拿纯时序库去塞带 <code>trace_id</code> 的事件，内存很快被索引吃光；拿列存引擎去扛上千条每秒一次的 PromQL 告警，CPU 一路飙红；拿 Elasticsearch 什么都往里装，功能最省心，但月底机器账单总压不下来。背后从来不是「哪家代码写得更厉害」，而是<strong>磁盘上的数据怎么摆、索引的账单是在写入时结清还是查询时结清</strong>。</p>
+
+    <section id="intro">
+      <div class="kicker">00 · 导读与坐标系</div>
+      <h2>为什么总选错引擎：先看脉络与名词小抄</h2>
+      <p class="section-lead">按「建坐标系 → 拆透两道核心工程选择 → 六大系统逐一拆解 → Hourwing 边界与选型表」推进，把底层黑盒一层层剥开。</p>
+
+      <div class="pod-story" aria-label="一分钟读懂全文脉络">
+        <div class="pod-story-head">
+          <h3>一分钟读懂全文脉络</h3>
+          <p>先立好坐标系再逐家拆解，五个章节串起存储内核原理与团队实战选型：</p>
+        </div>
+        <ol class="pod-steps">
+          <li>
+            <a class="pod-badge" href="#streams">第 1 章</a>
+            <div class="pod-body"><span class="pod-stage">建坐标系</span><strong>三大存储内核流派：</strong>把六大系统放回「纯时序」「对象存储/通用列存」「全文搜索」三条技术谱系，先看它们各自押注什么数据形状。</div>
+          </li>
+          <li>
+            <a class="pod-badge" href="#watershed-1">第 2 章</a>
+            <div class="pod-body"><span class="pod-stage">核心分水岭</span><strong>写时映射 vs 读时扫盘：</strong>拆解监控指标与高基数日志的成本反转，并正面讲透「为什么解决高 Churn，不等于能直接扛日志 <code>trace_id</code>」。</div>
+          </li>
+          <li>
+            <a class="pod-badge" href="#core-impl">第 3 章</a>
+            <div class="pod-body"><span class="pod-stage">核心实现</span><strong>索引剪枝、后台合并与对象存储底座：</strong>用可步进动画看懂位图/稀疏索引怎么剪枝，再拆清同为对象存储底座，<span class="hw-inline">Hourwing</span> 与 InfluxDB 3 / GreptimeDB 的根本分歧。</div>
+          </li>
+          <li>
+            <a class="pod-badge" href="#six-systems">第 4–5 章</a>
+            <div class="pod-body"><span class="pod-stage">系统与取舍</span><strong>六大系统对照 + <span class="hw-inline">Hourwing</span> 明确不做清单：</strong>逐家摆出核心机制、优势与代价，再把 <span class="hw-inline">Hourwing</span> 的六项硬功夫、冷热合并分工、不做跨片强事务与失权拒写讲透。</div>
+          </li>
+          <li>
+            <a class="pod-badge" href="#decision">第 6–7 章</a>
+            <div class="pod-body"><span class="pod-stage">落地选型</span><strong>按业务形状对号入座：</strong>给出一张可直接对照团队现状的选型矩阵、三条选型铁律与四个尖锐追问。</div>
+          </li>
+        </ol>
+      </div>
+
+      <div class="glossary" aria-label="大白话名词小抄">
+        <div class="glossary-title">大白话名词小抄 <span>遇到下面几个概念随时回头对照</span></div>
+        <dl>
+          <dt>时间线身份（SeriesID）</dt>
+          <dd>纯时序库给一组固定标签（例如 <code>metric + service + pod</code>）分配的整数编号。以后每次报数只记编号，不再重复存文本标签。</dd>
+          <dt>高 Churn vs 瞬时高基数</dt>
+          <dd><strong>常规高 Churn</strong>是“在线总人数有界、按小时/天持续换班”（如 K8s 发版滚动更新）；<strong>瞬时高基数</strong>是“同一个热写入窗口内同时涌来海量一次性身份”（如日志 <code>trace_id</code>，或极端情况下 Pod 每秒疯狂崩溃重启）。当重启极端到单窗口爆量时，高 Churn 确实会越界退化为瞬时高基数。</dd>
+          <dt>排序键稀疏索引</dt>
+          <dd>列存引擎不给每行建索引，而是排好序后每隔几千行（一个 Granule / RowGroup）记一条边界摘要。查数据时先整块跳过不命中的块，再批量扫剩下的块。</dd>
+          <dt>Roaring Bitmap（压缩位图）</dt>
+          <dd>把整数集合压成紧凑的 0/1 格子，用 CPU 位运算微秒级算交集（AND）。纯时序用它算「命中哪些时间线」，列存用它算「命中哪些数据块/行」。</dd>
+          <dt>Tablet（分片主备单元）</dt>
+          <dd>把全集群数据切成多个独立小分片，每个分片自带主副本与备副本，负责本片内的顺序写入、本地压缩与故障切换。</dd>
+        </dl>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 1 ==================== -->
+    <section id="streams">
+      <div class="kicker">01 · 建立坐标系</div>
+      <h2>三大存储内核流派：为什么长出了三种完全不同的底子？</h2>
+      <p class="section-lead">掀开 PromQL、SQL 和 DSL 的语法表皮，真正决定内存曲线、硬件账单和延迟边界的，只有<strong>三种存储内核流派</strong>。六个热门系统分别站在这三条谱系上，押注着完全不同的数据形状。</p>
+
+      <div class="intuition"><b>一句话直觉：</b>纯时序内核押注<strong>「固定身份反复报数」</strong>，对象存储/通用列存押注<strong>「海量事件按列批扫」</strong>，全文搜索内核押注<strong>「非结构化文本任意检索」</strong>。数据形状一旦错配，账单就会立刻反弹。</div>
+
+      <div class="viz-card">
+        <div class="viz-head">
+          <div class="viz-title">图 1 · 点击切换三大存储内核的写入与存储结构</div>
+          <div class="viz-tabs" role="tablist" aria-label="三大存储内核流派切换">
+            <button type="button" data-pane="ts" aria-pressed="true">流派一：纯时序内核</button>
+            <button type="button" data-pane="col" aria-pressed="false">流派二：对象存储 / 通用列存</button>
+            <button type="button" data-pane="es" aria-pressed="false">流派三：全文搜索内核</button>
+          </div>
+        </div>
+
+        <div class="viz-pane active" data-pane="ts" data-label="流派一 · 纯时序内核（VictoriaMetrics / Hourwing）">
+          <div class="viz-svg">
+            <svg viewBox="0 0 820 140" role="img" aria-label="纯时序内核磁盘结构图">
+              <defs>
+                <marker id="ab1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M0,1 L9,5 L0,9 z" fill="#2f5d9a"/>
+                </marker>
+              </defs>
+              <rect x="14" y="24" width="150" height="92" rx="8" fill="#ffffff" stroke="#d5d4cf"/>
+              <text x="89" y="54" text-anchor="middle" font-size="13.5" font-weight="650" fill="#1f2328">监控样本写入</text>
+              <text x="89" y="78" text-anchor="middle" font-size="11.5" fill="#6e7178">标签 + (时间, 数值)</text>
+              <text x="89" y="98" text-anchor="middle" font-size="11" fill="#9a9ca1">同身份高频重复</text>
+
+              <line x1="164" y1="70" x2="206" y2="70" stroke="#2f5d9a" stroke-width="1.8" marker-end="url(#ab1)"/>
+
+              <rect x="214" y="20" width="214" height="100" rx="8" fill="#f0f4f9" stroke="#cfdaea"/>
+              <text x="321" y="48" text-anchor="middle" font-size="13.5" font-weight="680" fill="#244b7f">① 写时身份映射与倒排</text>
+              <text x="321" y="74" text-anchor="middle" font-size="12" fill="#3b3f45">标签组合 → 整数 SeriesID</text>
+              <text x="321" y="98" text-anchor="middle" font-size="11.5" fill="#6e7178">倒排索引：Tag → SeriesID</text>
+
+              <line x1="428" y1="70" x2="470" y2="70" stroke="#2f5d9a" stroke-width="1.8" marker-end="url(#ab1)"/>
+
+              <rect x="478" y="20" width="328" height="100" rx="8" fill="#ffffff" stroke="#cfdaea"/>
+              <text x="642" y="46" text-anchor="middle" font-size="13.5" font-weight="680" fill="#1f2328">② 按时间线紧凑落盘（时序块）</text>
+              <rect x="498" y="60" width="90" height="44" rx="5" fill="#f0f4f9" stroke="#cfdaea"/>
+              <text x="543" y="79" text-anchor="middle" font-size="11" font-weight="650" fill="#244b7f">ID #42</text>
+              <text x="543" y="95" text-anchor="middle" font-size="10.5" fill="#6e7178">Δt + XOR</text>
+              <rect x="598" y="60" width="90" height="44" rx="5" fill="#f0f4f9" stroke="#cfdaea"/>
+              <text x="643" y="79" text-anchor="middle" font-size="11" font-weight="650" fill="#244b7f">ID #87</text>
+              <text x="643" y="95" text-anchor="middle" font-size="10.5" fill="#6e7178">Δt + XOR</text>
+              <rect x="698" y="60" width="90" height="44" rx="5" fill="#fdf3f4" stroke="#ecc6cc"/>
+              <text x="743" y="79" text-anchor="middle" font-size="11" font-weight="650" fill="#b42b3c">精准直取</text>
+              <text x="743" y="95" text-anchor="middle" font-size="10.5" fill="#921e2d">零无关扫描</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>代表系统：VictoriaMetrics、<span class="hw-mark">Hourwing</span>。</strong>写时把重复标签压成整数 ID，之后成千上万个点只追加紧凑时间戳和数值；查询告警先算倒排交集，直接精准挑块读，延迟极低、CPU 最轻。</p>
+        </div>
+
+        <div class="viz-pane" data-pane="col" data-label="流派二 · 对象存储 / 通用列存内核（InfluxDB 3 / GreptimeDB / ClickHouse）">
+          <div class="viz-svg">
+            <svg viewBox="0 0 820 140" role="img" aria-label="对象存储与通用列存磁盘结构图">
+              <defs>
+                <marker id="at1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M0,1 L9,5 L0,9 z" fill="#088362"/>
+                </marker>
+              </defs>
+              <rect x="14" y="24" width="150" height="92" rx="8" fill="#ffffff" stroke="#d5d4cf"/>
+              <text x="89" y="54" text-anchor="middle" font-size="13.5" font-weight="650" fill="#1f2328">事件 / 宽表写入</text>
+              <text x="89" y="78" text-anchor="middle" font-size="11.5" fill="#6e7178">指标 · 日志 · Trace</text>
+              <text x="89" y="98" text-anchor="middle" font-size="11" fill="#9a9ca1">容忍任意高基数列</text>
+
+              <line x1="164" y1="70" x2="206" y2="70" stroke="#088362" stroke-width="1.8" marker-end="url(#at1)"/>
+
+              <rect x="214" y="20" width="214" height="100" rx="8" fill="#eef7f3" stroke="#c4dfd3"/>
+              <text x="321" y="48" text-anchor="middle" font-size="13.5" font-weight="680" fill="#124034">① 排序切列 + 稀疏索引</text>
+              <text x="321" y="74" text-anchor="middle" font-size="12" fill="#3b3f45">不建全局 SeriesID 字典</text>
+              <text x="321" y="98" text-anchor="middle" font-size="11.5" fill="#6e7178">每数千行记块边界 / 跳数</text>
+
+              <line x1="428" y1="70" x2="470" y2="70" stroke="#088362" stroke-width="1.8" marker-end="url(#at1)"/>
+
+              <rect x="478" y="20" width="328" height="100" rx="8" fill="#ffffff" stroke="#c4dfd3"/>
+              <text x="642" y="46" text-anchor="middle" font-size="13.5" font-weight="680" fill="#1f2328">② 列存文件（Parquet / MergeTree）</text>
+              <rect x="498" y="60" width="66" height="44" rx="5" fill="#eef7f3" stroke="#c4dfd3"/>
+              <text x="531" y="86" text-anchor="middle" font-size="11.5" font-weight="650" fill="#124034">ts 列</text>
+              <rect x="572" y="60" width="66" height="44" rx="5" fill="#eef7f3" stroke="#c4dfd3"/>
+              <text x="605" y="86" text-anchor="middle" font-size="11.5" font-weight="650" fill="#124034">svc 列</text>
+              <rect x="646" y="60" width="72" height="44" rx="5" fill="#eef7f3" stroke="#c4dfd3"/>
+              <text x="682" y="86" text-anchor="middle" font-size="11.5" font-weight="650" fill="#124034">trace 列</text>
+              <rect x="726" y="60" width="62" height="44" rx="5" fill="#eef7f3" stroke="#c4dfd3"/>
+              <text x="757" y="86" text-anchor="middle" font-size="11.5" font-weight="650" fill="#124034">val 列</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>代表系统：InfluxDB 3（FDAP/Parquet）、GreptimeDB（Mito2/Parquet）、ClickHouse（MergeTree）。</strong>写时卸掉全局身份字典包袱，靠排序键稀疏剪枝 + SIMD 向量化批量扫盘在读时结账；天然扛无限高基数且贴合对象存储，但在高频小窗告警点查上容易出现块级读放大。</p>
+        </div>
+
+        <div class="viz-pane" data-pane="es" data-label="流派三 · 全文搜索引擎内核（Elasticsearch / Lucene）">
+          <div class="viz-svg">
+            <svg viewBox="0 0 820 140" role="img" aria-label="全文搜索引擎内核磁盘结构图">
+              <defs>
+                <marker id="aa1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M0,1 L9,5 L0,9 z" fill="#8f6526"/>
+                </marker>
+              </defs>
+              <rect x="14" y="24" width="150" height="92" rx="8" fill="#ffffff" stroke="#d5d4cf"/>
+              <text x="89" y="54" text-anchor="middle" font-size="13.5" font-weight="650" fill="#1f2328">JSON 文档写入</text>
+              <text x="89" y="78" text-anchor="middle" font-size="11.5" fill="#6e7178">自由日志 / 报错堆栈</text>
+              <text x="89" y="98" text-anchor="middle" font-size="11" fill="#9a9ca1">动态 Schema 友好</text>
+
+              <line x1="164" y1="70" x2="206" y2="70" stroke="#8f6526" stroke-width="1.8" marker-end="url(#aa1)"/>
+
+              <rect x="214" y="20" width="214" height="100" rx="8" fill="#faf7f0" stroke="#e8dec8"/>
+              <text x="321" y="48" text-anchor="middle" font-size="13.5" font-weight="680" fill="#6e4d1c">① 分词解析 + 多份索引</text>
+              <text x="321" y="74" text-anchor="middle" font-size="12" fill="#3b3f45">文本切词入 Lucene 倒排</text>
+              <text x="321" y="98" text-anchor="middle" font-size="11.5" fill="#6e7178">另存 DocValues + _source</text>
+
+              <line x1="428" y1="70" x2="470" y2="70" stroke="#8f6526" stroke-width="1.8" marker-end="url(#aa1)"/>
+
+              <rect x="478" y="20" width="328" height="100" rx="8" fill="#ffffff" stroke="#e8dec8"/>
+              <text x="642" y="46" text-anchor="middle" font-size="13.5" font-weight="680" fill="#1f2328">② Lucene Segment（三位一体）</text>
+              <rect x="498" y="60" width="90" height="44" rx="5" fill="#faf7f0" stroke="#e8dec8"/>
+              <text x="543" y="79" text-anchor="middle" font-size="11" font-weight="650" fill="#6e4d1c">倒排索引</text>
+              <text x="543" y="95" text-anchor="middle" font-size="10.5" fill="#6e7178">搜任意词</text>
+              <rect x="598" y="60" width="90" height="44" rx="5" fill="#faf7f0" stroke="#e8dec8"/>
+              <text x="643" y="79" text-anchor="middle" font-size="11" font-weight="650" fill="#6e4d1c">DocValues</text>
+              <text x="643" y="95" text-anchor="middle" font-size="10.5" fill="#6e7178">排序聚合</text>
+              <rect x="698" y="60" width="90" height="44" rx="5" fill="#faf7f0" stroke="#e8dec8"/>
+              <text x="743" y="79" text-anchor="middle" font-size="11" font-weight="650" fill="#6e4d1c">_source</text>
+              <text x="743" y="95" text-anchor="middle" font-size="10.5" fill="#6e7178">原始 JSON</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>代表系统：Elasticsearch（含 TSDS 时序数据流优化）。</strong>一份数据同时加工成倒排、列存和原文，全文检索与报错排障体验天花板，但 JVM 堆内存与存储放大决定了它存纯指标或大规模分析时账单偏高。</p>
+        </div>
+      </div>
+
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th class="col-17">内核流派</th>
+              <th class="col-20">代表系统</th>
+              <th class="col-23">核心物理结构</th>
+              <th class="col-20">天然甜点区</th>
+              <th class="col-20">天然短板</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>纯时序内核</td>
+              <td>VictoriaMetrics<br><span class="hw-mark hw-mark-mt">Hourwing</span></td>
+              <td><code>SeriesID</code> 映射 + 标签倒排索引 + 按时间线紧凑压缩块</td>
+              <td>高重复上报指标、高频低延迟 PromQL 告警、极致压缩</td>
+              <td>单次唯一高基数字段会引爆字典；不擅全文检索</td>
+            </tr>
+            <tr>
+              <td>对象存储 / 通用列存</td>
+              <td>InfluxDB 3<br>GreptimeDB<br>ClickHouse</td>
+              <td>宽表按列落盘（Parquet / MergeTree）+ 稀疏索引 + 向量化扫盘</td>
+              <td>无限高基数事件/Trace、大宽表聚合、对象存储低冷存成本</td>
+              <td>高频小窗点查告警易触发块级读放大或吃缓存/CPU</td>
+            </tr>
+            <tr>
+              <td>全文搜索引擎</td>
+              <td>Elasticsearch</td>
+              <td>Lucene 分词倒排 + DocValues 列存 + <code>_source</code> + TSDS</td>
+              <td>非结构化日志全文搜索、模糊匹配与 Kibana 排查</td>
+              <td>JVM 内存与存储放大显著，存纯指标单位成本高</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 2 ==================== -->
+    <section id="watershed-1">
+      <div class="kicker">02 · 核心分水岭一</div>
+      <h2>写时 SeriesID 映射 vs 读时列存扫盘：以及为什么「高 Churn」≠「日志 trace_id」</h2>
+      <p class="section-lead">所有数据库都有一条守恒定律：<strong>找数据的成本不会凭空消失，要么写入时提前付清（建身份映射与倒排），要么读取时按需结算（批量扫列存）</strong>。切换下面三个场景，能一眼看出两派的胜负是怎么瞬间反转的。</p>
+
+      <div class="viz-card">
+        <div class="viz-head">
+          <div class="viz-title">图 2 · 切换三种真实负载，看「索引占比」与「两派胜负」如何反转</div>
+          <div class="viz-tabs" role="tablist" aria-label="三种可观测负载切换">
+            <button type="button" data-pane="metric" aria-pressed="true">场景 A：常规监控指标</button>
+            <button type="button" data-pane="log" aria-pressed="false">场景 B：一次性日志 / trace_id</button>
+            <button type="button" data-pane="churn" aria-pressed="false">场景 C：Pod 高频 Churn（关键区分！）</button>
+          </div>
+        </div>
+
+        <div class="viz-pane active" data-pane="metric" data-label="场景 A · 常规监控指标（一条时间线反复写数千个点）">
+          <div class="split-cards">
+            <div class="s-card win">
+              <div class="s-card-head">
+                <div class="s-card-title">纯时序（写时映射）</div>
+                <span class="s-tag">天然主场</span>
+              </div>
+              <div class="s-bars">
+                <div class="s-bar-row"><span class="s-bar-lbl">单点索引账</span><div class="s-bar-track"><div class="s-bar-fill w-12"></div></div><span class="s-bar-val">极低（摊薄）</span></div>
+                <div class="s-bar-row"><span class="s-bar-lbl">小窗告警读</span><div class="s-bar-track"><div class="s-bar-fill t w-16"></div></div><span class="s-bar-val">精准挑块</span></div>
+              </div>
+              <ul class="s-list">
+                <li>一条时间线每天每 15 秒写 1 点（5,760 点），只在首次出现时建 1 次索引。</li>
+                <li>后续 5,759 个点只追记紧凑的 <code>(Δt, Δv)</code>，文本标签零重复。</li>
+                <li>每分钟跑上千条告警规则，直奔目标块，CPU 和内存开销极小。</li>
+              </ul>
+            </div>
+            <div class="s-card">
+              <div class="s-card-head">
+                <div class="s-card-title">列存引擎（读时扫盘）</div>
+                <span class="s-tag">容易大材小用</span>
+              </div>
+              <div class="s-bars">
+                <div class="s-bar-row"><span class="s-bar-lbl">写入批合并</span><div class="s-bar-track"><div class="s-bar-fill a w-45"></div></div><span class="s-bar-val">中等</span></div>
+                <div class="s-bar-row"><span class="s-bar-lbl">小窗读放大</span><div class="s-bar-track"><div class="s-bar-fill a w-74"></div></div><span class="s-bar-val">整块解压</span></div>
+              </div>
+              <ul class="s-list">
+                <li>按 Granule（如 8,192 行）或 Parquet RowGroup 读写，小窗窄查询容易把无关行也一起解压。</li>
+                <li>高频并发告警规则密集扫描时，通常需要额外热缓存（如 InfluxDB 3 的 LVC）或更多 CPU 兜底。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="viz-pane" data-pane="log" data-label="场景 B · 高基数日志 / Trace（每条记录几乎只出现一次）">
+          <div class="split-cards">
+            <div class="s-card warn">
+              <div class="s-card-head">
+                <div class="s-card-title">纯时序（写时映射）</div>
+                <span class="s-tag">索引迅速反噬</span>
+              </div>
+              <div class="s-bars">
+                <div class="s-bar-row"><span class="s-bar-lbl">单点索引账</span><div class="s-bar-track"><div class="s-bar-fill r w-96"></div></div><span class="s-bar-val">爆炸（1:1）</span></div>
+                <div class="s-bar-row"><span class="s-bar-lbl">字典内存压</span><div class="s-bar-track"><div class="s-bar-fill r w-94"></div></div><span class="s-bar-val">单窗撑爆</span></div>
+              </div>
+              <ul class="s-list">
+                <li>每条带唯一 <code>trace_id</code> 的日志等于“只写 1 个点的序列”，索引成本完全无法摊薄。</li>
+                <li>1 秒涌进 10 万个新 <code>trace_id</code> 就要发 10 万张身份证，索引体积轻松超过原始日志本身。</li>
+              </ul>
+            </div>
+            <div class="s-card teal">
+              <div class="s-card-head">
+                <div class="s-card-title">列存引擎（读时扫盘）</div>
+                <span class="s-tag">全面反超</span>
+              </div>
+              <div class="s-bars">
+                <div class="s-bar-row"><span class="s-bar-lbl">写入索引账</span><div class="s-bar-track"><div class="s-bar-fill t w-18"></div></div><span class="s-bar-val">极轻</span></div>
+                <div class="s-bar-row"><span class="s-bar-lbl">大聚合吞吐</span><div class="s-bar-track"><div class="s-bar-fill t w-92"></div></div><span class="s-bar-val">SIMD 极速</span></div>
+              </div>
+              <ul class="s-list">
+                <li><code>trace_id</code> 只作为普通字符串列顺序落盘，不进全局 SeriesID 字典。</li>
+                <li>靠 <code>(service, timestamp)</code> 排序剪枝 + BloomFilter 跳块，轻松扛住亿级高基数日志与链路。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="viz-pane" data-pane="churn" data-label="场景 C · K8s Pod 高频 Churn vs 日志 trace_id（最容易混淆的本质区别）">
+          <div class="split-cards">
+            <div class="s-card win">
+              <div class="s-card-head">
+                <div class="s-card-title">K8s 高 Churn（跨窗换班）</div>
+                <span class="s-tag">纯时序可治理</span>
+              </div>
+              <div class="s-bars">
+                <div class="s-bar-row"><span class="s-bar-lbl">单身份点数</span><div class="s-bar-track"><div class="s-bar-fill w-68"></div></div><span class="s-bar-val">60～500 点</span></div>
+                <div class="s-bar-row"><span class="s-bar-lbl">同窗活跃数</span><div class="s-bar-track"><div class="s-bar-fill t w-28"></div></div><span class="s-bar-val">稳定有界</span></div>
+              </div>
+              <ul class="s-list">
+                <li>单个 Pod 哪怕只活 30 分钟，也会被采集上百个点——<strong>写时映射依然有几十倍摊薄红利</strong>。</li>
+                <li>任意时刻在线的活跃 Pod 总数基本稳定，变多的是“昨天已经死掉的旧 Pod 尸体”。</li>
+                <li><span class="hw-inline">Hourwing</span> 把旧时间窗口的索引卸载出热内存，常驻内存就只跟着活跃集走。</li>
+              </ul>
+            </div>
+            <div class="s-card warn">
+              <div class="s-card-head">
+                <div class="s-card-title">日志 trace_id（单窗瞬时唯一）</div>
+                <span class="s-tag">纯时序不该硬扛</span>
+              </div>
+              <div class="s-bars">
+                <div class="s-bar-row"><span class="s-bar-lbl">单身份点数</span><div class="s-bar-track"><div class="s-bar-fill r w-5"></div></div><span class="s-bar-val">1～3 点</span></div>
+                <div class="s-bar-row"><span class="s-bar-lbl">同窗唯一数</span><div class="s-bar-track"><div class="s-bar-fill r w-96"></div></div><span class="s-bar-val">无界暴涨</span></div>
+              </div>
+              <ul class="s-list">
+                <li>一个 <code>trace_id</code> <strong>一辈子只出现一两次</strong>，毫无摊薄可言。</li>
+                <li>所有新 <code>trace_id</code> 挤在<strong>当前同一个热写入窗口</strong>里同时“活着”，还没到切窗卸载，当前窗口的倒排字典就已经爆炸。</li>
+                <li><strong>结论</strong>：解决高 Churn ≠ 能拿纯时序硬写 <code>trace_id</code> 日志！</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="callout hw">
+        <strong>追问到底：① 既然 Pod 疯狂重启也会退化成瞬时高基数，为什么不一步到位全用列存？</strong>
+        <p>问到了最核心的架构取舍。答案并不是“列存解决不了高 Churn”——<strong>列存确实能同时扛住疯狂重启和无限高基数</strong>（这正是 InfluxDB 3 / GreptimeDB 押注对象存储列存的底气）。真正的分歧在于<strong>常态成本该花在谁身上</strong>：</p>
+        <p>如果为了防 1% 的极端失控（或一次性 <code>trace_id</code>）而放弃 <code>SeriesID</code> 映射、一步到位切全列存，那么剩下 99% 的常规监控和高频 PromQL 告警，每天都要持续为列存的块级读放大、更高 CPU 或热缓存买单。相反，<span class="hw-inline">Hourwing</span> 选择的是一条<strong>「分级分工」</strong>路线：用纯时序 + 按时间窗卸载索引扛住 99% 的常规监控与正常 Pod 换代（保住低延迟与压缩红利）；遇到 1% 的 Pod 疯狂 CrashLoop 爆量异常，则靠前置的<strong>基数治理配额、限流与变化标签归因</strong>拦截止损，而不是为了兜底异常把主航道的物理结构改成列存。</p>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 3 ==================== -->
+    <section id="core-impl">
+      <div class="kicker">03 · 各流派的核心实现与工程选择</div>
+      <h2>两大底层命门：查询怎么剪枝，以及合并与对象存储怎么分工？</h2>
+      <p class="section-lead">决定一个分布式 TSDB 能不能在大规模下跑得动、省下钱，最终落到两项核心实现：<strong>① 查数据时怎么跳过 99% 无关数据块；② 后台合并（Compaction）与对象存储底座到底放在哪一层</strong>。</p>
+
+      <h3>3.1 核心实现一：两派的索引剪枝原理（点击下方动画一步步看懂）</h3>
+      <p>同样是“过滤条件找数据”，纯时序和列存虽然都会用到 <strong>Roaring Bitmap（压缩位图）</strong>，但剪枝的对象截然不同：<strong>纯时序拿位图筛「时间线身份（SeriesID）」</strong>，<strong>列存拿稀疏索引和局部倒排/位图筛「数据块（Granule / RowGroup）」</strong>。点一下“播放 3 步演示”，3 步就能直观看出区别：</p>
+
+      <div class="anim-box" id="pruning-sim">
+        <div class="anim-bar">
+          <div class="viz-tabs" role="tablist" aria-label="索引剪枝模式切换">
+            <button type="button" data-sim="ts" aria-pressed="true">纯时序：Tag → SeriesID 位图交集</button>
+            <button type="button" data-sim="col" aria-pressed="false">列存：排序键稀疏 + 跳块剪枝</button>
+          </div>
+          <div class="anim-controls">
+            <button type="button" class="anim-btn primary" id="sim-play">▶ 播放 3 步演示</button>
+            <button type="button" class="anim-btn" id="sim-next">下一步 →</button>
+          </div>
+        </div>
+
+        <div class="anim-stage">
+          <div class="anim-step-pills" id="sim-steps"></div>
+          <div id="sim-canvas"></div>
+          <div class="anim-explain" id="sim-explain"></div>
+        </div>
+      </div>
+
+      <details class="tech-detail" open>
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron"></span>工程细节：Hourwing 绝不“无脑上位图”——四级按量晋升 + 实体稀疏字数组</span>
+          <span class="td-sum-hint">点击折叠 / 展开</span>
+        </summary>
+        <div class="td-body">
+          <ul>
+            <li><strong>为什么不能无脑给每个标签值都建 Roaring Bitmap？</strong>在一个分片里，某个具体的 <code>pod="checkout-7f9a"</code> 往往只对应区区几条到几十条序列。如果一上来就给每个低频标签分配 Roaring Bitmap 及其初始容器头，反而比直接顺序追加存 ID 费内存得多。</li>
+            <li><strong><span class="hw-inline">Hourwing</span> 标签倒排的四级自适应晋升（按量级切换存储形态）</strong>：
+              <br>① <strong>1 条序列</strong>：直接把唯一序号塞进 32 位槽位，零额外堆分配；
+              <br>② <strong>2～4 条序列</strong>：存入固定 4 槽内联数组（<code>Inline([u32; 4])</code>），依然零堆分配；
+              <br>③ <strong>5～128 条序列</strong>：转为「基准值 + 16 位偏移量」短列表（<code>Packed</code>）直接顺序追加存，省去位图容器头开销；
+              <br>④ <strong>超过 128 条（或跨度超 16 位）</strong>：才正式晋升为 <strong>Roaring Bitmap</strong>（且单代上限控在 65,536 条，确保落在一个 Roaring 容器内）。查询时若估算位图候选超过时间窗扫描成本的 4 倍，还会直接弃用位图回退时间扫描。</li>
+            <li><strong>实体直连位图（<code>EntityId → SeriesId</code>）同样按预算定制</strong>：在存储内部桥接跨代际 Pod 实体时，并未无脑套通用容器，而是采用<strong>稀疏 64 位字数组（零字省略）</strong>，确保哪怕极度稀疏的孤立位在分配前也有精确可算的内存成本，同时彻底避免外部拼接超长正则触发 DFA 上限。</li>
+          </ul>
+        </div>
+      </details>
+
+      <h3>3.2 核心实现二：同为「对象存储底座」，InfluxDB 3 / GreptimeDB 与 Hourwing 差在哪？</h3>
+      <p>现在几乎所有新一代时序库都在讲“云原生对象存储（S3）降本”，很容易让人误以为大家做得一样。其实，<strong>对象存储放在“热写入第一站”还是“冷归档第二站”</strong>，直接决定了整套系统的延迟、一致性和适用战场：</p>
+
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th class="col-20">路线与代表</th>
+              <th class="col-27">热写入期怎么存、怎么合并</th>
+              <th class="col-27">冷存储 / 对象存储的角色</th>
+              <th class="col-26">带来的核心取舍</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>对象存储原生列存优先</strong><br>InfluxDB 3<br>GreptimeDB</td>
+              <td>内存缓冲（WAL 落对象存储或本地盘）后直接刷成 <strong>Parquet 列存文件</strong> 进 S3；靠内存缓存（如 LVC）与分布式 Compactor 合并文件</td>
+              <td><strong>全生命周期统一底座</strong>：热数据和冷数据本质都是对象存储上的 Parquet 列存，天然存算分离、一套底座通吃多模态</td>
+              <td>极致冷存低价与弹性扩展，扛无限高基数；但小窗高频告警查询依赖热缓存命中，冷/温小查询面临对象存储延迟与列存解压开销</td>
+            </tr>
+            <tr>
+              <td><strong>本地/共享高速列存优先</strong><br>ClickHouse</td>
+              <td>写入本地高速盘（或共享对象存储盘）MergeTree Part，后台多线程大吞吐合并</td>
+              <td>通过分层存储策略（Tiered Storage）把老分区移到对象存储归档</td>
+              <td>单核扫盘与大宽表聚合吞吐极强；但不是轻量级 PromQL 指标专用形态</td>
+            </tr>
+            <tr class="hw-row">
+              <td><span class="hw-mark">Hourwing</span><br><strong>热期纯时序 + 冷期对象存储分层</strong></td>
+              <td>热写入期留在<strong>本机盘纯时序 Tablet</strong>：单片内强有序、RF=2 双盘 WAL 同步确认，<strong>各分片本机独立合并</strong>（不做热期跨机 Compaction）</td>
+              <td>数据封存变冷后，将只读封存块卸载至<strong>对象存储</strong>，由冷层支持<strong>跨机器异步合并与按时间分区归并</strong>，不再为冷历史养活跃主备状态机</td>
+              <td>热期保住纯时序低延迟告警与双盘强确认、避免热路径跨机协调抖动；冷期靠对象存储拉低长期保存成本。代价是热期不做自动热分片分裂，需靠分片规划与治理防热点</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 4 ==================== -->
+    <section id="six-systems">
+      <div class="kicker">04 · 六大热门系统逐一拆解</div>
+      <h2>VictoriaMetrics、InfluxDB 3、GreptimeDB、ClickHouse、Elasticsearch 与 <span class="hw-inline">Hourwing</span></h2>
+      <p class="section-lead">没有银弹引擎，每一家成功系统都是把硬件与复杂度预算押在了自己最看重的方向上。下面按同一口径客观拆解这六大系统——最后压轴对比我们的 <span class="hw-mark">Hourwing</span>。</p>
+
+      <div class="compare-matrix four-col">
+        <div class="cm-head">
+          <div>系统与流派</div>
+          <div>存储内核特点与核心强项</div>
+          <div>真实代价与短板</div>
+          <div>最适合什么团队</div>
+        </div>
+
+        <div class="cm-row">
+          <div class="cm-sys">
+            <div class="cm-name">VictoriaMetrics</div>
+            <div class="cm-sub">纯时序工业标杆</div>
+            <span class="cm-pill ts">纯时序内核</span>
+          </div>
+          <div class="cm-cell" data-label="存储内核特点与核心强项">
+            <ul class="cell-list">
+              <li><span class="cn">①</span>自研 MergeSet 倒排索引 + 按时间线紧凑压缩的块布局，纯指标内存占用与磁盘压缩比口碑极佳。</li>
+              <li><span class="cn">②</span>单机和集群（vmstorage / vminsert / vmselect）都很轻量，PromQL / MetricsQL 生态成熟度高。</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="真实代价与短板">
+            <ul class="cell-list">
+              <li><span class="cn">①</span>专精指标，不承担通用宽表 SQL 多表 Join 或非结构化全文日志。</li>
+              <li><span class="cn">②</span>极端高频 Pod Churn 下的历史索引生命周期与跨代际实体语义（如 IP 复用消歧）不是原生重心；默认集群写入更偏低开销异步落盘体验。</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="最适合什么团队">
+            需要成熟稳定、省内存、低运维成本的大规模 Prometheus 长期指标存储与告警平台。
+          </div>
+        </div>
+
+        <div class="cm-row">
+          <div class="cm-sys">
+            <div class="cm-name">InfluxDB 3</div>
+            <div class="cm-sub">FDAP 对象存储列存</div>
+            <span class="cm-pill col">对象存储列存</span>
+          </div>
+          <div class="cm-cell" data-label="存储内核特点与核心强项">
+            <ul class="cell-list">
+              <li><span class="cn">①</span>彻底告别老版 TSM/TSI 倒排，全面转向 <strong>FDAP 栈</strong>（Arrow Flight + DataFusion + Arrow + Parquet），以对象存储为核心落盘介质。</li>
+              <li><span class="cn">②</span>彻底打破老版 InfluxDB 的高基数天花板，能扛无限高基数事件/指标，原生 SQL + InfluxQL 支持，读写分离弹性极强。</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="真实代价与短板">
+            <ul class="cell-list">
+              <li><span class="cn">①</span>去掉传统纯时序倒排后，高频小窗点查依赖内存热缓存（Last Value / Distinct Value Cache）与 Parquet 剪枝，冷温窄窗告警开销高于纯时序。</li>
+              <li><span class="cn">②</span>开源 Core 版与商业 Enterprise / Clustered 版在保留期、集群高可用与高级特性上存在明显分级边界。</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="最适合什么团队">
+            已深度使用 Influx 生态、面临极高基数维度爆炸，且高度看重 S3 对象存储降本与 SQL 分析能力的云原生团队。
+          </div>
+        </div>
+
+        <div class="cm-row">
+          <div class="cm-sys">
+            <div class="cm-name">GreptimeDB</div>
+            <div class="cm-sub">云原生多模态列存</div>
+            <span class="cm-pill col">混合列存 / Parquet</span>
+          </div>
+          <div class="cm-cell" data-label="存储内核特点与核心强项">
+            <ul class="cell-list">
+              <li><span class="cn">①</span>Mito2 存储引擎将内存 MemTable 落盘为 Parquet 列存文件，原生贴合对象存储存算分离路线。</li>
+              <li><span class="cn">②</span>基于 Apache Arrow / DataFusion，同时支持 SQL 与 PromQL，试图用统一列存底座承接 Metrics、Logs、Events 多模态数据。</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="真实代价与短板">
+            <ul class="cell-list">
+              <li><span class="cn">①</span>统一列存 + Parquet 路线重心在多模态与云存储弹性，纯指标高频小窗告警与极窄时间线压缩上带有列存层与元数据额外开销。</li>
+              <li><span class="cn">②</span>分布式组件链路相对单机纯时序引擎更复杂。</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="最适合什么团队">
+            希望一套云原生对象存储底座统一承接时序、日志与事件，且偏好 SQL + DataFusion 生态的团队。
+          </div>
+        </div>
+
+        <div class="cm-row">
+          <div class="cm-sys">
+            <div class="cm-name">ClickHouse</div>
+            <div class="cm-sub">极致吞吐分析列存</div>
+            <span class="cm-pill col">通用分析列存</span>
+          </div>
+          <div class="cm-cell" data-label="存储内核特点与核心强项">
+            <ul class="cell-list">
+              <li><span class="cn">①</span>MergeTree 列存 + 排序键稀疏索引 + 极致 SIMD 向量化扫描，单机大宽表聚合吞吐处于行业第一梯队。</li>
+              <li><span class="cn">②</span>无全局 SeriesID 字典包袱，配合跳数索引与物化视图，存海量高基数日志与 OpenTelemetry Trace 的硬件性价比极高。</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="真实代价与短板">
+            <ul class="cell-list">
+              <li><span class="cn">①</span>非原生 PromQL 监控引擎，直接承接高并发小时间窗告警容易触发 Granule 级读放大与 CPU 压力。</li>
+              <li><span class="cn">②</span>大规模自建集群的分片扩缩容、数据重平衡与实时更新运维门槛相对较高。</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="最适合什么团队">
+            海量高基数日志、Trace 存储与低成本大宽表统计分析，且团队具备 SQL 建模与集群运维能力。
+          </div>
+        </div>
+
+        <div class="cm-row">
+          <div class="cm-sys">
+            <div class="cm-name">Elasticsearch</div>
+            <div class="cm-sub">全文检索与日志标杆</div>
+            <span class="cm-pill es">全文搜索内核</span>
+          </div>
+          <div class="cm-cell" data-label="存储内核特点与核心强项">
+            <ul class="cell-list">
+              <li><span class="cn">①</span>Lucene 倒排索引 + DocValues 列存，非结构化日志全文分词搜索、模糊短语匹配和 Kibana 排障体验至今难以替代。</li>
+              <li><span class="cn">②</span>动态 Schema 友好，TSDS（时序数据流）通过路由排序缓解了部分指标存储膨胀。</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="真实代价与短板">
+            <ul class="cell-list">
+              <li><span class="cn">①</span>JVM 堆内存与段合并开销大，倒排 + DocValues + 原文带来明显存储放大。</li>
+              <li><span class="cn">②</span>即使启用 TSDS，大规模存纯指标或宽表分析的硬件成本仍显著高于纯时序或专用列存。</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="最适合什么团队">
+            强依赖任意关键字全文搜索、模糊排障、安全审计日志与现成 ELK/Kibana 习惯的团队。
+          </div>
+        </div>
+
+        <div class="cm-row is-hw">
+          <div class="cm-sys">
+            <div class="cm-name">★ Hourwing（我们的系统）</div>
+            <div class="cm-sub">热期纯时序 + 冷期对象存储</div>
+            <span class="cm-pill hw">纯时序 + Tablet 外壳</span>
+          </div>
+          <div class="cm-cell" data-label="存储内核特点与核心强项">
+            <ul class="cell-list">
+              <li><span class="cn">①</span>热写入期坚持<strong>纯时序内核</strong>（分片内分页 LSM 标签倒排、时间区段裁剪、SeriesID 与块压缩），外层包一层 Tablet 主备分片调度与<strong>单片 RF=2 双盘 WAL 同步确认</strong>。</li>
+              <li><span class="cn">②</span>冷归档期将封存块卸载至<strong>对象存储</strong>做跨机异步合并；核心主攻 <strong>K8s 高 Churn 内存治理</strong>、基数归因与存储内<strong>实体身份直连位图</strong>。</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="真实代价与短板">
+            <ul class="cell-list">
+              <li><span class="cn">①</span>尚处开发演进早期，社区生态与生产案例积累远不如成熟商业/开源老牌产品。</li>
+              <li><span class="cn">②</span><strong>明确主动放弃</strong>：不做跨片全局强事务、不做热期跨机 Compaction 与热分片动态 Split/Merge、失权或双盘无法确认时明确拒写；热写纯时序内核不硬扛 <code>trace_id</code> 日志。</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="最适合什么团队">
+            饱受 K8s 高 Churn 内存抖动困扰、看重明确双盘确认语义与冷热分层成本平衡，并愿意评估新一代开源时序底座的工程团队。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 5 ==================== -->
+    <section id="hourwing-tradeoffs">
+      <div class="kicker">05 · 工程上不能什么都要</div>
+      <h2><span class="hw-inline">Hourwing</span> 的内核亮点与架构边界：抠透什么，又放弃什么？</h2>
+      <p class="section-lead">做分布式数据库最怕两件事：一是只画概念图不抠细节，二是贪多求全什么都要。<span class="hw-inline">Hourwing</span> 一边在纯时序主航道上围绕 Churn 内存、压缩与告警下了六处实打实的工程细功，另一边划下了四条很硬的不做边界——先看整体分层与六项关键实现亮点，再摊开四项取舍与代价。</p>
+
+      <div class="arch-diagram" role="region" aria-label="Hourwing 冷热分层与边界架构图">
+        <div class="arch-flow">
+          <div class="tier-box hot">
+            <div class="tier-title">
+              <span>热写入期 · 本机盘纯时序 Tablet</span>
+              <span class="tier-sub">强有序 · 双盘确认</span>
+            </div>
+            <div class="tablet-grid">
+              <div class="tablet-node">
+                <strong>Tablet #0（主 / 备）</strong>
+                <span>• 分页 LSM 倒排 + 时间裁剪</span>
+                <span>• SeriesID 紧凑时序块</span>
+                <span>• 本机独立合并（不跨机）</span>
+              </div>
+              <div class="tablet-node">
+                <strong>Tablet #1（主 / 备）</strong>
+                <span>• 分页 LSM 倒排 + 时间裁剪</span>
+                <span>• SeriesID 紧凑时序块</span>
+                <span>• 本机独立合并（不跨机）</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="tier-flow-arrow">
+            <span>封存卸载</span>
+            <svg viewBox="0 0 36 20" aria-hidden="true">
+              <line x1="2" y1="10" x2="28" y2="10" stroke="#088362" stroke-width="2" stroke-dasharray="4,3"/>
+              <path d="M26,4 L34,10 L26,16 z" fill="#088362"/>
+            </svg>
+            <span>变冷只读</span>
+          </div>
+
+          <div class="tier-box cold">
+            <div class="tier-title">
+              <span>冷归档期 · 对象存储底座</span>
+              <span class="tier-sub">异步归并 · 无主备负担</span>
+            </div>
+            <div class="cold-node">
+              <strong>只读封存块卸载对象存储</strong>
+              <span>• 支持跨机器异步合并</span>
+              <span>• 按时间分区归并降本</span>
+              <span>• 不再维持活跃主备状态机</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="arch-guard">
+          <strong>明确不做边界：</strong>
+          <span>✕ 热期跨机 Compaction</span>
+          <span>✕ 在线热分片动态 Split / Merge</span>
+          <span>✕ 跨 Tablet 全局强一致分布式事务</span>
+          <span>✕ 失权或双盘无法确认时静默假成功</span>
+        </div>
+        <p class="arch-cap">图 4 · Hourwing 把复杂性严格锁在「热期单片独立」与「冷期对象存储归并」两层之间，用克制边界换取写入与告警的确定性。</p>
+      </div>
+
+      <div class="sub-kicker">主航道硬功夫 · 六项关键内核实现亮点</div>
+      <div class="gem-grid">
+        <div class="gem-card">
+          <div class="gem-head"><span class="gem-no">亮点 01</span><span class="gem-tag">自适应倒排</span></div>
+          <h4>标签倒排四级按量晋升，绝不无脑上位图</h4>
+          <p>单个 Pod 标签往往只挂少量序列，直接建 Roaring Bitmap 反而费内存。内核按条数自动切换：<strong>1 条内嵌单值槽 → 2～4 条固定内联 → 5～128 条 16 位偏移追加存 → 超过 128 条才晋升 Roaring Bitmap</strong>；查询若估算候选超时间窗扫描 4 倍则直接回退时间扫。</p>
+        </div>
+        <div class="gem-card">
+          <div class="gem-head"><span class="gem-no">亮点 02</span><span class="gem-tag">冷索引治理</span></div>
+          <h4>旧字典搬盘 + 小窗翻页 + 编号范围安全跳过</h4>
+          <p>退役 Pod 的历史标签字典按写入量封代落盘，后台读取只开几 KB～64 KB 小窗口顺序翻读（不裸映射把冷页拖进内存）；查“最近 5 分钟”时先比对各槽单调 <code>SeriesId</code> 区间，旧册子不沾边整本跳过，老 Pod 复活写新数据时区间必然包含、绝不漏查。</p>
+        </div>
+        <div class="gem-card">
+          <div class="gem-head"><span class="gem-no">亮点 03</span><span class="gem-tag">冷热隔离合并</span></div>
+          <h4>合并前先算序列重合度，不把死活 Pod 装同一箱</h4>
+          <p>后台合并块前，用各块持久保存的 <code>SeriesId</code> 位图做一次按位或（OR）算重合度。如果两批块换代太剧烈就不硬压进同一个数据块，避免每次查活跃 Pod 数据时被迫顺带解压一大堆早已下线的历史数据。</p>
+        </div>
+        <div class="gem-card">
+          <div class="gem-head"><span class="gem-no">亮点 04</span><span class="gem-tag">内存控界</span></div>
+          <h4>64 编号分块活页名册 + 防重签收单溢写</h4>
+          <p>活跃集追踪不分配覆盖到历史最大 ID 的巨大数组，而是按相邻 64 编号分块、块内按到期分钟分组，只有真停写满 2 小时的整组清走、整块空了即释放；副本防重签收单满足条件后溢写落盘，内存热表裁到最新 128 条并用极小 Bloom 挡住正常新写入。</p>
+        </div>
+        <div class="gem-card">
+          <div class="gem-head"><span class="gem-no">亮点 05</span><span class="gem-tag">持久与容错</span></div>
+          <h4>Pacifica RF=2 双盘同步确认 + 相对慢盘迁主</h4>
+          <p>介于「异步内存易丢」和「3 副本 Raft 成本翻三倍」之间，采用单分片主备双盘（RF=2）WAL 同步确认，省下 1/3 存储与写放大同时守住不丢底线；配合相对中位数慢盘探测，及时识别“没宕机但变慢拖死整群”的灰色故障盘并自动迁主。</p>
+        </div>
+        <div class="gem-card">
+          <div class="gem-head"><span class="gem-no">亮点 06</span><span class="gem-tag">分布式告警</span></div>
+          <h4>告警算子局部下推 + 防帮倒忙自适应退回</h4>
+          <p>把常用 <code>rate</code> / <code>sum</code> 等告警聚合直接下推到分片持有节点局部算完再回传，大幅削减跨机样本流量；同时绝不盲目下推——当分组几乎唯一、局部聚合反而放大状态和传输时，自动回退常规读取路径，避免优化变劣化。</p>
+        </div>
+      </div>
+
+      <div class="sub-kicker">取舍一 · 纯时序内核 + Tablet 分片外壳（不硬做文档引擎或全能数仓）</div>
+      <div class="hw-pair">
+        <div class="hw-card why is-hw">
+          <div class="hw-label">为什么这样选</div>
+          <p><span class="hw-inline">Hourwing</span> 的底子始终是<strong>纯时序引擎</strong>，借用的只是类 Tablet 分片主备的分布式调度与复制外壳，而<strong>不是</strong> Elasticsearch 的文档引擎。这让监控指标继续享受高压缩比与低延迟告警，同时具备分片级扩容、疏散与双副本容错。</p>
+        </div>
+        <div class="hw-card cost">
+          <div class="hw-label">付出的代价</div>
+          <p>热写纯时序内核天生不适合塞入一次性 <code>trace_id</code> 日志和全文检索。未来扩展日志与链路能力时，会采用更适配它们的列存 + 倒排存储方式，绝不硬往指标内核里塞。</p>
+        </div>
+      </div>
+
+      <div class="sub-kicker">取舍二 · 热期本机独立合并，冷期走对象存储跨机异步归并</div>
+      <div class="hw-pair">
+        <div class="hw-card why is-hw">
+          <div class="hw-label">为什么这样选</div>
+          <p>热写入期最怕跨机协调抖动，因此各 Tablet 只在本机盘独立合并，<strong>不做热期跨机 Compaction，也不做在线热分片动态 Split / Merge</strong>。数据封存变冷后卸载到对象存储，再由无状态冷层跨机异步合并与按时间分区归并，彻底甩掉冷数据的活跃主备状态机开销。</p>
+        </div>
+        <div class="hw-card cost">
+          <div class="hw-label">付出的代价</div>
+          <p>热期不能指望单个极端热点分片在毫秒内自动分裂“一拆为二”，需要靠合理的初始分片规划、路由均衡以及基数治理配额前置防住热点。</p>
+        </div>
+      </div>
+
+      <div class="sub-kicker">取舍三 · 不做跨 Tablet 全局强一致分布式事务</div>
+      <div class="hw-pair">
+        <div class="hw-card why is-hw">
+          <div class="hw-label">为什么这样选</div>
+          <p>监控指标写入是追加流，不是跨账户转账。引入全局两阶段提交（2PC）会严重拖慢批量吞吐。<span class="hw-inline">Hourwing</span> 只保<strong>单 Tablet 内强有序与双盘（RF=2）强确认</strong>，跨分片批量写入的短暂非原子可见窗口，在查询侧通过 <code>query_offset</code> 规避。</p>
+        </div>
+        <div class="hw-card cost">
+          <div class="hw-label">付出的代价</div>
+          <p>不提供跨分片多序列间的瞬时 ACID 快照。查询侧会有几十到几百毫秒的安全时间偏移折中，不适合需要跨键强事务的金融账务场景。</p>
+        </div>
+      </div>
+
+      <div class="sub-kicker">取舍四 · 失权明确拒写保数据不丢，不把「分布式全能」当第一卖点</div>
+      <div class="hw-pair">
+        <div class="hw-card why is-hw">
+          <div class="hw-label">为什么这样选</div>
+          <p>租约失权、双盘无法确认或网络分区时，宁可明确返回拒写错误，也不静默写脏或给客户端发“假成功”。同时保持产品克制：分布式只是底座，核心竞争力始终押注在 <strong>Churn 治理</strong>与<strong>实体身份关联</strong>上。</p>
+        </div>
+        <div class="hw-card cost">
+          <div class="hw-label">付出的代价</div>
+          <p>极端故障切换窗口内，上游采集端会收到明确的 5xx 拒写并依赖重试队列缓冲（绝不宣称“极端故障永不拒写”）；通用数仓广度也主动让位给 ClickHouse 等专业列存。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 6 ==================== -->
+    <section id="decision">
+      <div class="kicker">06 · 落地指南</div>
+      <h2>团队实战选型矩阵：按业务形状对号入座</h2>
+      <p class="section-lead">选型前先诚实回答两个问题：<strong>核心数据是不是同一身份反复报数？你的高频查询是精准小窗告警，还是宽表大扫描/全文检索？</strong></p>
+
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th class="col-20">团队典型场景</th>
+              <th class="col-17">优先路线</th>
+              <th class="col-24">推荐 / 评估候选</th>
+              <th class="col-39">选型理由与关键避坑点</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>中小团队常规指标监控与告警（Prometheus 远存）</td>
+              <td>纯时序内核</td>
+              <td><strong>首选：VictoriaMetrics</strong><br>（持续关注：<span class="hw-inline">Hourwing</span>）</td>
+              <td>
+                <ul class="cell-list">
+                  <li><span class="cn">①</span>纯指标压缩比高、PromQL 成熟、运维最轻。</li>
+                  <li><span class="cn">②</span>避坑：不要把带 <code>trace_id</code> 的一次性事件伪装成指标标签。</li>
+                </ul>
+              </td>
+            </tr>
+            <tr class="hw-row">
+              <td>K8s 高频发版、大规模 Pod Churn + 严格双盘确认 + 冷存对象存储分层</td>
+              <td>热期纯时序 +<br>冷期对象存储</td>
+              <td><strong>重点评估：<span class="hw-mark">Hourwing</span></strong><br><strong>成熟生产：VictoriaMetrics（配严格治理）</strong></td>
+              <td>
+                <ul class="cell-list">
+                  <li><span class="cn">①</span>既要热期纯时序的低延迟告警与双盘确认，又要控制退役 Pod 内存并靠冷层对象存储降本。</li>
+                  <li><span class="cn">②</span>避坑：压测务必测“活跃不变、历史涨 10 倍”的轮换负载，不要只测冷启动。</li>
+                </ul>
+              </td>
+            </tr>
+            <tr>
+              <td>云原生全列存对象存储底座（极高基数指标或统一多模态 SQL/PromQL）</td>
+              <td>对象存储原生列存</td>
+              <td><strong>首选：InfluxDB 3 / GreptimeDB</strong></td>
+              <td>
+                <ul class="cell-list">
+                  <li><span class="cn">①</span>热冷统一 Parquet 落 S3，抗无限高基数且极省长期存储成本，适合一套底座通吃多模态分析。</li>
+                  <li><span class="cn">②</span>避坑：上线前实测高并发小窗告警对缓存命中率与对象存储延迟的敏感度。</li>
+                </ul>
+              </td>
+            </tr>
+            <tr>
+              <td>海量高基数日志与 OpenTelemetry Trace（成本敏感）</td>
+              <td>通用分析列存</td>
+              <td><strong>首选：ClickHouse</strong></td>
+              <td>
+                <ul class="cell-list">
+                  <li><span class="cn">①</span>无 SeriesID 字典包袱，大宽表日志与链路存储、聚合性价比极高。</li>
+                  <li><span class="cn">②</span>避坑：<code>ORDER BY</code> 排序键必须对齐最高频查询前缀，否则退化为全盘扫描。</li>
+                </ul>
+              </td>
+            </tr>
+            <tr>
+              <td>非结构化报错日志全文搜索、模糊排障与 Kibana 生态</td>
+              <td>全文搜索引擎</td>
+              <td><strong>首选：Elasticsearch</strong></td>
+              <td>
+                <ul class="cell-list">
+                  <li><span class="cn">①</span>自由文本分词检索、高亮和模糊排障交互仍是天花板。</li>
+                  <li><span class="cn">②</span>避坑：把纯数值指标拆出 ES，日志严格缩短热盘周期以控制硬件账单。</li>
+                </ul>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>三条反直觉的选型铁律</h3>
+      <ol class="principles three-col">
+        <li>
+          <strong>别幻想一套热引擎同时拿三项冠军</strong>
+          Metrics、Logs、Traces 的物理聚簇规律天然冲突。上规模后，要么按信号形态拆引擎，要么在底层用不同子引擎分别承接，强行一锅炖必付高昂代价。
+        </li>
+        <li>
+          <strong>先分清「高 Churn」和「瞬时高基数」</strong>
+          前者是“在线总人数稳定、历史尸体越积越多”，纯时序按时间窗卸载可根治；后者是“当下这一秒涌来百万一次性过客”，必须交给列存处理。
+        </li>
+        <li>
+          <strong>别把「写入不报错」当成「数据不丢」</strong>
+          比吞吐前先核对 ACK 语义：返回 204 是还在内存缓存、只落了单机盘，还是双副本 WAL 同步确认？确认语义不同，吞吐数字根本不能直接横比。
+        </li>
+      </ol>
+    </section>
+
+    <!-- ==================== SECTION 7 ==================== -->
+    <section id="qa">
+      <div class="kicker">07 · 常见工程追问</div>
+      <h2>四个最尖锐的问题，一次说透</h2>
+
+      <details class="qa" open>
+        <summary>Q1：Pod 疯狂崩溃重启也会产生瞬时高基数，为什么不一步到位用列存解决高 Churn 和日志？</summary>
+        <p><strong>列存确实能一步到位扛住</strong>，代价是常态税不同。如果主负载是日志/Trace 这类天然一次性高基数数据，就该直接选列存（ClickHouse / InfluxDB 3 / GreptimeDB）。但如果主负载是高频监控与告警，99% 的时间里 Pod 是按分钟/小时正常换代、单 Pod 仍有几十到几百个采样点，强行切全列存会让日常告警持续承担块级读放大与更高 CPU 成本。纯时序 + 按时间窗卸载索引保住 99% 常态效率，而那 1% 疯狂重启失控的异常，则交给前置基数配额与限流归因去拦截止损。</p>
+      </details>
+
+      <details class="qa">
+        <summary>Q2：InfluxDB 3、GreptimeDB 和 Hourwing 都有对象存储设计，三者的对象存储到底有什么区别？</summary>
+        <p><strong>放的位置不同。</strong>InfluxDB 3 和 GreptimeDB 走的是「对象存储原生列存优先」——热冷数据统一落成 Parquet 列存文件，主打存算分离、无限高基数与多模态统一；<span class="hw-inline">Hourwing</span> 走的是「热期本机盘纯时序强确认 + 冷期对象存储卸载归并」——热期优先保住纯时序的低延迟告警和单片双盘确认，变冷封存后再卸载到对象存储做跨机异步合并，甩掉冷历史的主备状态机负担。</p>
+      </details>
+
+      <details class="qa">
+        <summary>Q3：既然 InfluxDB 3 / ClickHouse / GreptimeDB 都能存指标，纯时序引擎还有必要存在吗？</summary>
+        <p>有，而且战场非常明确。如果你需要指标与业务宽表做复杂 SQL 分析，或者只想用一套列存通吃多模态，选列存完全合理；但只要你的核心压力落在<strong>大规模活跃指标 + 数千条高频低延迟告警规则 + 严控内存与 CPU 预算</strong>上，纯时序靠「写时 SeriesID 映射 + 紧凑时间线块精准点读」带来的硬件密度优势，依然是物理聚簇决定的结构性红利。</p>
+      </details>
+
+      <details class="qa">
+        <summary>Q4：Elasticsearch 已经出了 TSDS（时序数据流），为什么很多团队还是把指标迁出来了？</summary>
+        <p>TSDS 通过路由键和 <code>_tsid</code> 排序确实大幅改善了 ES 存指标的磁盘压缩率，但它没有改写 Lucene + JVM 的底层基因。JVM 堆开销、段合并抖动以及 PromQL 生态适配度，决定了在大规模纯指标监控场景下，它的单位硬件成本和运维心智负担仍然明显高于专用纯时序引擎。</p>
+      </details>
+    </section>
+
+    <nav class="article-pager" aria-label="系列导航">
+      <div class="pager-primary">
+        <a class="pager-card" href="/blog/zh/churn-memory/">
+          <span class="pager-kicker">上一篇 · 同系列</span>
+          <span class="pager-title">← 专题 01 · 高基数 Churn 为什么会拖垮时序库内存？</span>
+        </a>
+        <a class="pager-card" href="/blog/zh/#storage-internals">
+          <span class="pager-kicker">所属合集</span>
+          <span class="pager-title">返回存储内核深潜合集 →</span>
+        </a>
+      </div>
+      <a class="pager-companion" href="/blog/zh/building-hourwing-with-ai/">
+        <span class="pager-companion-label">另见 · 工程手记</span>
+        <span class="pager-companion-title">第 1 期 · 用 49 天和多代 AI 一起做一个分布式时序库</span>
+        <span class="pager-companion-arrow">→</span>
+      </a>
+    </nav>
+  </main>
+
+  <nav class="article-toc" aria-label="本文目录">
+    <p class="toc-heading">本文目录</p>
+    <small>导读</small>
+    <a href="#intro"><span>00</span>为什么总选错引擎</a>
+    <a href="#streams"><span>01</span>三大存储内核流派</a>
+    <small>核心机制拆解</small>
+    <a href="#watershed-1"><span>02</span>写时映射 vs 读时扫盘</a>
+    <a href="#core-impl"><span>03</span>剪枝、合并与对象存储</a>
+    <small>系统对比与取舍</small>
+    <a href="#six-systems"><span>04</span>六大热门系统拆解</a>
+    <a href="#hourwing-tradeoffs"><span>05</span>Hourwing 架构边界</a>
+    <small>实战与追问</small>
+    <a href="#decision"><span>06</span>团队实战选型矩阵</a>
+    <a href="#qa"><span>07</span>四个尖锐追问</a>
+  </nav>
+</div>
+
+<footer class="site-footer">
+  <a class="brand" href="/"><img src="/brand/hourwing-mark-light.svg" width="27" height="27" alt="">Hourwing</a>
+  <div id="site-filings" hidden>
+    <a data-filing="icp" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" lang="zh-CN">粤ICP备2026208134号-1</a>
+    <a data-filing="psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=44030002021539" target="_blank" rel="noopener noreferrer" lang="zh-CN"><img class="filing-icon" src="/brand/mps-beian.png" width="15" height="16" alt="" aria-hidden="true">粤公网安备44030002021539号</a>
+  </div>
+  <div class="footer-links">
+    <a href="https://github.com/hourwing/hourwing/blob/main/LICENSE">Apache 2.0</a>
+    <a href="https://github.com/hourwing/hourwing/tree/main/docs">文档</a>
+    <a href="https://github.com/hourwing/hourwing/issues">反馈问题</a>
+    <a href="https://github.com/hourwing/hourwing">GitHub</a>
+  </div>
+</footer>
+</body>
+</html>

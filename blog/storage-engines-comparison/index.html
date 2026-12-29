@@ -1,0 +1,1016 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Comparing Six Distributed TSDB &amp; Observability Storage Engines · Hourwing Engineering Blog</title>
+  <meta name="description" content="From write-time SeriesID mapping to read-time columnar scans: comparing storage internals, cost trade-offs, and selection criteria across VictoriaMetrics, InfluxDB 3, GreptimeDB, ClickHouse, Elasticsearch, and Hourwing.">
+  <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+  <meta name="theme-color" content="#fafbf8">
+  <meta property="og:title" content="Comparing Six Distributed TSDB &amp; Observability Storage Engines · Hourwing">
+  <meta property="og:description" content="Storage internals, cost-shifting trade-offs, and a practical selection matrix across VictoriaMetrics, InfluxDB 3, GreptimeDB, ClickHouse, Elasticsearch, and Hourwing.">
+  <meta property="og:image" content="/brand/hourwing-og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/blog/blog.css">
+  <script defer src="/blog/blog.js"></script>
+</head>
+<body id="top" class="blog-article-page" data-article-slug="storage-engines-comparison">
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="36" height="36" alt="">Hourwing</a>
+    <nav class="site-nav" aria-label="Navigation">
+      <a href="/">Home</a>
+      <a href="/roadmap/">Roadmap</a>
+      <a href="/blog/" class="nav-active" aria-current="page" data-blog-link>Blog</a>
+    </nav>
+    <div class="tools">
+      <a class="lang-btn" href="/blog/zh/storage-engines-comparison/" hreflang="zh-CN" data-target-lang="zh" aria-label="切换到中文">中文</a>
+      <button id="print" class="print-btn" type="button">Print / PDF</button>
+      <a class="repo" href="https://github.com/hourwing/hourwing" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 22v-4c-4 .9-4-2-6-2m12 6v-3.87a3.4 3.4 0 0 0-1-2.63c3.28-.36 6.72-1.61 6.72-7.23A5.65 5.65 0 0 0 19.22 4.4 5.23 5.23 0 0 0 19.08 1S17.9.64 15 2.48a13.38 13.38 0 0 0-6 0C6.1.64 4.92 1 4.92 1a5.23 5.23 0 0 0-.14 3.4 5.65 5.65 0 0 0-1.5 3.87c0 5.62 3.44 6.87 6.72 7.23A3.4 3.4 0 0 0 9 18.13"/></svg><span>GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<div class="article-shell">
+  <details class="mobile-blog-nav">
+    <summary><span>Browse articles</span><span class="mobile-nav-caret" aria-hidden="true"></span></summary>
+    <div class="mobile-blog-nav-body" data-blog-sidebar-slot>
+      <div class="sidebar-section">
+        <p class="sidebar-section-label">Overview</p>
+        <a class="sidebar-overview-link" href="/blog/"><span>All Posts</span><span class="sidebar-count">3</span></a>
+      </div>
+      <div class="sidebar-section">
+        <p class="sidebar-section-label">Collections</p>
+        <div class="sidebar-group">
+          <a class="sidebar-collection" href="/blog/#engineering-log"><span>Engineering Log</span><span class="sidebar-count">1</span></a>
+          <ul class="sidebar-tree">
+            <li><a class="sidebar-post" href="/blog/building-hourwing-with-ai/"><span class="sidebar-num">01</span><span class="sidebar-post-title">The First 49 Days with AI</span></a></li>
+          </ul>
+        </div>
+        <div class="sidebar-group">
+          <a class="sidebar-collection" href="/blog/#storage-internals"><span>Storage Internals</span><span class="sidebar-count">2</span></a>
+          <ul class="sidebar-tree">
+            <li><a class="sidebar-post" href="/blog/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">Why Churn Blows Up Memory</span></a></li>
+            <li><a class="sidebar-post is-active" href="/blog/storage-engines-comparison/" aria-current="page"><span class="sidebar-num">04</span><span class="sidebar-post-title">6 Storage Engines Compared</span></a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <aside class="blog-sidebar" aria-label="Blog navigation" data-blog-sidebar-slot>
+    <div class="sidebar-section">
+      <p class="sidebar-section-label">Overview</p>
+      <a class="sidebar-overview-link" href="/blog/"><span>All Posts</span><span class="sidebar-count">3</span></a>
+    </div>
+    <div class="sidebar-section">
+      <p class="sidebar-section-label">Collections</p>
+      <div class="sidebar-group">
+        <a class="sidebar-collection" href="/blog/#engineering-log"><span>Engineering Log</span><span class="sidebar-count">1</span></a>
+        <ul class="sidebar-tree">
+          <li><a class="sidebar-post" href="/blog/building-hourwing-with-ai/"><span class="sidebar-num">01</span><span class="sidebar-post-title">The First 49 Days with AI</span></a></li>
+        </ul>
+      </div>
+      <div class="sidebar-group">
+        <a class="sidebar-collection" href="/blog/#storage-internals"><span>Storage Internals</span><span class="sidebar-count">2</span></a>
+        <ul class="sidebar-tree">
+          <li><a class="sidebar-post" href="/blog/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">Why Churn Blows Up Memory</span></a></li>
+          <li><a class="sidebar-post is-active" href="/blog/storage-engines-comparison/" aria-current="page"><span class="sidebar-num">04</span><span class="sidebar-post-title">6 Storage Engines Compared</span></a></li>
+        </ul>
+      </div>
+    </div>
+  </aside>
+
+  <main class="article-main" data-lang="en">
+    <nav class="series-bar" aria-label="Series context">
+      <div class="series-crumbs">
+        <a href="/blog/">Blog</a>
+        <span class="sep">/</span>
+        <a href="/blog/#storage-internals">Storage Internals</a>
+        <span class="sep">/</span>
+        <span class="series-current">Deep Dive #04</span>
+      </div>
+    </nav>
+    <h1>Six Distributed TSDB &amp; Observability Storage Engines: Internals and Selection</h1>
+    <p class="subtitle">From write-time identity mapping to read-time columnar scans: unpacking the storage mechanics and engineering trade-offs across VictoriaMetrics, InfluxDB 3, GreptimeDB, ClickHouse, Elasticsearch, and <span class="hw-inline">Hourwing</span>.</p>
+    <p class="article-byline">Dec 30, 2026 · Deep Dive #04 · 22 min read · Storage internals &amp; selection guide · No unverified benchmarks</p>
+
+    <details class="scope-disclosure" aria-label="Reading scope">
+      <summary>
+        <span class="scope-summary-text">Scope note: architectural mechanics and selection criteria only—no unverified benchmark charts; Hourwing is described by its current pre-release architecture, strengths and trade-offs alike.</span>
+        <span class="scope-summary-cue"><span class="cue-closed">Details</span><span class="cue-open">Hide</span></span>
+      </summary>
+      <div class="scope-body">
+        <dl>
+          <dt>Systems Covered</dt>
+          <dd>Six widely discussed distributed time-series and observability storage engines: <strong>VictoriaMetrics, InfluxDB 3, GreptimeDB, ClickHouse, Elasticsearch</strong>, and our own <span class="hw-mark">Hourwing</span>.</dd>
+          <dt>Editorial Policy</dt>
+          <dd>This guide focuses on on-disk layouts, cost-shifting trade-offs, and selection criteria. It intentionally omits bar charts without matched, independently audited runs. <span class="hw-inline">Hourwing</span> is still in active pre-release development and preview verification; every section reflects its current architecture and states its costs alongside its strengths.</dd>
+        </dl>
+      </div>
+    </details>
+
+    <p class="lead">Almost every team building a monitoring, logging, or tracing stack has hit the same three walls: stuff events carrying <code>trace_id</code> into a pure time-series store and index memory vanishes; run thousands of per-second PromQL alerts over a columnar engine and CPU climbs steadily; put everything into Elasticsearch for convenience and watch the monthly hardware bill refuse to budge. The cause is rarely “whose code is cleaner.” It comes down to <strong>how bytes are laid out on disk, and whether the indexing bill is paid at write time or at query time</strong>.</p>
+
+    <section id="intro">
+      <div class="kicker">00 · Reading Map</div>
+      <h2>Why Teams Keep Picking the Wrong Storage Engine</h2>
+      <p class="section-lead">Before comparing product feature lists, map each engine back to the workload shape it actually bets on. Below is a one-minute roadmap of the guide and a five-term cheat sheet.</p>
+
+      <div class="pod-story" aria-label="1-minute guide">
+        <div class="pod-story-head">
+          <h3>The 1-minute reading map</h3>
+          <p>We move from coordinate system → two core storage forks → side-by-side breakdown of all six systems → Hourwing’s kernel highlights and explicit non-goals → team selection matrix.</p>
+        </div>
+        <ol class="pod-steps">
+          <li>
+            <a class="pod-badge" href="#streams">Part 01</a>
+            <div class="pod-body"><span class="pod-stage">Taxonomy</span><strong>Three storage-engine families:</strong> Place all six systems into pure TSDB, object-store/general columnar, and full-text search lineages to see what data shape each one bets on.</div>
+          </li>
+          <li>
+            <a class="pod-badge" href="#watershed-1">Part 02</a>
+            <div class="pod-body"><span class="pod-stage">Core Fork</span><strong>Write-time mapping vs. read-time scan:</strong> See how costs invert between metrics and high-cardinality logs, and why solving high churn does not mean a pure TSDB should swallow log <code>trace_id</code>s.</div>
+          </li>
+          <li>
+            <a class="pod-badge" href="#core-impl">Part 03</a>
+            <div class="pod-body"><span class="pod-stage">Mechanics</span><strong>Index pruning, compaction &amp; object storage:</strong> Step through an animated pruning simulator, then separate how <span class="hw-inline">Hourwing</span> uses object storage from how InfluxDB 3 and GreptimeDB do.</div>
+          </li>
+          <li>
+            <a class="pod-badge" href="#six-systems">Part 04–05</a>
+            <div class="pod-body"><span class="pod-stage">Trade-offs</span><strong>Six systems &amp; <span class="hw-inline">Hourwing</span>’s boundaries:</strong> Compare strengths and real costs side by side, then inspect Hourwing’s six kernel highlights and four explicit non-goals.</div>
+          </li>
+          <li>
+            <a class="pod-badge" href="#decision">Part 06–07</a>
+            <div class="pod-body"><span class="pod-stage">Selection</span><strong>Match the engine to the workload:</strong> A practical team decision matrix, three iron rules, and four pointed engineering Q&amp;As.</div>
+          </li>
+        </ol>
+      </div>
+
+      <div class="glossary" aria-label="Plain-English glossary">
+        <div class="glossary-title">Quick glossary <span>Refer back whenever these terms appear</span></div>
+        <dl>
+          <dt>Series Identity (SeriesID)</dt>
+          <dd>An integer ID a pure TSDB assigns to a fixed label set (such as <code>metric + service + pod</code>). Subsequent samples store only the ID and numeric values—never repeating label strings.</dd>
+          <dt>High Churn vs. Instantaneous High Cardinality</dt>
+          <dd><strong>Routine high churn</strong> keeps live series bounded while identities rotate over hours or days (rolling Kubernetes deploys). <strong>Instantaneous high cardinality</strong> floods a single active write window with massive numbers of one-off IDs (log <code>trace_id</code>s, or pathological pods crash-looping every second). When restarts spike hard enough inside one window, high churn crosses the line into instantaneous high cardinality.</dd>
+          <dt>Sort-Key Sparse Index</dt>
+          <dd>Columnar engines skip per-row indexing; instead they sort data and record min/max boundary summaries every few thousand rows (a Granule or RowGroup). Queries skip non-matching blocks wholesale and batch-scan the rest.</dd>
+          <dt>Roaring Bitmap</dt>
+          <dd>A compressed integer bitset that computes set intersections (AND) in microseconds using CPU bit operations. Pure TSDBs use it to filter <em>which series match</em>; columnar engines use it to filter <em>which blocks or rows match</em>.</dd>
+          <dt>Tablet</dt>
+          <dd>An independent data shard with its own primary and secondary replicas, owning ordered writes, local compaction, and failover within that shard.</dd>
+        </dl>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 1 ==================== -->
+    <section id="streams">
+      <div class="kicker">01 · Coordinate System</div>
+      <h2>Three Storage-Engine Families: Why Three Very Different Foundations Emerged</h2>
+      <p class="section-lead">Peel away PromQL, SQL, and query DSLs, and the memory curve, hardware bill, and latency profile are governed by just <strong>three storage-engine lineages</strong>. Each of the six systems stands on one of them and wagers on a distinct data shape.</p>
+
+      <div class="intuition"><b>One-sentence intuition:</b> Pure TSDB kernels bet on <strong>“fixed identities reporting repeatedly,”</strong> object-store/columnar kernels bet on <strong>“massive events batch-scanned by column,”</strong> and full-text search kernels bet on <strong>“arbitrary token lookup over unstructured text.”</strong> Mismatch the shape and the bill rebounds immediately.</div>
+
+      <div class="viz-card">
+        <div class="viz-head">
+          <div class="viz-title">Figure 1 · Switch between the write path and on-disk layout of the three storage families</div>
+          <div class="viz-tabs" role="tablist" aria-label="Storage engine families">
+            <button type="button" data-pane="ts" aria-pressed="true">Family 1: Pure TSDB</button>
+            <button type="button" data-pane="col" aria-pressed="false">Family 2: Object-Store / Columnar</button>
+            <button type="button" data-pane="es" aria-pressed="false">Family 3: Full-Text Search</button>
+          </div>
+        </div>
+
+        <div class="viz-pane active" data-pane="ts" data-label="Family 1 · Pure TSDB Kernel (VictoriaMetrics / Hourwing)">
+          <div class="viz-svg">
+            <svg viewBox="0 0 820 140" role="img" aria-label="Pure TSDB write path and on-disk layout">
+              <defs>
+                <marker id="ab1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M0,1 L9,5 L0,9 z" fill="#2f5d9a"/>
+                </marker>
+              </defs>
+              <rect x="14" y="24" width="150" height="92" rx="8" fill="#ffffff" stroke="#d5d4cf"/>
+              <text x="89" y="54" text-anchor="middle" font-size="13" font-weight="650" fill="#1f2328">Metric Samples</text>
+              <text x="89" y="78" text-anchor="middle" font-size="11.2" fill="#6e7178">Labels + (ts, val)</text>
+              <text x="89" y="98" text-anchor="middle" font-size="10.8" fill="#9a9ca1">Same ID repeated</text>
+
+              <line x1="164" y1="70" x2="206" y2="70" stroke="#2f5d9a" stroke-width="1.8" marker-end="url(#ab1)"/>
+
+              <rect x="214" y="20" width="214" height="100" rx="8" fill="#f0f4f9" stroke="#cfdaea"/>
+              <text x="321" y="48" text-anchor="middle" font-size="13" font-weight="680" fill="#244b7f">1. Write-Time ID &amp; Index</text>
+              <text x="321" y="74" text-anchor="middle" font-size="11.5" fill="#3b3f45">Label set → int SeriesID</text>
+              <text x="321" y="98" text-anchor="middle" font-size="11" fill="#6e7178">Inverted: Tag → SeriesID</text>
+
+              <line x1="428" y1="70" x2="470" y2="70" stroke="#2f5d9a" stroke-width="1.8" marker-end="url(#ab1)"/>
+
+              <rect x="478" y="20" width="328" height="100" rx="8" fill="#ffffff" stroke="#cfdaea"/>
+              <text x="642" y="46" text-anchor="middle" font-size="13" font-weight="680" fill="#1f2328">2. Compact Per-Series Chunks</text>
+              <rect x="498" y="60" width="90" height="44" rx="5" fill="#f0f4f9" stroke="#cfdaea"/>
+              <text x="543" y="79" text-anchor="middle" font-size="11" font-weight="650" fill="#244b7f">ID #42</text>
+              <text x="543" y="95" text-anchor="middle" font-size="10.2" fill="#6e7178">Δt + XOR</text>
+              <rect x="598" y="60" width="90" height="44" rx="5" fill="#f0f4f9" stroke="#cfdaea"/>
+              <text x="643" y="79" text-anchor="middle" font-size="11" font-weight="650" fill="#244b7f">ID #87</text>
+              <text x="643" y="95" text-anchor="middle" font-size="10.2" fill="#6e7178">Δt + XOR</text>
+              <rect x="698" y="60" width="90" height="44" rx="5" fill="#fdf3f4" stroke="#ecc6cc"/>
+              <text x="743" y="79" text-anchor="middle" font-size="11" font-weight="650" fill="#b42b3c">Direct Read</text>
+              <text x="743" y="95" text-anchor="middle" font-size="10.2" fill="#921e2d">Zero scan</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>Representative systems: VictoriaMetrics, <span class="hw-mark">Hourwing</span>.</strong> Repeated label sets collapse into integer IDs on ingest so thousands of subsequent points append only compact deltas; alert queries intersect inverted postings and jump straight to target chunks with minimal CPU and latency.</p>
+        </div>
+
+        <div class="viz-pane" data-pane="col" data-label="Family 2 · Object-Store / Columnar Kernel (InfluxDB 3 / GreptimeDB / ClickHouse)">
+          <div class="viz-svg">
+            <svg viewBox="0 0 820 140" role="img" aria-label="Object-store and columnar write path and on-disk layout">
+              <defs>
+                <marker id="at1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M0,1 L9,5 L0,9 z" fill="#088362"/>
+                </marker>
+              </defs>
+              <rect x="14" y="24" width="150" height="92" rx="8" fill="#ffffff" stroke="#d5d4cf"/>
+              <text x="89" y="54" text-anchor="middle" font-size="13" font-weight="650" fill="#1f2328">Events / Wide Rows</text>
+              <text x="89" y="78" text-anchor="middle" font-size="11.2" fill="#6e7178">Metrics · Logs · Trace</text>
+              <text x="89" y="98" text-anchor="middle" font-size="10.8" fill="#9a9ca1">Any high-card col</text>
+
+              <line x1="164" y1="70" x2="206" y2="70" stroke="#088362" stroke-width="1.8" marker-end="url(#at1)"/>
+
+              <rect x="214" y="20" width="214" height="100" rx="8" fill="#eef7f3" stroke="#c4dfd3"/>
+              <text x="321" y="48" text-anchor="middle" font-size="13" font-weight="680" fill="#124034">1. Sort + Sparse Index</text>
+              <text x="321" y="74" text-anchor="middle" font-size="11.5" fill="#3b3f45">No global SeriesID dict</text>
+              <text x="321" y="98" text-anchor="middle" font-size="11" fill="#6e7178">Block min/max &amp; skip idx</text>
+
+              <line x1="428" y1="70" x2="470" y2="70" stroke="#088362" stroke-width="1.8" marker-end="url(#at1)"/>
+
+              <rect x="478" y="20" width="328" height="100" rx="8" fill="#ffffff" stroke="#c4dfd3"/>
+              <text x="642" y="46" text-anchor="middle" font-size="13" font-weight="680" fill="#1f2328">2. Columnar Files (Parquet / MergeTree)</text>
+              <rect x="498" y="60" width="66" height="44" rx="5" fill="#eef7f3" stroke="#c4dfd3"/>
+              <text x="531" y="86" text-anchor="middle" font-size="11.2" font-weight="650" fill="#124034">ts col</text>
+              <rect x="572" y="60" width="66" height="44" rx="5" fill="#eef7f3" stroke="#c4dfd3"/>
+              <text x="605" y="86" text-anchor="middle" font-size="11.2" font-weight="650" fill="#124034">svc col</text>
+              <rect x="646" y="60" width="72" height="44" rx="5" fill="#eef7f3" stroke="#c4dfd3"/>
+              <text x="682" y="86" text-anchor="middle" font-size="11.2" font-weight="650" fill="#124034">trace col</text>
+              <rect x="726" y="60" width="62" height="44" rx="5" fill="#eef7f3" stroke="#c4dfd3"/>
+              <text x="757" y="86" text-anchor="middle" font-size="11.2" font-weight="650" fill="#124034">val col</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>Representative systems: InfluxDB 3 (FDAP/Parquet), GreptimeDB (Mito2/Parquet), ClickHouse (MergeTree).</strong> Drops the global identity dictionary on write and settles the lookup bill at read time via sort-key sparse pruning and SIMD vectorized scans—naturally absorbing unbounded cardinality and cheap object storage, while risking block-level read amplification on narrow, high-frequency alert lookups.</p>
+        </div>
+
+        <div class="viz-pane" data-pane="es" data-label="Family 3 · Full-Text Search Kernel (Elasticsearch / Lucene)">
+          <div class="viz-svg">
+            <svg viewBox="0 0 820 140" role="img" aria-label="Full-text search engine write path and on-disk layout">
+              <defs>
+                <marker id="aa1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M0,1 L9,5 L0,9 z" fill="#8f6526"/>
+                </marker>
+              </defs>
+              <rect x="14" y="24" width="150" height="92" rx="8" fill="#ffffff" stroke="#d5d4cf"/>
+              <text x="89" y="54" text-anchor="middle" font-size="13" font-weight="650" fill="#1f2328">JSON Documents</text>
+              <text x="89" y="78" text-anchor="middle" font-size="11.2" fill="#6e7178">Free logs / stacks</text>
+              <text x="89" y="98" text-anchor="middle" font-size="10.8" fill="#9a9ca1">Dynamic schema</text>
+
+              <line x1="164" y1="70" x2="206" y2="70" stroke="#8f6526" stroke-width="1.8" marker-end="url(#aa1)"/>
+
+              <rect x="214" y="20" width="214" height="100" rx="8" fill="#faf7f0" stroke="#e8dec8"/>
+              <text x="321" y="48" text-anchor="middle" font-size="13" font-weight="680" fill="#6e4d1c">1. Tokenize + Multi-Index</text>
+              <text x="321" y="74" text-anchor="middle" font-size="11.5" fill="#3b3f45">Lucene inverted terms</text>
+              <text x="321" y="98" text-anchor="middle" font-size="11" fill="#6e7178">Plus DocValues + _source</text>
+
+              <line x1="428" y1="70" x2="470" y2="70" stroke="#8f6526" stroke-width="1.8" marker-end="url(#aa1)"/>
+
+              <rect x="478" y="20" width="328" height="100" rx="8" fill="#ffffff" stroke="#e8dec8"/>
+              <text x="642" y="46" text-anchor="middle" font-size="13" font-weight="680" fill="#1f2328">2. Lucene Segment (Three Copies)</text>
+              <rect x="498" y="60" width="90" height="44" rx="5" fill="#faf7f0" stroke="#e8dec8"/>
+              <text x="543" y="79" text-anchor="middle" font-size="11" font-weight="650" fill="#6e4d1c">Inverted</text>
+              <text x="543" y="95" text-anchor="middle" font-size="10.2" fill="#6e7178">Any token</text>
+              <rect x="598" y="60" width="90" height="44" rx="5" fill="#faf7f0" stroke="#e8dec8"/>
+              <text x="643" y="79" text-anchor="middle" font-size="11" font-weight="650" fill="#6e4d1c">DocValues</text>
+              <text x="643" y="95" text-anchor="middle" font-size="10.2" fill="#6e7178">Sort &amp; agg</text>
+              <rect x="698" y="60" width="90" height="44" rx="5" fill="#faf7f0" stroke="#e8dec8"/>
+              <text x="743" y="79" text-anchor="middle" font-size="11" font-weight="650" fill="#6e4d1c">_source</text>
+              <text x="743" y="95" text-anchor="middle" font-size="10.2" fill="#6e7178">Raw JSON</text>
+            </svg>
+          </div>
+          <p class="viz-cap"><strong>Representative system: Elasticsearch (including TSDS).</strong> Every record is processed into inverted terms, columnar DocValues, and raw JSON. Unmatched for free-text log search and ad-hoc debugging, but JVM heap overhead and storage amplification keep pure-metric unit costs high.</p>
+        </div>
+      </div>
+
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th class="col-17">Engine Family</th>
+              <th class="col-20">Representative Systems</th>
+              <th class="col-23">Core On-Disk Layout</th>
+              <th class="col-20">Natural Sweet Spot</th>
+              <th class="col-20">Structural Weakness</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Pure TSDB</td>
+              <td>VictoriaMetrics<br><span class="hw-mark hw-mark-mt">Hourwing</span></td>
+              <td><code>SeriesID</code> dictionary + label inverted index + compact per-series chunks</td>
+              <td>Repeated metric scrapes, high-frequency low-latency PromQL alerts, tight compression</td>
+              <td>One-off high-cardinality fields blow up the dictionary; not built for full-text search</td>
+            </tr>
+            <tr>
+              <td>Object-Store / Columnar</td>
+              <td>InfluxDB 3<br>GreptimeDB<br>ClickHouse</td>
+              <td>Wide columnar files (Parquet / MergeTree) + sparse index + vectorized scans</td>
+              <td>Unbounded-cardinality events/traces, wide-table aggregations, cheap cold object storage</td>
+              <td>High-frequency narrow alert reads risk block-level read amplification or heavier CPU/cache needs</td>
+            </tr>
+            <tr>
+              <td>Full-Text Search</td>
+              <td>Elasticsearch</td>
+              <td>Lucene tokenized inverted index + DocValues + <code>_source</code> + TSDS</td>
+              <td>Unstructured log search, fuzzy matching, Kibana incident triage</td>
+              <td>Noticeable JVM heap and storage amplification; expensive per metric sample at scale</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 2 ==================== -->
+    <section id="watershed-1">
+      <div class="kicker">02 · Core Fork One</div>
+      <h2>Write-Time SeriesID Mapping vs. Read-Time Column Scans—and Why High Churn ≠ Log <code>trace_id</code></h2>
+      <p class="section-lead">Every database obeys a conservation law: <strong>lookup work never disappears—you either pay it up front at write time (identity mapping and inverted postings) or pay it on demand at read time (batch columnar scanning)</strong>. Toggle the three workloads below to see how quickly the winner flips.</p>
+
+      <div class="viz-card">
+        <div class="viz-head">
+          <div class="viz-title">Figure 2 · Switch across three real workloads to watch index overhead and winners flip</div>
+          <div class="viz-tabs" role="tablist" aria-label="Observability workload comparison">
+            <button type="button" data-pane="metric" aria-pressed="true">Case A: Standard Metrics</button>
+            <button type="button" data-pane="log" aria-pressed="false">Case B: One-Off Logs / trace_id</button>
+            <button type="button" data-pane="churn" aria-pressed="false">Case C: High Pod Churn (Key Split)</button>
+          </div>
+        </div>
+
+        <div class="viz-pane active" data-pane="metric" data-label="Case A · Standard Metrics (one series writes thousands of samples)">
+          <div class="split-cards">
+            <div class="s-card win">
+              <div class="s-card-head">
+                <div class="s-card-title">Pure TSDB (Write-Time Map)</div>
+                <span class="s-tag">Home Turf</span>
+              </div>
+              <div class="s-bars">
+                <div class="s-bar-row"><span class="s-bar-lbl">Index / point</span><div class="s-bar-track"><div class="s-bar-fill w-12"></div></div><span class="s-bar-val">Amortized</span></div>
+                <div class="s-bar-row"><span class="s-bar-lbl">Narrow alert</span><div class="s-bar-track"><div class="s-bar-fill t w-16"></div></div><span class="s-bar-val">Direct pick</span></div>
+              </div>
+              <ul class="s-list">
+                <li>A series scraped every 15s writes 5,760 points/day and builds its index entry only once.</li>
+                <li>The other 5,759 points append compact <code>(Δt, Δv)</code> deltas with zero repeated label strings.</li>
+                <li>Thousands of per-minute alert rules jump straight to target chunks with minimal CPU and RAM.</li>
+              </ul>
+            </div>
+            <div class="s-card">
+              <div class="s-card-head">
+                <div class="s-card-title">Columnar (Read-Time Scan)</div>
+                <span class="s-tag">Heavier Floor</span>
+              </div>
+              <div class="s-bars">
+                <div class="s-bar-row"><span class="s-bar-lbl">Write merge</span><div class="s-bar-track"><div class="s-bar-fill a w-45"></div></div><span class="s-bar-val">Moderate</span></div>
+                <div class="s-bar-row"><span class="s-bar-lbl">Read amp</span><div class="s-bar-track"><div class="s-bar-fill a w-74"></div></div><span class="s-bar-val">Whole block</span></div>
+              </div>
+              <ul class="s-list">
+                <li>I/O operates in Granules (e.g., 8,192 rows) or Parquet RowGroups, so narrow queries decompress neighboring unrelated rows.</li>
+                <li>High-concurrency alert rules typically lean on hot caches (such as InfluxDB 3’s LVC) or extra CPU headroom.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="viz-pane" data-pane="log" data-label="Case B · High-Cardinality Logs / Traces (almost every ID appears once)">
+          <div class="split-cards">
+            <div class="s-card warn">
+              <div class="s-card-head">
+                <div class="s-card-title">Pure TSDB (Write-Time Map)</div>
+                <span class="s-tag">Index Blowup</span>
+              </div>
+              <div class="s-bars">
+                <div class="s-bar-row"><span class="s-bar-lbl">Index / point</span><div class="s-bar-track"><div class="s-bar-fill r w-96"></div></div><span class="s-bar-val">Explodes 1:1</span></div>
+                <div class="s-bar-row"><span class="s-bar-lbl">Dict RAM</span><div class="s-bar-track"><div class="s-bar-fill r w-94"></div></div><span class="s-bar-val">Window OOM</span></div>
+              </div>
+              <ul class="s-list">
+                <li>Every log carrying a unique <code>trace_id</code> behaves like a one-point time series with zero amortization.</li>
+                <li>100k new <code>trace_id</code>s per second mint 100k new identities, letting index bytes outgrow the raw logs themselves.</li>
+              </ul>
+            </div>
+            <div class="s-card teal">
+              <div class="s-card-head">
+                <div class="s-card-title">Columnar (Read-Time Scan)</div>
+                <span class="s-tag">Clear Winner</span>
+              </div>
+              <div class="s-bars">
+                <div class="s-bar-row"><span class="s-bar-lbl">Write index</span><div class="s-bar-track"><div class="s-bar-fill t w-18"></div></div><span class="s-bar-val">Very light</span></div>
+                <div class="s-bar-row"><span class="s-bar-lbl">Wide agg</span><div class="s-bar-track"><div class="s-bar-fill t w-92"></div></div><span class="s-bar-val">SIMD fast</span></div>
+              </div>
+              <ul class="s-list">
+                <li><code>trace_id</code> streams to disk as an ordinary string column—never entering a global SeriesID dictionary.</li>
+                <li><code>(service, timestamp)</code> sort-key pruning plus Bloom skip indexes comfortably absorb billions of logs and spans.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="viz-pane" data-pane="churn" data-label="Case C · High Pod Churn vs. Log trace_id (the distinction people blur most)">
+          <div class="split-cards">
+            <div class="s-card win">
+              <div class="s-card-head">
+                <div class="s-card-title">K8s High Churn (Across Windows)</div>
+                <span class="s-tag">Governable TSDB</span>
+              </div>
+              <div class="s-bars">
+                <div class="s-bar-row"><span class="s-bar-lbl">Pts / series</span><div class="s-bar-track"><div class="s-bar-fill w-68"></div></div><span class="s-bar-val">60–500 pts</span></div>
+                <div class="s-bar-row"><span class="s-bar-lbl">Live in win</span><div class="s-bar-track"><div class="s-bar-fill t w-28"></div></div><span class="s-bar-val">Bounded</span></div>
+              </div>
+              <ul class="s-list">
+                <li>Even a pod that lives just 30 minutes emits over a hundred samples—<strong>write-time mapping still amortizes by tens of times</strong>.</li>
+                <li>Live pods at any moment stay bounded; what piles up is yesterday’s retired graveyard.</li>
+                <li><span class="hw-inline">Hourwing</span> evicts retired window indexes out of hot RAM so resident memory tracks the live working set.</li>
+              </ul>
+            </div>
+            <div class="s-card warn">
+              <div class="s-card-head">
+                <div class="s-card-title">Log trace_id (One-Off in Same Window)</div>
+                <span class="s-tag">Wrong for TSDB</span>
+              </div>
+              <div class="s-bars">
+                <div class="s-bar-row"><span class="s-bar-lbl">Pts / series</span><div class="s-bar-track"><div class="s-bar-fill r w-5"></div></div><span class="s-bar-val">1–3 pts</span></div>
+                <div class="s-bar-row"><span class="s-bar-lbl">Unique / win</span><div class="s-bar-track"><div class="s-bar-fill r w-96"></div></div><span class="s-bar-val">Unbounded</span></div>
+              </div>
+              <ul class="s-list">
+                <li>A <code>trace_id</code> <strong>appears once or twice in its lifetime</strong>—there is nothing to amortize.</li>
+                <li>All fresh IDs stay “live” inside <strong>the same active write window</strong>, bursting the current dictionary before any rotation can offload it.</li>
+                <li><strong>Takeaway:</strong> solving high churn ≠ pushing <code>trace_id</code> logs into a pure TSDB.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="callout hw">
+        <strong>Push deeper: If a crash-looping pod can degenerate into instantaneous high cardinality, why not jump straight to columnar for everything?</strong>
+        <p>That is the core architectural fork. It is not that columnar engines fail on high churn—<strong>they handle both crash-loop storms and unbounded cardinality</strong> (which is why InfluxDB 3 and GreptimeDB bet on object-store Parquet). The real disagreement is <strong>where you pay the steady-state tax</strong>:</p>
+        <p>Drop <code>SeriesID</code> mapping and go all-columnar to guard against 1% runaway storms (or one-off <code>trace_id</code>s), and the other 99% of routine metrics and high-frequency PromQL alerts pay an everyday tax in block-level read amplification, extra CPU, or hot-cache sizing. <span class="hw-inline">Hourwing</span> instead takes a <strong>tiered division of labor</strong>: pure TSDB plus window-scoped index offloading preserves low latency and compression for the 99% steady-state and normal pod churn, while 1% runaway CrashLoop storms are stopped up front by <strong>cardinality quotas, rate limits, and churning-label attribution</strong>—without rewriting the main highway into a columnar scanner.</p>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 3 ==================== -->
+    <section id="core-impl">
+      <div class="kicker">03 · Core Storage Mechanics</div>
+      <h2>Two Structural Make-or-Breaks: How Queries Prune, and Where Compaction Meets Object Storage</h2>
+      <p class="section-lead">Whether a distributed TSDB stays fast and affordable at scale boils down to two implementation choices: <strong>(1) how queries skip 99% of irrelevant blocks, and (2) which tier owns background compaction and object storage</strong>.</p>
+
+      <h3>3.1 Mechanic One: Index Pruning Compared (Interactive 3-Step Simulator)</h3>
+      <p>Both pure TSDBs and columnar engines use <strong>Roaring Bitmaps</strong>, yet they prune completely different units: <strong>pure TSDBs filter series identities (<code>SeriesID</code>)</strong>, whereas <strong>columnar engines combine sort-key sparse indexes with local skip bitmaps to filter data blocks (Granules / RowGroups)</strong>. Press Play to watch the 3 steps side by side:</p>
+
+      <div class="anim-box" id="pruning-sim">
+        <div class="anim-bar">
+          <div class="viz-tabs" role="tablist" aria-label="Index pruning simulator mode">
+            <button type="button" data-sim="ts" aria-pressed="true">Pure TSDB: Tag → SeriesID Bitmaps</button>
+            <button type="button" data-sim="col" aria-pressed="false">Columnar: Sort-Key + Skip Pruning</button>
+          </div>
+          <div class="anim-controls">
+            <button type="button" class="anim-btn primary" id="sim-play">▶ Play 3-step demo</button>
+            <button type="button" class="anim-btn" id="sim-next">Next step →</button>
+          </div>
+        </div>
+
+        <div class="anim-stage">
+          <div class="anim-step-pills" id="sim-steps"></div>
+          <div id="sim-canvas"></div>
+          <div class="anim-explain" id="sim-explain"></div>
+        </div>
+      </div>
+
+      <details class="tech-detail" open>
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron"></span>Implementation Detail: Why Hourwing Never Blindly Allocates Bitmaps — 4-Tier Promotion &amp; Sparse Word Arrays</span>
+          <span class="td-sum-hint">Click to collapse / expand</span>
+        </summary>
+        <div class="td-body">
+          <ul>
+            <li><strong>Why not put every label value in a Roaring Bitmap from day one?</strong> Inside one tablet, a specific <code>pod="checkout-7f9a"</code> often matches only a handful of series. Allocating a Roaring Bitmap container header for every low-frequency tag wastes far more RAM than storing IDs directly.</li>
+            <li><strong><span class="hw-inline">Hourwing</span>’s 4-tier volume-based inverted-posting promotion:</strong>
+              <br>1. <strong>1 series</strong>: stores the lone ID directly in a 32-bit slot—zero heap allocation;
+              <br>2. <strong>2–4 series</strong>: uses a fixed 4-slot inline array (<code>Inline([u32; 4])</code>)—still zero heap allocation;
+              <br>3. <strong>5–128 series</strong>: switches to a base + 16-bit delta packed short list (<code>Packed</code>) appended sequentially, avoiding bitmap container overhead;
+              <br>4. <strong>&gt;128 series (or span &gt; 16 bits)</strong>: promotes to a <strong>Roaring Bitmap</strong> (with each generation capped at 65,536 series so it stays inside a single Roaring container). At query time, if estimated bitmap candidates exceed 4× the time-window scan cost, the planner drops the bitmap and falls back to a time-window scan.</li>
+            <li><strong>Entity direct bitmaps (<code>EntityId → SeriesId</code>) follow the same discipline:</strong> Rather than dropping a generic container onto cross-generation pod entities inside storage, Hourwing uses a <strong>sparse 64-bit word array (zero-word omission)</strong>. Even ultra-sparse isolated bits carry an exact, pre-allocation memory budget while eliminating giant external regex filters that trip DFA limits.</li>
+          </ul>
+        </div>
+      </details>
+
+      <h3>3.2 Mechanic Two: All Three Use Object Storage—How Does Hourwing Differ from InfluxDB 3 &amp; GreptimeDB?</h3>
+      <p>Nearly every modern TSDB talks about S3 cost savings, making them sound interchangeable. In practice, placing object storage on the <strong>hot ingest path</strong> versus the <strong>cold archival tier</strong> reshapes latency, durability semantics, and operational sweet spots:</p>
+
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th class="col-20">Approach &amp; Systems</th>
+              <th class="col-27">Hot Ingest Storage &amp; Compaction</th>
+              <th class="col-27">Role of Object Storage</th>
+              <th class="col-26">Core Engineering Trade-Off</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Object-Store-First Columnar</strong><br>InfluxDB 3<br>GreptimeDB</td>
+              <td>Buffers in memory (WAL to object store or local disk) and flushes directly as <strong>Parquet files</strong> to S3; relies on hot caches (e.g., LVC) and distributed compactors</td>
+              <td><strong>Single unified foundation:</strong> both hot and cold tiers are Parquet on object storage—clean compute/storage separation across signals</td>
+              <td>Minimal long-term storage cost, elastic scaling, unbounded cardinality; narrow high-frequency alerts depend on cache hits and face object-store latency plus columnar decompression on misses</td>
+            </tr>
+            <tr>
+              <td><strong>Fast Local / Shared Columnar</strong><br>ClickHouse</td>
+              <td>Writes MergeTree parts to fast local disks (or shared object-backed disks) with multi-threaded background merges</td>
+              <td>Tiered storage policies move older partitions to object storage for archival</td>
+              <td>Top-tier single-core scan and wide aggregation throughput; not shaped as a lightweight PromQL alert store</td>
+            </tr>
+            <tr class="hw-row">
+              <td><span class="hw-mark">Hourwing</span><br><strong>Hot Pure TSDB + Cold Object Storage</strong></td>
+              <td>Hot writes stay on <strong>local-disk pure-TSDB Tablets</strong>: per-tablet ordering, RF=2 dual-disk synchronous WAL ACK, and <strong>local per-tablet compaction only</strong> (zero hot cross-node compaction)</td>
+              <td>Once sealed and cooled, read-only blocks offload to <strong>object storage</strong> for <strong>cross-machine async compaction and time-partitioned merging</strong>—freeing cold history from active primary/secondary state machines</td>
+              <td>Preserves low-latency pure-TSDB alerting, dual-disk sync durability, and jitter-free hot paths while cutting long-term storage costs. Trade-off: no automatic hot tablet splitting—hotspots are prevented via shard planning and cardinality governance</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 4 ==================== -->
+    <section id="six-systems">
+      <div class="kicker">04 · Six Systems Compared</div>
+      <h2>VictoriaMetrics, InfluxDB 3, GreptimeDB, ClickHouse, Elasticsearch, and <span class="hw-inline">Hourwing</span></h2>
+      <p class="section-lead">No engine is a silver bullet. Every durable system spends its hardware and complexity budget on a deliberate bet. Here are all six under the same lens—closing with our own <span class="hw-mark">Hourwing</span>.</p>
+
+      <div class="compare-matrix four-col">
+        <div class="cm-head">
+          <div>System &amp; Lineage</div>
+          <div>Storage Kernel &amp; Core Strengths</div>
+          <div>Real Costs &amp; Limits</div>
+          <div>Best-Fit Teams</div>
+        </div>
+
+        <div class="cm-row">
+          <div class="cm-sys">
+            <div class="cm-name">VictoriaMetrics</div>
+            <div class="cm-sub">Pure-TSDB Benchmark</div>
+            <span class="cm-pill ts">Pure TSDB</span>
+          </div>
+          <div class="cm-cell" data-label="Storage Kernel &amp; Core Strengths">
+            <ul class="cell-list">
+              <li><span class="cn">1.</span>Custom MergeSet inverted index plus tight per-series block compression with a strong track record on RAM footprint and compression ratio.</li>
+              <li><span class="cn">2.</span>Lightweight single-node and cluster topologies (vmstorage / vminsert / vmselect) with mature PromQL / MetricsQL tooling.</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="Real Costs &amp; Limits">
+            <ul class="cell-list">
+              <li><span class="cn">1.</span>Purpose-built for metrics—not general wide-table SQL joins or unstructured full-text logs.</li>
+              <li><span class="cn">2.</span>Extreme pod churn index lifecycle and cross-generation entity identity (e.g., IP reuse disambiguation) are not native design centers; default cluster ingest leans toward low-overhead async disk flushing.</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="Best-Fit Teams">
+            Teams wanting mature, memory-efficient, low-ops long-term Prometheus storage and alerting at scale.
+          </div>
+        </div>
+
+        <div class="cm-row">
+          <div class="cm-sys">
+            <div class="cm-name">InfluxDB 3</div>
+            <div class="cm-sub">FDAP Object-Store Columnar</div>
+            <span class="cm-pill col">Object-Store Columnar</span>
+          </div>
+          <div class="cm-cell" data-label="Storage Kernel &amp; Core Strengths">
+            <ul class="cell-list">
+              <li><span class="cn">1.</span>Retires legacy TSM/TSI inverted indexes in favor of the <strong>FDAP stack</strong> (Arrow Flight, DataFusion, Arrow, Parquet) centered on object storage.</li>
+              <li><span class="cn">2.</span>Removes legacy InfluxDB cardinality ceilings, supports unbounded event/metric dimensions, native SQL + InfluxQL, and elastic read/write separation.</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="Real Costs &amp; Limits">
+            <ul class="cell-list">
+              <li><span class="cn">1.</span>Without a traditional pure-TSDB inverted index, narrow high-frequency reads lean on in-memory hot caches (Last Value / Distinct Value Cache) and Parquet pruning; warm/cold narrow alerts cost more than pure TSDB.</li>
+              <li><span class="cn">2.</span>Clear feature boundaries separate open-source Core from commercial Enterprise / Clustered editions on retention, HA, and advanced capabilities.</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="Best-Fit Teams">
+            Influx-ecosystem teams facing runaway high-cardinality dimensions that prioritize S3 economics and SQL analytics.
+          </div>
+        </div>
+
+        <div class="cm-row">
+          <div class="cm-sys">
+            <div class="cm-name">GreptimeDB</div>
+            <div class="cm-sub">Cloud-Native Multi-Modal</div>
+            <span class="cm-pill col">Hybrid Columnar / Parquet</span>
+          </div>
+          <div class="cm-cell" data-label="Storage Kernel &amp; Core Strengths">
+            <ul class="cell-list">
+              <li><span class="cn">1.</span>Mito2 storage flushes MemTables into Parquet columnar files aligned with cloud-native compute/storage separation.</li>
+              <li><span class="cn">2.</span>Built on Apache Arrow / DataFusion with both SQL and PromQL, targeting unified Metrics, Logs, and Events on one columnar base.</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="Real Costs &amp; Limits">
+            <ul class="cell-list">
+              <li><span class="cn">1.</span>Unifying multi-modal workloads on Parquet prioritizes cloud elasticity over ultra-narrow metric alert overhead and pure-TSDB metadata compactness.</li>
+              <li><span class="cn">2.</span>Distributed component topology is heavier than a single-purpose pure-TSDB binary.</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="Best-Fit Teams">
+            Teams aiming to consolidate metrics, logs, and events onto one cloud-native object-store SQL + DataFusion foundation.
+          </div>
+        </div>
+
+        <div class="cm-row">
+          <div class="cm-sys">
+            <div class="cm-name">ClickHouse</div>
+            <div class="cm-sub">High-Throughput Analytics</div>
+            <span class="cm-pill col">General Columnar</span>
+          </div>
+          <div class="cm-cell" data-label="Storage Kernel &amp; Core Strengths">
+            <ul class="cell-list">
+              <li><span class="cn">1.</span>MergeTree columnar storage + sort-key sparse indexing + aggressive SIMD scans put single-node wide-table aggregation throughput in the top tier.</li>
+              <li><span class="cn">2.</span>Zero global SeriesID dictionary overhead; combined with skip indexes and materialized views, it delivers standout cost efficiency for high-cardinality logs and OpenTelemetry traces.</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="Real Costs &amp; Limits">
+            <ul class="cell-list">
+              <li><span class="cn">1.</span>Not a native PromQL alerting engine—serving high-concurrency narrow-window alerts triggers Granule-level read amplification and CPU load.</li>
+              <li><span class="cn">2.</span>Self-hosted shard scaling, rebalancing, and real-time mutation ops carry a meaningful operational learning curve.</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="Best-Fit Teams">
+            Teams storing massive high-cardinality logs, traces, and analytical wide tables with strong SQL modeling and cluster-ops skills.
+          </div>
+        </div>
+
+        <div class="cm-row">
+          <div class="cm-sys">
+            <div class="cm-name">Elasticsearch</div>
+            <div class="cm-sub">Full-Text Search Standard</div>
+            <span class="cm-pill es">Full-Text Search</span>
+          </div>
+          <div class="cm-cell" data-label="Storage Kernel &amp; Core Strengths">
+            <ul class="cell-list">
+              <li><span class="cn">1.</span>Lucene inverted indexes + DocValues still set the bar for free-text log tokenization, fuzzy phrase search, and Kibana troubleshooting.</li>
+              <li><span class="cn">2.</span>Dynamic schemas are forgiving, and TSDS (Time Series Data Streams) narrows part of the metric storage gap via routing-key sorting.</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="Real Costs &amp; Limits">
+            <ul class="cell-list">
+              <li><span class="cn">1.</span>JVM heap pressure, segment merge jitter, and storing inverted + DocValues + raw JSON create substantial storage amplification.</li>
+              <li><span class="cn">2.</span>Even with TSDS, storing pure metrics or running broad analytical scans at scale remains markedly pricier than pure TSDB or dedicated columnar engines.</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="Best-Fit Teams">
+            Teams relying heavily on arbitrary keyword search over unstructured logs, security auditing, and established ELK/Kibana workflows.
+          </div>
+        </div>
+
+        <div class="cm-row is-hw">
+          <div class="cm-sys">
+            <div class="cm-name">★ Hourwing (Our System)</div>
+            <div class="cm-sub">Hot Pure TSDB + Cold S3</div>
+            <span class="cm-pill hw">Pure TSDB + Tablet Shell</span>
+          </div>
+          <div class="cm-cell" data-label="Storage Kernel &amp; Core Strengths">
+            <ul class="cell-list">
+              <li><span class="cn">1.</span>Stays a <strong>pure TSDB kernel</strong> on the hot write path (per-tablet paged LSM label index, time-range pruning, SeriesID chunk compression) wrapped in a Tablet primary/secondary shell with <strong>per-tablet RF=2 dual-disk synchronous WAL confirmation</strong>.</li>
+              <li><span class="cn">2.</span>Offloads sealed cold blocks to <strong>object storage</strong> for cross-node async merging; focuses squarely on <strong>Kubernetes high-churn RAM control</strong>, label attribution, and in-storage <strong>entity direct bitmaps</strong>.</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="Real Costs &amp; Limits">
+            <ul class="cell-list">
+              <li><span class="cn">1.</span>Still in early development—ecosystem breadth and battle-tested production mileage trail established incumbents.</li>
+              <li><span class="cn">2.</span><strong>Explicit non-goals:</strong> no cross-tablet global strong transactions, no hot cross-node compaction or dynamic hot Split/Merge, explicit write refusal when lease or dual-disk ACK fails, and no cramming <code>trace_id</code> logs into the hot pure-TSDB core.</li>
+            </ul>
+          </div>
+          <div class="cm-cell" data-label="Best-Fit Teams">
+            Engineering teams fighting K8s high-churn memory drift that want explicit dual-disk durability plus hot/cold cost balance and are open to evaluating a next-gen open-source TSDB.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 5 ==================== -->
+    <section id="hourwing-tradeoffs">
+      <div class="kicker">05 · Deliberate Engineering Boundaries</div>
+      <h2><span class="hw-inline">Hourwing</span>’s Kernel Highlights and Hard Boundaries: What We Optimize—and What We Refuse</h2>
+      <p class="section-lead">Two traps sink distributed databases: drawing architecture slides without sweating low-level mechanics, or chasing every feature until nothing stays predictable. <span class="hw-inline">Hourwing</span> pairs six concrete kernel mechanisms on the pure-TSDB main path with four hard non-goals.</p>
+
+      <div class="arch-diagram" role="region" aria-label="Hourwing hot/cold tiering and boundary diagram">
+        <div class="arch-flow">
+          <div class="tier-box hot">
+            <div class="tier-title">
+              <span>Hot Write Tier · Local Pure-TSDB Tablets</span>
+              <span class="tier-sub">Ordered · RF=2 Sync ACK</span>
+            </div>
+            <div class="tablet-grid">
+              <div class="tablet-node">
+                <strong>Tablet #0 (Primary / Secondary)</strong>
+                <span>• Paged LSM index + ID-range pruning</span>
+                <span>• Compact SeriesID chunks</span>
+                <span>• Local compaction only (no cross-node)</span>
+              </div>
+              <div class="tablet-node">
+                <strong>Tablet #1 (Primary / Secondary)</strong>
+                <span>• Paged LSM index + ID-range pruning</span>
+                <span>• Compact SeriesID chunks</span>
+                <span>• Local compaction only (no cross-node)</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="tier-flow-arrow">
+            <span>Seal &amp; offload</span>
+            <svg viewBox="0 0 36 20" aria-hidden="true">
+              <line x1="2" y1="10" x2="28" y2="10" stroke="#088362" stroke-width="2" stroke-dasharray="4,3"/>
+              <path d="M26,4 L34,10 L26,16 z" fill="#088362"/>
+            </svg>
+            <span>Cold read-only</span>
+          </div>
+
+          <div class="tier-box cold">
+            <div class="tier-title">
+              <span>Cold Archive Tier · Object Storage</span>
+              <span class="tier-sub">Async Merge · Stateless</span>
+            </div>
+            <div class="cold-node">
+              <strong>Read-Only Sealed Blocks on S3</strong>
+              <span>• Cross-machine async compaction</span>
+              <span>• Time-partitioned merging for cost</span>
+              <span>• Zero active replica state machines</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="arch-guard">
+          <strong>Explicit Non-Goals:</strong>
+          <span>✕ Hot cross-node compaction</span>
+          <span>✕ Online dynamic hot Split / Merge</span>
+          <span>✕ Cross-Tablet global 2PC transactions</span>
+          <span>✕ Silent fake success on lost lease / RF=2 failure</span>
+        </div>
+        <p class="arch-cap">Figure 4 · Hourwing locks complexity strictly between local hot Tablets and stateless cold object-storage compaction, trading breadth for deterministic writes and alerts.</p>
+      </div>
+
+      <div class="sub-kicker">Six Key Kernel Implementation Highlights</div>
+      <div class="gem-grid">
+        <div class="gem-card">
+          <div class="gem-head"><span class="gem-no">Highlight 01</span><span class="gem-tag">Adaptive Index</span></div>
+          <h4>4-tier volume-based inverted promotion—never blindly allocate bitmaps</h4>
+          <p>Individual pod tags often own only a few series, where allocating a Roaring Bitmap wastes RAM. The kernel promotes postings by count: <strong>1 series in an inline u32 slot → 2–4 in a fixed inline array → 5–128 in a base + 16-bit delta packed list → &gt;128 in a Roaring Bitmap</strong>; queries fall back to time-window scans whenever estimated bitmap candidates exceed 4× scan cost.</p>
+        </div>
+        <div class="gem-card">
+          <div class="gem-head"><span class="gem-no">Highlight 02</span><span class="gem-tag">Cold Index Control</span></div>
+          <h4>Paged retired dictionaries + ≤64 KiB read windows + safe ID-range skipping</h4>
+          <p>Retired pod dictionaries seal to disk by write volume and merge sequentially through bounded few-KiB to 64 KiB read windows (avoiding unbounded raw mmap page faults). Five-minute queries compare monotonic per-slot <code>SeriesId</code> bounds to skip disjoint old runs wholesale—while any revived old pod automatically widens its slot range, guaranteeing zero missed series.</p>
+        </div>
+        <div class="gem-card">
+          <div class="gem-head"><span class="gem-no">Highlight 03</span><span class="gem-tag">Hot/Cold Isolation</span></div>
+          <h4>Bitmap overlap-aware compaction—never mix dead and live pods in one box</h4>
+          <p>Before merging data parts, background compaction runs a bitwise OR over each block’s persisted <code>SeriesId</code> bitmap to measure identity overlap. When churn between two waves is too steep, it refuses to pack them together so active-pod queries never have to decompress heaps of long-dead history.</p>
+        </div>
+        <div class="gem-card">
+          <div class="gem-head"><span class="gem-no">Highlight 04</span><span class="gem-tag">Bounded RAM</span></div>
+          <h4>64-ID chunked loose-leaf roster + spillable dedup receipts with Bloom guard</h4>
+          <p>Active-series tracking avoids giant arrays sized to the highest historical ID, instead chunking into 64-ID blocks grouped by expiry minute—sweeping groups silent for 2 hours and freeing blocks once empty. Write-dedup receipts spill to disk once eligible, trimming hot RAM to the latest 128 entries guarded by a tiny Bloom filter.</p>
+        </div>
+        <div class="gem-card">
+          <div class="gem-head"><span class="gem-no">Highlight 05</span><span class="gem-tag">Durability &amp; Gray Failure</span></div>
+          <h4>Pacifica RF=2 dual-disk sync WAL ACK + relative-median slow-disk failover</h4>
+          <p>Sitting between lossy async RAM ACKs and 3×-cost Raft, each tablet confirms writes synchronously across two replicas’ WALs (RF=2)—saving a third of storage and write amplification without giving up durability. Relative-median slow-disk detection spots degraded-but-alive gray-failure disks and migrates leadership before they stall the cluster.</p>
+        </div>
+        <div class="gem-card">
+          <div class="gem-head"><span class="gem-no">Highlight 06</span><span class="gem-tag">Distributed Alerts</span></div>
+          <h4>Local alert operator pushdown + anti-regression adaptive fallback</h4>
+          <p>Common alert aggregations like <code>rate</code> and <code>sum</code> push down to tablet-owning nodes so partial aggregates cross the network instead of raw samples—yet pushdown is never blind: when groupings are nearly unique and local aggregation would bloat state and transfer, execution automatically falls back to the standard read path.</p>
+        </div>
+      </div>
+
+      <div class="sub-kicker">Trade-Off 1 · Pure TSDB Core + Tablet Shell (Not a Document Store or All-Purpose Warehouse)</div>
+      <div class="hw-pair">
+        <div class="hw-card why is-hw">
+          <div class="hw-label">Why This Choice</div>
+          <p><span class="hw-inline">Hourwing</span> remains a <strong>pure time-series engine</strong> underneath, borrowing only the Tablet primary/secondary shell for sharded scheduling and replication—<strong>not</strong> Elasticsearch’s document engine. Metrics keep high compression and low-latency alerting while gaining shard-level scaling, evacuation, and dual-replica fault tolerance.</p>
+        </div>
+        <div class="hw-card cost">
+          <div class="hw-label">The Price Paid</div>
+          <p>The hot pure-TSDB kernel is inherently unsuited for one-off <code>trace_id</code> logs or full-text search. Future log and trace support will rely on columnar + inverted sub-engines built for those shapes rather than forcing them into the metrics core.</p>
+        </div>
+      </div>
+
+      <div class="sub-kicker">Trade-Off 2 · Local Hot Compaction, Cross-Node Async Merging Only in Cold Object Storage</div>
+      <div class="hw-pair">
+        <div class="hw-card why is-hw">
+          <div class="hw-label">Why This Choice</div>
+          <p>Hot ingest paths hate cross-node coordination jitter, so each Tablet compacts strictly on its local disk—<strong>no hot cross-node compaction and no online dynamic hot Split / Merge</strong>. Once sealed and cold, blocks offload to object storage where stateless workers run cross-machine async compaction and time-partitioned merges without keeping active replica state machines alive.</p>
+        </div>
+        <div class="hw-card cost">
+          <div class="hw-label">The Price Paid</div>
+          <p>A single runaway hot tablet will not auto-split in milliseconds. Hotspot prevention depends on sensible initial shard planning, balanced routing, and upfront cardinality quotas.</p>
+        </div>
+      </div>
+
+      <div class="sub-kicker">Trade-Off 3 · No Cross-Tablet Global Strong-Consistency Transactions</div>
+      <div class="hw-pair">
+        <div class="hw-card why is-hw">
+          <div class="hw-label">Why This Choice</div>
+          <p>Monitoring streams are append-only observations, not cross-account bank transfers; global 2PC would crush batch write throughput. <span class="hw-inline">Hourwing</span> guarantees <strong>strict ordering and dual-disk (RF=2) confirmation within each Tablet</strong>, while brief cross-tablet visibility skew is absorbed on the query side via <code>query_offset</code>.</p>
+        </div>
+        <div class="hw-card cost">
+          <div class="hw-label">The Price Paid</div>
+          <p>No instantaneous cross-shard ACID snapshots; queries accept a tens-to-hundreds-of-milliseconds safety offset, ruling out financial-ledger style cross-key transactions.</p>
+        </div>
+      </div>
+
+      <div class="sub-kicker">Trade-Off 4 · Refuse Writes on Lost Lease Rather Than Fake Success; Depth Over Breadth</div>
+      <div class="hw-pair">
+        <div class="hw-card why is-hw">
+          <div class="hw-label">Why This Choice</div>
+          <p>When a leader loses its lease, RF=2 cannot confirm, or a partition hits, Hourwing returns an explicit refusal rather than silently acknowledging unconfirmed data. And we stay disciplined on positioning: distribution is the chassis, while real differentiation sits in <strong>churn governance</strong> and <strong>entity identity correlation</strong>.</p>
+        </div>
+        <div class="hw-card cost">
+          <div class="hw-label">The Price Paid</div>
+          <p>During severe failover windows, upstream scrapers see explicit 5xx refusals and rely on retry queues (we never claim “zero refusals under arbitrary faults”); broad data-warehouse features are willingly ceded to specialists like ClickHouse.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 6 ==================== -->
+    <section id="decision">
+      <div class="kicker">06 · Practical Selection Guide</div>
+      <h2>Team Selection Matrix: Match Your Workload Shape</h2>
+      <p class="section-lead">Answer two honest questions before shortlisting any engine: <strong>does the same identity report repeatedly, and is your hottest query narrow-window alerting or wide scanning / full-text search?</strong></p>
+
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th class="col-20">Typical Team Workload</th>
+              <th class="col-17">Preferred Lineage</th>
+              <th class="col-24">Recommended / Shortlist</th>
+              <th class="col-39">Rationale &amp; Key Pitfalls</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Standard metrics &amp; alerting (Prometheus remote storage)</td>
+              <td>Pure TSDB</td>
+              <td><strong>Primary: VictoriaMetrics</strong><br>(Watch: <span class="hw-inline">Hourwing</span>)</td>
+              <td>
+                <ul class="cell-list">
+                  <li><span class="cn">1.</span>High metric compression, mature PromQL ecosystem, minimal operational weight.</li>
+                  <li><span class="cn">2.</span>Pitfall: never disguise one-off <code>trace_id</code> events as metric labels.</li>
+                </ul>
+              </td>
+            </tr>
+            <tr class="hw-row">
+              <td>Frequent K8s deploys, heavy pod churn + strict dual-disk ACK + cold S3 tiering</td>
+              <td>Hot Pure TSDB +<br>Cold Object Store</td>
+              <td><strong>Evaluate closely: <span class="hw-mark">Hourwing</span></strong><br><strong>Mature prod: VictoriaMetrics (with strict governance)</strong></td>
+              <td>
+                <ul class="cell-list">
+                  <li><span class="cn">1.</span>Combines low-latency pure-TSDB alerts and RF=2 sync durability with retired-pod RAM control and S3 cold tiering.</li>
+                  <li><span class="cn">2.</span>Pitfall: benchmark rotating workloads (“flat active set, 10× retired history”), not just cold startup.</li>
+                </ul>
+              </td>
+            </tr>
+            <tr>
+              <td>Cloud-native columnar on S3 (extreme cardinality or unified SQL/PromQL)</td>
+              <td>Object-Store Columnar</td>
+              <td><strong>Primary: InfluxDB 3 / GreptimeDB</strong></td>
+              <td>
+                <ul class="cell-list">
+                  <li><span class="cn">1.</span>Unified Parquet on S3 handles unbounded cardinality and keeps cold retention cheap across signals.</li>
+                  <li><span class="cn">2.</span>Pitfall: test concurrent narrow-window alert sensitivity to cache hit ratios and object-store latency before go-live.</li>
+                </ul>
+              </td>
+            </tr>
+            <tr>
+              <td>High-volume logs &amp; OpenTelemetry traces (cost-sensitive)</td>
+              <td>General Columnar</td>
+              <td><strong>Primary: ClickHouse</strong></td>
+              <td>
+                <ul class="cell-list">
+                  <li><span class="cn">1.</span>No SeriesID dictionary overhead; standout hardware efficiency for wide log/trace storage and aggregation.</li>
+                  <li><span class="cn">2.</span>Pitfall: align <code>ORDER BY</code> keys with your highest-frequency filter prefix or queries degrade to full scans.</li>
+                </ul>
+              </td>
+            </tr>
+            <tr>
+              <td>Unstructured error logs, fuzzy search &amp; Kibana workflows</td>
+              <td>Full-Text Search</td>
+              <td><strong>Primary: Elasticsearch</strong></td>
+              <td>
+                <ul class="cell-list">
+                  <li><span class="cn">1.</span>Tokenized full-text search, highlighting, and ad-hoc log exploration remain unmatched.</li>
+                  <li><span class="cn">2.</span>Pitfall: move pure numeric metrics out of ES and keep hot-disk log retention tight.</li>
+                </ul>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Three Counter-Intuitive Selection Rules</h3>
+      <ol class="principles three-col">
+        <li>
+          <strong>Don’t expect one hot engine to win all three signals</strong>
+          Metrics, logs, and traces want conflicting physical clustering. At scale, either split engines by signal or run specialized sub-engines underneath—forcing one hot layout always collects a steep tax.
+        </li>
+        <li>
+          <strong>Separate “high churn” from “instantaneous high cardinality”</strong>
+          Stable live pods with growing retired history can be solved cleanly by window-offloaded pure TSDBs; a million one-off visitors inside the same second belong in a columnar engine.
+        </li>
+        <li>
+          <strong>Never equate “no write errors” with “no lost data”</strong>
+          Check ACK semantics before comparing throughput: does HTTP 204 mean in-memory buffering, single-disk fsync, or two-replica synchronous WAL confirmation? Unmatched durability makes raw throughput incomparable.
+        </li>
+      </ol>
+    </section>
+
+    <!-- ==================== SECTION 7 ==================== -->
+    <section id="qa">
+      <div class="kicker">07 · Pointed Engineering Q&amp;A</div>
+      <h2>Four Hard Questions, Answered Directly</h2>
+
+      <details class="qa" open>
+        <summary>Q1: Crash-looping pods can create instantaneous high cardinality too—why not just use columnar for both churn and logs?</summary>
+        <p><strong>Columnar engines genuinely can absorb both</strong>; the difference is the everyday tax. If your primary workload is naturally one-off logs and traces, pick a columnar engine (ClickHouse, InfluxDB 3, or GreptimeDB) directly. If your primary workload is high-frequency metrics and alerting, 99% of the time pods rotate over minutes or hours with dozens to hundreds of samples each—forcing all-columnar makes routine alerts pay ongoing block-level read amplification and extra CPU. Pure TSDB with window-scoped index offloading protects the 99% steady state, while upfront cardinality quotas, rate limiting, and label attribution stop the 1% runaway CrashLoop storms.</p>
+      </details>
+
+      <details class="qa">
+        <summary>Q2: InfluxDB 3, GreptimeDB, and Hourwing all mention object storage—what is the actual difference?</summary>
+        <p><strong>Where object storage sits.</strong> InfluxDB 3 and GreptimeDB are object-store-first columnar engines—hot and cold data alike flush as Parquet to S3 for unified compute/storage separation and unbounded cardinality. <span class="hw-inline">Hourwing</span> uses hot local-disk pure-TSDB Tablets with RF=2 synchronous confirmation to protect alert latency and write durability, offloading sealed read-only blocks to object storage for cross-node async merging only once they turn cold.</p>
+      </details>
+
+      <details class="qa">
+        <summary>Q3: Since InfluxDB 3, ClickHouse, and GreptimeDB can all store metrics, do pure TSDB engines still have a place?</summary>
+        <p>Yes, and their territory is clear. If you need complex SQL joins across wide business tables or want one columnar store for every signal, columnar makes complete sense. Whenever the main pressure is <strong>large active metric volumes + thousands of low-latency alert rules + tight RAM and CPU budgets</strong>, the hardware density gained from write-time SeriesID mapping and targeted per-series chunk reads remains a structural physics advantage.</p>
+      </details>
+
+      <details class="qa">
+        <summary>Q4: Elasticsearch added TSDS (Time Series Data Streams)—why do teams still migrate metrics off it?</summary>
+        <p>TSDS significantly improved metric disk compression via routing keys and <code>_tsid</code> sorting, but it did not replace the Lucene + JVM foundation. JVM heap sizing, segment-merge jitter, and PromQL impedance still leave pure-metric hardware costs and operational overhead noticeably higher than dedicated pure-TSDB engines at scale.</p>
+      </details>
+    </section>
+
+    <nav class="article-pager" aria-label="Series navigation">
+      <div class="pager-primary">
+        <a class="pager-card" href="/blog/churn-memory/">
+          <span class="pager-kicker">Previous in Series</span>
+          <span class="pager-title">← Deep Dive #01 · Why High-Cardinality Churn Blows Up TSDB Memory</span>
+        </a>
+        <a class="pager-card" href="/blog/#storage-internals">
+          <span class="pager-kicker">Series Index</span>
+          <span class="pager-title">Storage Internals Collection →</span>
+        </a>
+      </div>
+      <a class="pager-companion" href="/blog/building-hourwing-with-ai/">
+        <span class="pager-companion-label">Also in Engineering Log</span>
+        <span class="pager-companion-title">Issue #01 · Building a Distributed Time-Series Database with AI: The First 49 Days</span>
+        <span class="pager-companion-arrow">→</span>
+      </a>
+    </nav>
+  </main>
+
+  <nav class="article-toc" aria-label="On this page">
+    <p class="toc-heading">On this page</p>
+    <small>Overview</small>
+    <a href="#intro"><span>00</span>Why Engines Misfit</a>
+    <a href="#streams"><span>01</span>Three Families</a>
+    <small>Core Mechanics</small>
+    <a href="#watershed-1"><span>02</span>Write vs. Read Bill</a>
+    <a href="#core-impl"><span>03</span>Pruning &amp; S3 Tiers</a>
+    <small>Comparison</small>
+    <a href="#six-systems"><span>04</span>Six Systems</a>
+    <a href="#hourwing-tradeoffs"><span>05</span>Hourwing Boundaries</a>
+    <small>Selection</small>
+    <a href="#decision"><span>06</span>Selection Matrix</a>
+    <a href="#qa"><span>07</span>Four Hard Q&amp;As</a>
+  </nav>
+</div>
+
+<footer class="site-footer">
+  <a class="brand" href="/"><img src="/brand/hourwing-mark-light.svg" width="27" height="27" alt="">Hourwing</a>
+  <div id="site-filings" hidden>
+    <a data-filing="icp" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" lang="zh-CN">粤ICP备2026208134号-1</a>
+    <a data-filing="psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=44030002021539" target="_blank" rel="noopener noreferrer" lang="zh-CN"><img class="filing-icon" src="/brand/mps-beian.png" width="15" height="16" alt="" aria-hidden="true">粤公网安备44030002021539号</a>
+  </div>
+  <div class="footer-links">
+    <a href="https://github.com/hourwing/hourwing/blob/main/LICENSE">Apache 2.0</a>
+    <a href="https://github.com/hourwing/hourwing/tree/main/docs">Docs</a>
+    <a href="https://github.com/hourwing/hourwing/issues">Issues</a>
+    <a href="https://github.com/hourwing/hourwing">GitHub</a>
+  </div>
+</footer>
+</body>
+</html>
