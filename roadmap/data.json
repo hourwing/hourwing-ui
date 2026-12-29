@@ -390,26 +390,9 @@
       "titleEn": "Failover & node drain regression",
       "noteZh": "正在核对本项，结果尚未确认。",
       "noteEn": "Checks are underway. Results are pending.",
-      "verifiedScopeZh": "路由缓存过期判断修正通过了定向验证。两轮整合回归中的扩容失败仍需单独查明原因。",
-      "verifiedScopeEn": "The route cache expiry fix passed targeted checks. The scale-out failures still need a separate investigation.",
+      "verifiedScopeZh": "本项仍待独立核验。",
+      "verifiedScopeEn": "Independent verification is pending.",
       "evidenceLinks": [],
-      "checklist": [
-        {
-          "labelZh": "路由缓存过期判断修正通过定向验证",
-          "labelEn": "The route cache expiry fix passed its targeted check",
-          "done": true
-        },
-        {
-          "labelZh": "核对在线扩容期间的写入",
-          "labelEn": "Check writes during online scale-out",
-          "done": false
-        },
-        {
-          "labelZh": "核对新节点接管",
-          "labelEn": "Check takeover by new nodes",
-          "done": false
-        }
-      ],
       "status": "in_progress"
     },
     {
@@ -1486,6 +1469,15 @@
         "sampledAt": "2026-12-29T23:07:45+08:00",
         "ts": "2026-12-29T23:00+08:00",
         "label": "12-29 23:00"
+      },
+      {
+        "done": 4,
+        "inProgress": 1,
+        "upNext": 10,
+        "total": 15,
+        "sampledAt": "2026-12-30T00:00:27+08:00",
+        "ts": "2026-12-30T00:00+08:00",
+        "label": "12-30 00:00"
       }
     ],
     "daily": [
@@ -1506,18 +1498,21 @@
         "sampledAt": "2026-12-29T23:07:45+08:00",
         "date": "2026-12-29",
         "label": "12-29"
+      },
+      {
+        "done": 4,
+        "inProgress": 1,
+        "upNext": 10,
+        "total": 15,
+        "sampledAt": "2026-12-30T00:00:27+08:00",
+        "date": "2026-12-30",
+        "label": "12-30"
       }
     ]
   },
   "observation": {
-    "at": "2026-12-29T23:07:45+08:00",
-    "previousAt": "2026-12-29T21:48:27+08:00",
-    "changes": [
-      {
-        "id": "recovery-regression",
-        "from": "up_next",
-        "to": "in_progress"
-      }
-    ]
+    "at": "2026-12-30T00:00:27+08:00",
+    "previousAt": "2026-12-29T23:07:45+08:00",
+    "changes": []
   }
 }
