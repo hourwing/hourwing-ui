@@ -430,13 +430,18 @@ try {
   assert.equal(await page.locator('.article-pager .pager-card.is-upcoming').count(), 0);
   assert.equal(await page.locator('.article-pager a.pager-card[href="/blog/storage-engines-comparison/"]').count(), 1);
   assert.equal(await page.locator('.article-pager a.pager-companion[href="/blog/building-hourwing-with-ai/"]').count(), 1);
-  // Navigate to Deep Dive #04 via pager & verify tabs, 3-step pruning simulator, and EN<->ZH sync
+  // Navigate to Deep Dive #02 via pager & verify numbering, tabs, 3-step pruning simulator, and EN<->ZH sync
   await page.locator('.article-pager a.pager-card[href="/blog/storage-engines-comparison/"]').click();
   await page.waitForURL(origin + '/blog/storage-engines-comparison/');
   await page.locator('#pruning-sim .dblock').first().waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   assert.equal(await page.locator('aside.blog-sidebar a.sidebar-post.is-active[aria-current="page"]').getAttribute('href'),
     '/blog/storage-engines-comparison/');
+  assert.deepEqual(
+    await page.locator('aside.blog-sidebar [data-sidebar-collection="storage-internals"] .sidebar-num').allTextContents(),
+    ['01', '02']
+  );
+  assert.equal(await page.locator('.series-current').textContent(), 'Deep Dive #02');
   assert.equal(await page.locator('.article-pager .pager-card.is-upcoming').count(), 0);
   assert.equal(await page.locator('.article-pager a.pager-card[href="/blog/churn-memory/"]').count(), 1);
   for (const pane of ['col', 'es', 'ts']) {
@@ -461,6 +466,11 @@ try {
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
   assert.equal(await page.locator('aside.blog-sidebar a.sidebar-post.is-active[aria-current="page"]').getAttribute('href'),
     '/blog/zh/storage-engines-comparison/');
+  assert.deepEqual(
+    await page.locator('aside.blog-sidebar [data-sidebar-collection="storage-internals"] .sidebar-num').allTextContents(),
+    ['01', '02']
+  );
+  assert.equal(await page.locator('.series-current').textContent(), '专题 02');
   assert.equal(await page.locator('.article-pager a.pager-card[href="/blog/zh/churn-memory/"]').count(), 1);
   await page.locator('#sim-next').click();
   await page.locator('#sim-next').click();

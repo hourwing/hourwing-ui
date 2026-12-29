@@ -54,7 +54,7 @@
           <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">2</span></a>
           <ul class="sidebar-tree">
             <li><a class="sidebar-post" href="/blog/zh/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
-            <li><a class="sidebar-post is-active" href="/blog/zh/storage-engines-comparison/" aria-current="page"><span class="sidebar-num">04</span><span class="sidebar-post-title">六大存储内核对比与选型</span></a></li>
+            <li><a class="sidebar-post is-active" href="/blog/zh/storage-engines-comparison/" aria-current="page"><span class="sidebar-num">02</span><span class="sidebar-post-title">六大存储内核对比与选型</span></a></li>
           </ul>
         </div>
       </div>
@@ -78,7 +78,7 @@
         <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">2</span></a>
         <ul class="sidebar-tree">
           <li><a class="sidebar-post" href="/blog/zh/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
-          <li><a class="sidebar-post is-active" href="/blog/zh/storage-engines-comparison/" aria-current="page"><span class="sidebar-num">04</span><span class="sidebar-post-title">六大存储内核对比与选型</span></a></li>
+          <li><a class="sidebar-post is-active" href="/blog/zh/storage-engines-comparison/" aria-current="page"><span class="sidebar-num">02</span><span class="sidebar-post-title">六大存储内核对比与选型</span></a></li>
         </ul>
       </div>
     </div>
@@ -91,12 +91,12 @@
         <span class="sep">/</span>
         <a href="/blog/zh/#storage-internals">存储内核深潜</a>
         <span class="sep">/</span>
-        <span class="series-current">专题 04</span>
+        <span class="series-current">专题 02</span>
       </div>
     </nav>
     <h1>六大热门分布式时序与可观测数据库存储内核对比与选型</h1>
     <p class="subtitle">从「写时建映射」到「读时扫列存」，一步步拆透 VictoriaMetrics、InfluxDB 3、GreptimeDB、ClickHouse、Elasticsearch 与 <span class="hw-inline">Hourwing</span> 的底层实现与工程取舍。</p>
-    <p class="article-byline">2026-12-30 · 专题 04 · 约 22 分钟阅读 · 存储内核原理与选型方法论 · 不引用未验收跑分</p>
+    <p class="article-byline">2026-12-30 · 专题 02 · 约 22 分钟阅读 · 存储内核原理与选型方法论 · 不引用未验收跑分</p>
 
     <details class="scope-disclosure" aria-label="阅读口径">
       <summary>
@@ -214,9 +214,9 @@
               <rect x="598" y="60" width="90" height="44" rx="5" fill="#f0f4f9" stroke="#cfdaea"/>
               <text x="643" y="79" text-anchor="middle" font-size="11" font-weight="650" fill="#244b7f">ID #87</text>
               <text x="643" y="95" text-anchor="middle" font-size="10.5" fill="#6e7178">Δt + XOR</text>
-              <rect x="698" y="60" width="90" height="44" rx="5" fill="#fdf3f4" stroke="#ecc6cc"/>
-              <text x="743" y="79" text-anchor="middle" font-size="11" font-weight="650" fill="#b42b3c">精准直取</text>
-              <text x="743" y="95" text-anchor="middle" font-size="10.5" fill="#921e2d">零无关扫描</text>
+              <rect x="698" y="60" width="90" height="44" rx="5" fill="#eef7f3" stroke="#c4dfd3"/>
+              <text x="743" y="79" text-anchor="middle" font-size="11" font-weight="650" fill="#00764f">精准直取</text>
+              <text x="743" y="95" text-anchor="middle" font-size="10.5" fill="#124034">零无关扫描</text>
             </svg>
           </div>
           <p class="viz-cap"><strong>代表系统：VictoriaMetrics、<span class="hw-mark">Hourwing</span>。</strong>写时把重复标签压成整数 ID，之后成千上万个点只追加紧凑时间戳和数值；查询告警先算倒排交集，直接精准挑块读，延迟极低、CPU 最轻。</p>

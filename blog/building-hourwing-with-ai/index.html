@@ -54,7 +54,7 @@
           <a class="sidebar-collection" href="/blog/#storage-internals"><span>Storage Internals</span><span class="sidebar-count">2</span></a>
           <ul class="sidebar-tree">
             <li><a class="sidebar-post" href="/blog/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">Why Churn Blows Up Memory</span></a></li>
-            <li><a class="sidebar-post" href="/blog/storage-engines-comparison/"><span class="sidebar-num">04</span><span class="sidebar-post-title">6 Storage Engines Compared</span></a></li>
+            <li><a class="sidebar-post" href="/blog/storage-engines-comparison/"><span class="sidebar-num">02</span><span class="sidebar-post-title">6 Storage Engines Compared</span></a></li>
           </ul>
         </div>
       </div>
@@ -78,7 +78,7 @@
         <a class="sidebar-collection" href="/blog/#storage-internals"><span>Storage Internals</span><span class="sidebar-count">2</span></a>
         <ul class="sidebar-tree">
           <li><a class="sidebar-post" href="/blog/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">Why Churn Blows Up Memory</span></a></li>
-          <li><a class="sidebar-post" href="/blog/storage-engines-comparison/"><span class="sidebar-num">04</span><span class="sidebar-post-title">6 Storage Engines Compared</span></a></li>
+          <li><a class="sidebar-post" href="/blog/storage-engines-comparison/"><span class="sidebar-num">02</span><span class="sidebar-post-title">6 Storage Engines Compared</span></a></li>
         </ul>
       </div>
     </div>
@@ -559,13 +559,18 @@
           <p>A plain-English walkthrough with expandable source-level cards: five volatile-layer memory mechanisms (no on-disk format changes) and five real postmortems. Numbers are still macOS dev baselines pending dedicated Linux bare-metal re-runs.</p>
         </article>
         <article class="track-card">
-          <div class="track-meta">Deep Dive #02 · Coming soon · In revision</div>
-          <h3>02 · Fresh Alerts and Strong Durability Under Churn</h3>
-          <p>Low-latency alert evaluation under continuous series churn, storage-side aggregation pushdown alongside RF=2 synchronous WAL durability, and what slow-disk failover costs. (W3 and slow-disk recovery passed single-host RC2 independent acceptance; the draft is being revised to current boundaries.)</p>
+          <div class="track-meta">Deep Dive #02 · Published · Architecture &amp; selection</div>
+          <h3><a href="/blog/storage-engines-comparison/">02 · Six Distributed TSDB &amp; Observability Storage Engines: Internals and Selection</a></h3>
+          <p>Comparing VictoriaMetrics, InfluxDB 3, GreptimeDB, ClickHouse, Elasticsearch, and Hourwing across write-time mapping vs. columnar scans, index pruning, object-storage tiering, and explicit engineering boundaries.</p>
         </article>
         <article class="track-card">
           <div class="track-meta">Deep Dive #03 · Coming soon · In revision</div>
-          <h3>03 · Cardinality Governance and an Entity-Centric Roadmap</h3>
+          <h3>03 · Fresh Alerts and Strong Durability Under Churn</h3>
+          <p>Low-latency alert evaluation under continuous series churn, storage-side aggregation pushdown alongside RF=2 synchronous WAL durability, and what slow-disk failover costs. (W3 and slow-disk recovery passed single-host RC2 independent acceptance; the draft is being revised to current boundaries.)</p>
+        </article>
+        <article class="track-card">
+          <div class="track-meta">Deep Dive #04 · Coming soon · In revision</div>
+          <h3>04 · Cardinality Governance and an Entity-Centric Roadmap</h3>
           <p>Starting from today’s churn attribution and quota enforcement, then sketching longer-term ideas for entity-level churn governance, with a clear line between verified features and post-v1.0 direction.</p>
         </article>
       </div>

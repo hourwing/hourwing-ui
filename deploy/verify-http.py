@@ -100,11 +100,11 @@ BLOG_POST00_ROUTES = {
     "/blog/building-hourwing-with-ai/": "blog/building-hourwing-with-ai/index.html",
     "/blog/zh/building-hourwing-with-ai/": "blog/zh/building-hourwing-with-ai/index.html",
 }
-BLOG_POST04_ROUTES = {
+BLOG_POST02_ROUTES = {
     "/blog/storage-engines-comparison/": "blog/storage-engines-comparison/index.html",
     "/blog/zh/storage-engines-comparison/": "blog/zh/storage-engines-comparison/index.html",
 }
-BLOG_ROUTES = {**BLOG_CORE_ROUTES, **BLOG_POST00_ROUTES, **BLOG_POST04_ROUTES}
+BLOG_ROUTES = {**BLOG_CORE_ROUTES, **BLOG_POST00_ROUTES, **BLOG_POST02_ROUTES}
 ROADMAP_CORE_ROUTES = {
     "/roadmap/": "roadmap/index.html",
     "/roadmap/roadmap.css": "roadmap/roadmap.css",
@@ -433,7 +433,7 @@ def verify_rollback_routes(release, http, legacy_proxy, has_bench=True):
         if b'/blog/building-hourwing-with-ai/' in blog_index:
             files.update(BLOG_POST00_ROUTES)
         if b'/blog/storage-engines-comparison/' in blog_index:
-            files.update(BLOG_POST04_ROUTES)
+            files.update(BLOG_POST02_ROUTES)
     if (release / "roadmap/index.html").is_file():
         files.update(ROADMAP_CORE_ROUTES)
         if (release / "roadmap/data.json").is_file():

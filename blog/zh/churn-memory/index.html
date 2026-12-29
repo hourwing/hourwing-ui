@@ -54,7 +54,7 @@
           <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">2</span></a>
           <ul class="sidebar-tree">
             <li><a class="sidebar-post is-active" href="/blog/zh/churn-memory/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
-            <li><a class="sidebar-post" href="/blog/zh/storage-engines-comparison/"><span class="sidebar-num">04</span><span class="sidebar-post-title">六大存储内核对比与选型</span></a></li>
+            <li><a class="sidebar-post" href="/blog/zh/storage-engines-comparison/"><span class="sidebar-num">02</span><span class="sidebar-post-title">六大存储内核对比与选型</span></a></li>
           </ul>
         </div>
       </div>
@@ -78,7 +78,7 @@
         <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">2</span></a>
         <ul class="sidebar-tree">
           <li><a class="sidebar-post is-active" href="/blog/zh/churn-memory/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
-          <li><a class="sidebar-post" href="/blog/zh/storage-engines-comparison/"><span class="sidebar-num">04</span><span class="sidebar-post-title">六大存储内核对比与选型</span></a></li>
+          <li><a class="sidebar-post" href="/blog/zh/storage-engines-comparison/"><span class="sidebar-num">02</span><span class="sidebar-post-title">六大存储内核对比与选型</span></a></li>
         </ul>
       </div>
     </div>
@@ -1661,7 +1661,7 @@
         <summary>Q7：同为 Rust 时序数据库，为什么本文没把 GreptimeDB 拉进对照矩阵？</summary>
         <p><strong>① 赛道与架构取舍不同：</strong>Hourwing v0.1.0 专攻 Prometheus 原生指标引擎与高基数 Churn 治理（原生流式 PromQL + RF=2 WAL），因此直接对标 VictoriaMetrics、Prometheus 与 Grafana Mimir；GreptimeDB 则是基于 DataFusion/Arrow + Mito2 的通用多模态可观测库（Metrics / Logs / Traces），两者定位与架构重点不同。</p>
         <p><strong>② 缺少同口径证据：</strong>本轮既未对 GreptimeDB 做同口径实测，也未锁定其最新版本逐行核验源码，遵守公允红线不做拍脑袋横评。</p>
-        <p><strong>③ 系列分工：</strong>我们只在《02》讨论查询执行器路线选型（原生流式执行 vs DataFusion/Arrow）、《03》讨论远期冷存与多模态演进时，以架构注脚方式客观提及差异。</p>
+        <p><strong>③ 系列分工：</strong>我们只在《03》讨论查询执行器路线选型（原生流式执行 vs DataFusion/Arrow）、《04》讨论远期冷存与多模态演进时，以架构注脚方式客观提及差异。</p>
       </details>
     </section>
 
@@ -1672,8 +1672,8 @@
           <span class="pager-title">← 返回存储内核深潜合集</span>
         </a>
         <a class="pager-card" href="/blog/zh/storage-engines-comparison/">
-          <span class="pager-kicker">同系列已发布</span>
-          <span class="pager-title">专题 04 · 六大热门分布式时序与可观测数据库存储内核对比与选型 →</span>
+          <span class="pager-kicker">下一篇 · 同系列</span>
+          <span class="pager-title">专题 02 · 六大热门分布式时序与可观测数据库存储内核对比与选型 →</span>
         </a>
       </div>
       <a class="pager-companion" href="/blog/zh/building-hourwing-with-ai/">

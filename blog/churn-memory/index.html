@@ -54,7 +54,7 @@
           <a class="sidebar-collection" href="/blog/#storage-internals"><span>Storage Internals</span><span class="sidebar-count">2</span></a>
           <ul class="sidebar-tree">
             <li><a class="sidebar-post is-active" href="/blog/churn-memory/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">Why Churn Blows Up Memory</span></a></li>
-            <li><a class="sidebar-post" href="/blog/storage-engines-comparison/"><span class="sidebar-num">04</span><span class="sidebar-post-title">6 Storage Engines Compared</span></a></li>
+            <li><a class="sidebar-post" href="/blog/storage-engines-comparison/"><span class="sidebar-num">02</span><span class="sidebar-post-title">6 Storage Engines Compared</span></a></li>
           </ul>
         </div>
       </div>
@@ -78,7 +78,7 @@
         <a class="sidebar-collection" href="/blog/#storage-internals"><span>Storage Internals</span><span class="sidebar-count">2</span></a>
         <ul class="sidebar-tree">
           <li><a class="sidebar-post is-active" href="/blog/churn-memory/" aria-current="page"><span class="sidebar-num">01</span><span class="sidebar-post-title">Why Churn Blows Up Memory</span></a></li>
-          <li><a class="sidebar-post" href="/blog/storage-engines-comparison/"><span class="sidebar-num">04</span><span class="sidebar-post-title">6 Storage Engines Compared</span></a></li>
+          <li><a class="sidebar-post" href="/blog/storage-engines-comparison/"><span class="sidebar-num">02</span><span class="sidebar-post-title">6 Storage Engines Compared</span></a></li>
         </ul>
       </div>
     </div>
@@ -1659,7 +1659,7 @@
         <summary>Q7: GreptimeDB is also a Rust time-series database—why isn’t it in the main comparison matrix?</summary>
         <p><strong>① Different focus and architecture:</strong> Hourwing v0.1.0 targets a Prometheus-native metrics engine built around high-cardinality churn control (native streaming PromQL + RF=2 WAL), so our direct peers are VictoriaMetrics, Prometheus, and Grafana Mimir. GreptimeDB is a multi-modal observability database (Metrics / Logs / Traces) built on Apache DataFusion/Arrow and Mito2.</p>
         <p><strong>② No matched evidence yet:</strong> We have neither benchmarked GreptimeDB under matched workloads nor audited its latest source line by line, so we won’t publish unverified comparisons.</p>
-        <p><strong>③ Where we do discuss it:</strong> Part 02 touches on native streaming execution vs. DataFusion/Arrow, and Part 03 notes architectural differences around long-term cold storage and multi-modal evolution.</p>
+        <p><strong>③ Where we do discuss it:</strong> Part 03 touches on native streaming execution vs. DataFusion/Arrow, and Part 04 notes architectural differences around long-term cold storage and multi-modal evolution.</p>
       </details>
     </section>
 
@@ -1670,8 +1670,8 @@
           <span class="pager-title">← Storage Internals Collection</span>
         </a>
         <a class="pager-card" href="/blog/storage-engines-comparison/">
-          <span class="pager-kicker">Next Published in Series</span>
-          <span class="pager-title">Deep Dive #04 · Six Distributed TSDB &amp; Observability Storage Engines →</span>
+          <span class="pager-kicker">Next in Series</span>
+          <span class="pager-title">Deep Dive #02 · Six Distributed TSDB &amp; Observability Storage Engines →</span>
         </a>
       </div>
       <a class="pager-companion" href="/blog/building-hourwing-with-ai/">
