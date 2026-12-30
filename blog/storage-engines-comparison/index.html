@@ -294,7 +294,7 @@
               <text x="743" y="95" text-anchor="middle" font-size="10.2" fill="#6e7178">Raw JSON</text>
             </svg>
           </div>
-          <p class="viz-cap"><strong>Representative system: Elasticsearch (including TSDS).</strong> Every record is processed into inverted terms, columnar DocValues, and raw JSON. Unmatched for free-text log search and ad-hoc debugging, but JVM heap overhead and storage amplification keep pure-metric unit costs high.</p>
+          <p class="viz-cap"><strong>Representative system: Elasticsearch (including TSDS).</strong> Under the hood it is a hybrid store—tokenized inverted index as the primary path, plus columnar DocValues and row-oriented <code>_source</code> JSON. Unmatched for free-text log search and ad-hoc debugging, yet writing three representations per record brings write amplification, segment-merge I/O jitter, and JVM heap overhead that keep pure-metric unit costs high.</p>
         </div>
       </div>
 
@@ -327,13 +327,14 @@
             <tr>
               <td>Full-Text Search</td>
               <td>Elasticsearch</td>
-              <td>Lucene tokenized inverted index + DocValues + <code>_source</code> + TSDS</td>
+              <td>Hybrid: Lucene tokenized inverted index + DocValues columnar + <code>_source</code> row store (with TSDS)</td>
               <td>Unstructured log search, fuzzy matching, Kibana incident triage</td>
-              <td>Noticeable JVM heap and storage amplification; expensive per metric sample at scale</td>
+              <td>Multi-format processing brings write amplification, segment-merge I/O jitter, and JVM heap overhead; expensive per metric sample at scale</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <p class="table-note"><strong>Note (Physical Dividing Line):</strong> Both families use indexes to accelerate filtering, but they terminate at different physical units: pure TSDB indexes resolve to <strong>series identities (<code>SeriesID</code>)</strong> for contiguous per-series reads, whereas object-store/general columnar indexes resolve to <strong>row numbers or block bounds (<code>RowID</code> / <code>Granule</code> / <code>RowGroup</code>)</strong> for whole-block columnar decompression. Every cost inversion in Parts 02 and 03 stems from this split.</p>
     </section>
 
     <!-- ==================== SECTION 2 ==================== -->
@@ -459,6 +460,7 @@
         <strong>Push deeper: If a crash-looping pod can degenerate into instantaneous high cardinality, why not jump straight to columnar for everything?</strong>
         <p>That is the core architectural fork. It is not that columnar engines fail on high churn—<strong>they handle both crash-loop storms and unbounded cardinality</strong> (which is why InfluxDB 3 and GreptimeDB bet on object-store Parquet). The real disagreement is <strong>where you pay the steady-state tax</strong>:</p>
         <p>Drop <code>SeriesID</code> mapping and go all-columnar to guard against 1% runaway storms (or one-off <code>trace_id</code>s), and the other 99% of routine metrics and high-frequency PromQL alerts pay an everyday tax in block-level read amplification, extra CPU, or hot-cache sizing. <span class="hw-inline">Hourwing</span> instead takes a <strong>tiered division of labor</strong>: pure TSDB plus window-scoped index offloading preserves low latency and compression for the 99% steady-state and normal pod churn, while 1% runaway CrashLoop storms are stopped up front by <strong>cardinality quotas, rate limits, and churning-label attribution</strong>—without rewriting the main highway into a columnar scanner.</p>
+        <p>It also pays to draw a clean <strong>storage vs. collector/control-plane degradation boundary</strong>: when runaway traffic saturates a cardinality quota, the storage kernel’s job is to reject explicitly (returning an explainable <code>429</code> with churning-label attribution) so shared nodes never OOM—never to drop points silently or mutate metric semantics on its own. Downstream fallback policies—such as collector-side relabel drops on the offending label, downsampling or circuit-breaking non-critical metrics, or side-routing one-off dimensions into an event/columnar store—belong to the collector and control-plane contract.</p>
       </div>
     </section>
 
@@ -487,6 +489,11 @@
           <div class="anim-step-pills" id="sim-steps"></div>
           <div id="sim-canvas"></div>
           <div class="anim-explain" id="sim-explain"></div>
+          <div class="print-only-summary">
+            <strong>Print summary (open the web page for the interactive 3-step animation and mode switch):</strong>
+            1) <strong>Pure TSDB pruning</strong>: fetch per-tag bitmaps → SIMD bitwise AND yields matching <code>SeriesID</code>s (e.g., #42, #87) → jump directly to compact per-series chunks;
+            2) <strong>Columnar pruning</strong>: sort-key bounds + skip bitmaps eliminate non-matching <code>Granule / RowGroup</code> blocks wholesale → run SIMD column scans only on hit blocks (fast wide aggregations, whole-block decompression on narrow reads).
+          </div>
         </div>
       </div>
 
@@ -502,7 +509,8 @@
               <br>1. <strong>1 series</strong>: stores the lone ID directly in a 32-bit slot—zero heap allocation;
               <br>2. <strong>2–4 series</strong>: uses a fixed 4-slot inline array (<code>Inline([u32; 4])</code>)—still zero heap allocation;
               <br>3. <strong>5–128 series</strong>: switches to a base + 16-bit delta packed short list (<code>Packed</code>) appended sequentially, avoiding bitmap container overhead;
-              <br>4. <strong>&gt;128 series (or span &gt; 16 bits)</strong>: promotes to a <strong>Roaring Bitmap</strong> (with each generation capped at 65,536 series so it stays inside a single Roaring container). At query time, if estimated bitmap candidates exceed 4× the time-window scan cost, the planner drops the bitmap and falls back to a time-window scan.</li>
+              <br>4. <strong>&gt;128 series (or span &gt; 16 bits)</strong>: promotes to a <strong>Roaring Bitmap</strong> (with each generation capped at 65,536 series so it stays inside a single Roaring container). At query time, if estimated bitmap candidates exceed 4× the time-window scan cost, the planner drops the bitmap and falls back to a time-window scan.
+              <br><em>Qualitative sizing rationale (current engineering heuristics, not frozen constants)</em>: <code>2–4</code> inline entries occupy 16 B with zero heap allocation; <code>5–128</code> packed 16-bit deltas top out around ~256 B and stay CPU L1-cache friendly on sequential scans, beating the upfront container-header cost of allocating a Roaring Bitmap; beyond <code>128</code> entries (or a &gt;16-bit span), bitmap compression and SIMD AND pruning pull ahead. Likewise, when bitmap candidates exceed <code>4×</code> the time-window scan cost, inverted intersection plus random block lookup costs more CPU and page reads than scanning the target window sequentially.</li>
             <li><strong>Entity direct bitmaps (<code>EntityId → SeriesId</code>) follow the same discipline:</strong> Rather than dropping a generic container onto cross-generation pod entities inside storage, Hourwing uses a <strong>sparse 64-bit word array (zero-word omission)</strong>. Even ultra-sparse isolated bits carry an exact, pre-allocation memory budget while eliminating giant external regex filters that trip DFA limits.</li>
           </ul>
         </div>
@@ -543,6 +551,7 @@
           </tbody>
         </table>
       </div>
+      <p class="table-note"><strong>Boundary Note (Hot/Cold Cutover Semantics · Unverified Design Assumption):</strong> Any hot/cold tiered store must handle two cross-boundary cases: deduplicating blocks that have just been offloaded to object storage before local cleanup, and merging hot-tier late/out-of-order patches with cold read-only blocks at query time. Because <span class="hw-inline">Hourwing</span>’s cold object-storage tier is still in active evolution, its exact cross-tier deduplication and merge mechanics remain an <strong>unverified design assumption</strong>. Note also that the seconds-scale <code>query_offset</code> discussed in Part 05 covers hot cross-tablet in-flight visibility skew—not the hours-to-days hot/cold archival boundary.</p>
     </section>
 
     <!-- ==================== SECTION 4 ==================== -->
@@ -574,7 +583,7 @@
           <div class="cm-cell" data-label="Real Costs &amp; Limits">
             <ul class="cell-list">
               <li><span class="cn">1.</span>Purpose-built for metrics—not general wide-table SQL joins or unstructured full-text logs.</li>
-              <li><span class="cn">2.</span>Extreme pod churn index lifecycle and cross-generation entity identity (e.g., IP reuse disambiguation) are not native design centers; default cluster ingest leans toward low-overhead async disk flushing.</li>
+              <li><span class="cn">2.</span>Under extreme pod churn, per-day/retention-rotated inverted indexes can still accumulate memory and cache pressure before aging out, and cross-generation entity identity (e.g., IP reuse disambiguation) is not a native design center; default cluster ingest leans toward low-overhead async disk flushing.</li>
             </ul>
           </div>
           <div class="cm-cell" data-label="Best-Fit Teams">
@@ -596,7 +605,7 @@
           </div>
           <div class="cm-cell" data-label="Real Costs &amp; Limits">
             <ul class="cell-list">
-              <li><span class="cn">1.</span>Without a traditional pure-TSDB inverted index, narrow high-frequency reads lean on in-memory hot caches (Last Value / Distinct Value Cache) and Parquet pruning; warm/cold narrow alerts cost more than pure TSDB.</li>
+              <li><span class="cn">1.</span>Without a traditional pure-TSDB inverted index, narrow high-frequency reads lean on in-memory hot caches (Last Value / Distinct Value Cache) and Parquet pruning; cache cold starts, evictions, or warm/cold misses trigger object-store round-trips and columnar decompression that cost more than pure TSDB.</li>
               <li><span class="cn">2.</span>Clear feature boundaries separate open-source Core from commercial Enterprise / Clustered editions on retention, HA, and advanced capabilities.</li>
             </ul>
           </div>
@@ -620,7 +629,7 @@
           <div class="cm-cell" data-label="Real Costs &amp; Limits">
             <ul class="cell-list">
               <li><span class="cn">1.</span>Unifying multi-modal workloads on Parquet prioritizes cloud elasticity over ultra-narrow metric alert overhead and pure-TSDB metadata compactness.</li>
-              <li><span class="cn">2.</span>Distributed component topology is heavier than a single-purpose pure-TSDB binary.</li>
+              <li><span class="cn">2.</span>Distributed deployments span Frontend, Metasrv, Datanode (plus optional Flownode) and object-store metadata coordination, creating a heavier component chain and ops surface than lightweight pure-TSDB setups.</li>
             </ul>
           </div>
           <div class="cm-cell" data-label="Best-Fit Teams">
@@ -643,7 +652,7 @@
           <div class="cm-cell" data-label="Real Costs &amp; Limits">
             <ul class="cell-list">
               <li><span class="cn">1.</span>Not a native PromQL alerting engine—serving high-concurrency narrow-window alerts triggers Granule-level read amplification and CPU load.</li>
-              <li><span class="cn">2.</span>Self-hosted shard scaling, rebalancing, and real-time mutation ops carry a meaningful operational learning curve.</li>
+              <li><span class="cn">2.</span>Self-hosted shard scaling and rebalancing carry a meaningful operational learning curve; the append-oriented merge model (async Mutations / eventually consistent ReplacingMergeTree) is not built for frequent low-latency in-place updates.</li>
             </ul>
           </div>
           <div class="cm-cell" data-label="Best-Fit Teams">
@@ -771,7 +780,7 @@
         <div class="gem-card">
           <div class="gem-head"><span class="gem-no">Highlight 02</span><span class="gem-tag">Cold Index Control</span></div>
           <h4>Paged retired dictionaries + ≤64 KiB read windows + safe ID-range skipping</h4>
-          <p>Retired pod dictionaries seal to disk by write volume and merge sequentially through bounded few-KiB to 64 KiB read windows (avoiding unbounded raw mmap page faults). Five-minute queries compare monotonic per-slot <code>SeriesId</code> bounds to skip disjoint old runs wholesale—while any revived old pod automatically widens its slot range, guaranteeing zero missed series.</p>
+          <p>Retired pod dictionaries seal to disk by write volume and merge sequentially through bounded few-KiB to 64 KiB read windows (balancing sequential read throughput against page-cache bounds instead of unbounded raw mmap—see <a href="/blog/churn-memory/">Deep Dive #01</a>). Five-minute queries compare monotonic per-slot <code>SeriesId</code> bounds to skip disjoint old runs wholesale—while any revived old pod automatically widens its slot range, guaranteeing zero missed series.</p>
         </div>
         <div class="gem-card">
           <div class="gem-head"><span class="gem-no">Highlight 03</span><span class="gem-tag">Hot/Cold Isolation</span></div>
@@ -781,7 +790,7 @@
         <div class="gem-card">
           <div class="gem-head"><span class="gem-no">Highlight 04</span><span class="gem-tag">Bounded RAM</span></div>
           <h4>64-ID chunked loose-leaf roster + spillable dedup receipts with Bloom guard</h4>
-          <p>Active-series tracking avoids giant arrays sized to the highest historical ID, instead chunking into 64-ID blocks grouped by expiry minute—sweeping groups silent for 2 hours and freeing blocks once empty. Write-dedup receipts spill to disk once eligible, trimming hot RAM to the latest 128 entries guarded by a tiny Bloom filter.</p>
+          <p>Active-series tracking avoids giant arrays sized to the highest historical ID, instead chunking into 64-ID blocks grouped by expiry minute—sweeping groups silent for 2 hours and freeing blocks once empty. Write-dedup receipts spill to disk once eligible (512+ ordered entries), trimming hot RAM to the latest 128 entries (covering immediate retry tails—see <a href="/blog/churn-memory/">Deep Dive #01</a>) guarded by a tiny Bloom filter.</p>
         </div>
         <div class="gem-card">
           <div class="gem-head"><span class="gem-no">Highlight 05</span><span class="gem-tag">Durability &amp; Gray Failure</span></div>
@@ -839,7 +848,7 @@
         </div>
         <div class="hw-card cost">
           <div class="hw-label">The Price Paid</div>
-          <p>During severe failover windows, upstream scrapers see explicit 5xx refusals and rely on retry queues (we never claim “zero refusals under arbitrary faults”); broad data-warehouse features are willingly ceded to specialists like ClickHouse.</p>
+          <p>During severe failover windows, upstream scrapers see explicit 5xx refusals (we never claim “zero refusals under arbitrary faults”) and rely on durable retry queues plus exponential backoff to bridge takeover, paired with explicit monitoring of 503 rejection rates, queue backlog, and alert-evaluator errors (see the <a href="https://github.com/hourwing/hourwing/blob/main/docs/alerting.md#freshness-failover--cross-tablet-visibility" target="_blank" rel="noopener noreferrer">Alerting Guide</a>); broad data-warehouse features are willingly ceded to specialists like ClickHouse.</p>
         </div>
       </div>
     </section>
@@ -857,7 +866,7 @@
               <th class="col-20">Typical Team Workload</th>
               <th class="col-17">Preferred Lineage</th>
               <th class="col-24">Recommended / Shortlist</th>
-              <th class="col-39">Rationale &amp; Key Pitfalls</th>
+              <th class="col-39">Rationale, Pitfalls &amp; Ops Ceiling</th>
             </tr>
           </thead>
           <tbody>
@@ -869,6 +878,7 @@
                 <ul class="cell-list">
                   <li><span class="cn">1.</span>High metric compression, mature PromQL ecosystem, minimal operational weight.</li>
                   <li><span class="cn">2.</span>Pitfall: never disguise one-off <code>trace_id</code> events as metric labels.</li>
+                  <li><span class="cn">3.</span>Ops ceiling: 1–2 part-time engineers can run it smoothly; lowest single-node entry bar.</li>
                 </ul>
               </td>
             </tr>
@@ -880,6 +890,7 @@
                 <ul class="cell-list">
                   <li><span class="cn">1.</span>Combines low-latency pure-TSDB alerts and RF=2 sync durability with retired-pod RAM control and S3 cold tiering.</li>
                   <li><span class="cn">2.</span>Pitfall: benchmark rotating workloads (“flat active set, 10× retired history”), not just cold startup.</li>
+                  <li><span class="cn">3.</span>Ops ceiling: evaluating an early open-source store requires basic load-test verification and upgrade bandwidth; risk-averse teams can start with mature pure TSDB plus external governance.</li>
                 </ul>
               </td>
             </tr>
@@ -891,6 +902,7 @@
                 <ul class="cell-list">
                   <li><span class="cn">1.</span>Unified Parquet on S3 handles unbounded cardinality and keeps cold retention cheap across signals.</li>
                   <li><span class="cn">2.</span>Pitfall: test concurrent narrow-window alert sensitivity to cache hit ratios and object-store latency before go-live.</li>
+                  <li><span class="cn">3.</span>Ops ceiling: requires comfort with object-store cost models, hot-cache tuning, and verifying open-source vs. commercial cluster feature boundaries up front.</li>
                 </ul>
               </td>
             </tr>
@@ -902,6 +914,7 @@
                 <ul class="cell-list">
                   <li><span class="cn">1.</span>No SeriesID dictionary overhead; standout hardware efficiency for wide log/trace storage and aggregation.</li>
                   <li><span class="cn">2.</span>Pitfall: align <code>ORDER BY</code> keys with your highest-frequency filter prefix or queries degrade to full scans.</li>
+                  <li><span class="cn">3.</span>Ops ceiling: large self-hosted clusters warrant dedicated data/ops ownership for sort-key modeling, Keeper health, and shard rebalancing.</li>
                 </ul>
               </td>
             </tr>
@@ -913,6 +926,7 @@
                 <ul class="cell-list">
                   <li><span class="cn">1.</span>Tokenized full-text search, highlighting, and ad-hoc log exploration remain unmatched.</li>
                   <li><span class="cn">2.</span>Pitfall: move pure numeric metrics out of ES and keep hot-disk log retention tight.</li>
+                  <li><span class="cn">3.</span>Ops ceiling: demands ongoing ILM policy care, shard sizing, and JVM heap tuning to keep costs and stability predictable at scale.</li>
                 </ul>
               </td>
             </tr>
@@ -944,7 +958,7 @@
 
       <details class="qa" open>
         <summary>Q1: Crash-looping pods can create instantaneous high cardinality too—why not just use columnar for both churn and logs?</summary>
-        <p><strong>Columnar engines genuinely can absorb both</strong>; the difference is the everyday tax. If your primary workload is naturally one-off logs and traces, pick a columnar engine (ClickHouse, InfluxDB 3, or GreptimeDB) directly. If your primary workload is high-frequency metrics and alerting, 99% of the time pods rotate over minutes or hours with dozens to hundreds of samples each—forcing all-columnar makes routine alerts pay ongoing block-level read amplification and extra CPU. Pure TSDB with window-scoped index offloading protects the 99% steady state, while upfront cardinality quotas, rate limiting, and label attribution stop the 1% runaway CrashLoop storms.</p>
+        <p><strong>Columnar engines genuinely can absorb both</strong>; the difference is the everyday tax. If your primary workload is naturally one-off logs and traces, pick a columnar engine (ClickHouse, InfluxDB 3, or GreptimeDB) directly. If your primary workload is high-frequency metrics and alerting, 99% of the time pods rotate over minutes or hours with dozens to hundreds of samples each—forcing all-columnar makes routine alerts pay ongoing block-level read amplification and extra CPU. Pure TSDB with window-scoped index offloading protects the 99% steady state, while upfront cardinality quotas, rate limiting, and label attribution stop the 1% runaway CrashLoop storms; once a quota saturates, the collector or control plane decides whether to drop the offending label, downsample, circuit-break a metric, or side-route to columnar storage—rather than letting the storage kernel silently discard samples.</p>
       </details>
 
       <details class="qa">

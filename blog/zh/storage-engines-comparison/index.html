@@ -294,7 +294,7 @@
               <text x="743" y="95" text-anchor="middle" font-size="10.5" fill="#6e7178">原始 JSON</text>
             </svg>
           </div>
-          <p class="viz-cap"><strong>代表系统：Elasticsearch（含 TSDS 时序数据流优化）。</strong>一份数据同时加工成倒排、列存和原文，全文检索与报错排障体验天花板，但 JVM 堆内存与存储放大决定了它存纯指标或大规模分析时账单偏高。</p>
+          <p class="viz-cap"><strong>代表系统：Elasticsearch（含 TSDS 时序数据流优化）。</strong>本质上是「分词倒排主线 + DocValues 列存 + <code>_source</code> 行存」的混合存储：全文检索与报错排障体验天花板，但一份数据写三套结构带来的写放大、段合并 IO 抖动与 JVM 堆内存开销，决定了它存纯指标或大规模分析时账单偏高。</p>
         </div>
       </div>
 
@@ -327,13 +327,14 @@
             <tr>
               <td>全文搜索引擎</td>
               <td>Elasticsearch</td>
-              <td>Lucene 分词倒排 + DocValues 列存 + <code>_source</code> + TSDS</td>
+              <td>混合结构：Lucene 分词倒排主线 + DocValues 列存 + <code>_source</code> 行存（含 TSDS）</td>
               <td>非结构化日志全文搜索、模糊匹配与 Kibana 排查</td>
-              <td>JVM 内存与存储放大显著，存纯指标单位成本高</td>
+              <td>一份数据多重加工导致写放大、段合并 IO 抖动与 JVM 内存开销显著，存纯指标单位成本高</td>
             </tr>
           </tbody>
         </table>
       </div>
+      <p class="table-note"><strong>注（物理分水岭）：</strong>同样是“靠索引加速过滤”，纯时序内核的索引终点是<strong>时间线身份（<code>SeriesID</code>）</strong>，命中后整条序列连续顺序读；对象存储/通用列存的索引终点是<strong>行号或行块边界（<code>RowID</code> / <code>Granule</code> / <code>RowGroup</code>）</strong>，命中后按列整块解压扫描。后文第 2、3 章的所有成本反转都源于这条分水岭。</p>
     </section>
 
     <!-- ==================== SECTION 2 ==================== -->
@@ -459,6 +460,7 @@
         <strong>追问到底：① 既然 Pod 疯狂重启也会退化成瞬时高基数，为什么不一步到位全用列存？</strong>
         <p>问到了最核心的架构取舍。答案并不是“列存解决不了高 Churn”——<strong>列存确实能同时扛住疯狂重启和无限高基数</strong>（这正是 InfluxDB 3 / GreptimeDB 押注对象存储列存的底气）。真正的分歧在于<strong>常态成本该花在谁身上</strong>：</p>
         <p>如果为了防 1% 的极端失控（或一次性 <code>trace_id</code>）而放弃 <code>SeriesID</code> 映射、一步到位切全列存，那么剩下 99% 的常规监控和高频 PromQL 告警，每天都要持续为列存的块级读放大、更高 CPU 或热缓存买单。相反，<span class="hw-inline">Hourwing</span> 选择的是一条<strong>「分级分工」</strong>路线：用纯时序 + 按时间窗卸载索引扛住 99% 的常规监控与正常 Pod 换代（保住低延迟与压缩红利）；遇到 1% 的 Pod 疯狂 CrashLoop 爆量异常，则靠前置的<strong>基数治理配额、限流与变化标签归因</strong>拦截止损，而不是为了兜底异常把主航道的物理结构改成列存。</p>
+        <p>需要划清的是<strong>存储层与采集/控制面的降级边界</strong>：当异常流量打满基数配额时，存储内核只负责明确拦截（返回可解释的 <code>429</code> 与变化标签归因）以保住共享集群不被拖垮，绝不静默丢点或私自篡改指标语义；后续的业务兜底动作——例如由采集端或网关按归因结果临时剥离失控标签（relabel drop）、对非核心指标降采样或单指标熔断，以及将一次性维度旁路分流至事件/列存库——则属于采集与控制面的编排契约。</p>
       </div>
     </section>
 
@@ -487,6 +489,11 @@
           <div class="anim-step-pills" id="sim-steps"></div>
           <div id="sim-canvas"></div>
           <div class="anim-explain" id="sim-explain"></div>
+          <div class="print-only-summary">
+            <strong>打印版静态摘要（完整 3 步步进动画与双模式切换请见网页版）：</strong>
+            ① <strong>纯时序剪枝</strong>：取各标签位图 → SIMD 按位与（AND）筛出命中 <code>SeriesID</code>（如 #42、#87）→ 直读对应紧凑时序块；
+            ② <strong>列存剪枝</strong>：按排序键范围 + 跳数位图整块划掉无关 <code>Granule / RowGroup</code> → 仅对命中块做 SIMD 列扫描（大聚合快，小查仍需整块解压）。
+          </div>
         </div>
       </div>
 
@@ -502,7 +509,8 @@
               <br>① <strong>1 条序列</strong>：直接把唯一序号塞进 32 位槽位，零额外堆分配；
               <br>② <strong>2～4 条序列</strong>：存入固定 4 槽内联数组（<code>Inline([u32; 4])</code>），依然零堆分配；
               <br>③ <strong>5～128 条序列</strong>：转为「基准值 + 16 位偏移量」短列表（<code>Packed</code>）直接顺序追加存，省去位图容器头开销；
-              <br>④ <strong>超过 128 条（或跨度超 16 位）</strong>：才正式晋升为 <strong>Roaring Bitmap</strong>（且单代上限控在 65,536 条，确保落在一个 Roaring 容器内）。查询时若估算位图候选超过时间窗扫描成本的 4 倍，还会直接弃用位图回退时间扫描。</li>
+              <br>④ <strong>超过 128 条（或跨度超 16 位）</strong>：才正式晋升为 <strong>Roaring Bitmap</strong>（且单代上限控在 65,536 条，确保落在一个 Roaring 容器内）。查询时若估算位图候选超过时间窗扫描成本的 4 倍，还会直接弃用位图回退时间扫描。
+              <br><em>定性算账思路（当前实现的工程启发值，非永久冻结常量）</em>：<code>2～4</code> 条内联共 16 B，与固定槽位齐平、零堆分配；<code>5～128</code> 条用 16 位相对偏移，满额 128 条也仅占约 256 B 且顺序扫对 CPU L1 Cache 极其友好，低于初始化 Roaring 容器头的起步开销；超过 <code>128</code> 条或跨度超 16 位后，位图压缩与按位与剪枝才明显反超。同理，当候选基数超过时间窗扫描 <code>4</code> 倍时，倒排求交叠加随机查块解包的 CPU/页读取开销反而高于直接顺序扫目标时间窗。</li>
             <li><strong>实体直连位图（<code>EntityId → SeriesId</code>）同样按预算定制</strong>：在存储内部桥接跨代际 Pod 实体时，并未无脑套通用容器，而是采用<strong>稀疏 64 位字数组（零字省略）</strong>，确保哪怕极度稀疏的孤立位在分配前也有精确可算的内存成本，同时彻底避免外部拼接超长正则触发 DFA 上限。</li>
           </ul>
         </div>
@@ -543,6 +551,7 @@
           </tbody>
         </table>
       </div>
+      <p class="table-note"><strong>补充边界（冷热交界语义 · 待验证设计假设）：</strong>热冷分层架构在跨边界查询时必须面对两道题：刚卸载至对象存储、尚未从热盘回收的重叠块需在读时按块元数据/时间范围去重；迟到乱序点回写热层后，跨冷热时间窗的查询需对热层补丁与冷层只读块做读时归并。由于 <span class="hw-inline">Hourwing</span> 的对象存储冷层归并尚处演进阶段，上述跨层去重与归并细节仍属<strong>待验证设计假设</strong>；另需区分，后文第 5 章提到的秒级 <code>query_offset</code> 面向的是热期跨分片非原子写入尾巴，而非小时/天尺度的冷热封存交界。</p>
     </section>
 
     <!-- ==================== SECTION 4 ==================== -->
@@ -574,7 +583,7 @@
           <div class="cm-cell" data-label="真实代价与短板">
             <ul class="cell-list">
               <li><span class="cn">①</span>专精指标，不承担通用宽表 SQL 多表 Join 或非结构化全文日志。</li>
-              <li><span class="cn">②</span>极端高频 Pod Churn 下的历史索引生命周期与跨代际实体语义（如 IP 复用消歧）不是原生重心；默认集群写入更偏低开销异步落盘体验。</li>
+              <li><span class="cn">②</span>极端高频 Pod Churn 下，按天/保留期轮换的倒排索引在淘汰回收前仍会累积内存与缓存压力，跨代际实体语义（如 IP 复用消歧）亦非原生重心；默认集群写入更偏低开销异步落盘体验。</li>
             </ul>
           </div>
           <div class="cm-cell" data-label="最适合什么团队">
@@ -596,7 +605,7 @@
           </div>
           <div class="cm-cell" data-label="真实代价与短板">
             <ul class="cell-list">
-              <li><span class="cn">①</span>去掉传统纯时序倒排后，高频小窗点查依赖内存热缓存（Last Value / Distinct Value Cache）与 Parquet 剪枝，冷温窄窗告警开销高于纯时序。</li>
+              <li><span class="cn">①</span>去掉传统纯时序倒排后，高频小窗点查依赖内存热缓存（Last Value / Distinct Value Cache）与 Parquet 剪枝；一旦缓存冷启动、淘汰失效或落入冷温窄窗，回源对象存储与列存解压的开销会明显高于纯时序。</li>
               <li><span class="cn">②</span>开源 Core 版与商业 Enterprise / Clustered 版在保留期、集群高可用与高级特性上存在明显分级边界。</li>
             </ul>
           </div>
@@ -620,7 +629,7 @@
           <div class="cm-cell" data-label="真实代价与短板">
             <ul class="cell-list">
               <li><span class="cn">①</span>统一列存 + Parquet 路线重心在多模态与云存储弹性，纯指标高频小窗告警与极窄时间线压缩上带有列存层与元数据额外开销。</li>
-              <li><span class="cn">②</span>分布式组件链路相对单机纯时序引擎更复杂。</li>
+              <li><span class="cn">②</span>分布式形态涵盖 Frontend、Metasrv、Datanode（及流计算节点等）与对象存储元数据协同，组件链路与运维面相对轻量纯时序引擎更复杂。</li>
             </ul>
           </div>
           <div class="cm-cell" data-label="最适合什么团队">
@@ -643,7 +652,7 @@
           <div class="cm-cell" data-label="真实代价与短板">
             <ul class="cell-list">
               <li><span class="cn">①</span>非原生 PromQL 监控引擎，直接承接高并发小时间窗告警容易触发 Granule 级读放大与 CPU 压力。</li>
-              <li><span class="cn">②</span>大规模自建集群的分片扩缩容、数据重平衡与实时更新运维门槛相对较高。</li>
+              <li><span class="cn">②</span>大规模自建集群的分片扩缩容、数据重平衡运维门槛较高；底层偏向追加写入与异步后台合并（Mutation / ReplacingMergeTree 呈最终一致），不适合高频低延迟就地更新。</li>
             </ul>
           </div>
           <div class="cm-cell" data-label="最适合什么团队">
@@ -771,7 +780,7 @@
         <div class="gem-card">
           <div class="gem-head"><span class="gem-no">亮点 02</span><span class="gem-tag">冷索引治理</span></div>
           <h4>旧字典搬盘 + 小窗翻页 + 编号范围安全跳过</h4>
-          <p>退役 Pod 的历史标签字典按写入量封代落盘，后台读取只开几 KB～64 KB 小窗口顺序翻读（不裸映射把冷页拖进内存）；查“最近 5 分钟”时先比对各槽单调 <code>SeriesId</code> 区间，旧册子不沾边整本跳过，老 Pod 复活写新数据时区间必然包含、绝不漏查。</p>
+          <p>退役 Pod 的历史标签字典按写入量封代落盘，后台读取只开几 KB～64 KB 小窗口顺序翻读（不裸映射把冷页拖进内存，64 KiB 兼顾顺序读吞吐与页缓存边界，详拆见<a href="/blog/zh/churn-memory/">专题 01</a>）；查“最近 5 分钟”时先比对各槽单调 <code>SeriesId</code> 区间，旧册子不沾边整本跳过，老 Pod 复活写新数据时区间必然包含、绝不漏查。</p>
         </div>
         <div class="gem-card">
           <div class="gem-head"><span class="gem-no">亮点 03</span><span class="gem-tag">冷热隔离合并</span></div>
@@ -781,7 +790,7 @@
         <div class="gem-card">
           <div class="gem-head"><span class="gem-no">亮点 04</span><span class="gem-tag">内存控界</span></div>
           <h4>64 编号分块活页名册 + 防重签收单溢写</h4>
-          <p>活跃集追踪不分配覆盖到历史最大 ID 的巨大数组，而是按相邻 64 编号分块、块内按到期分钟分组，只有真停写满 2 小时的整组清走、整块空了即释放；副本防重签收单满足条件后溢写落盘，内存热表裁到最新 128 条并用极小 Bloom 挡住正常新写入。</p>
+          <p>活跃集追踪不分配覆盖到历史最大 ID 的巨大数组，而是按相邻 64 编号分块、块内按到期分钟分组，只有真停写满 2 小时的整组清走、整块空了即释放；副本防重签收单在攒满 512 条且有序溢写落盘后，内存热表裁到最新 128 条（覆盖瞬时重试尾，详拆见<a href="/blog/zh/churn-memory/">专题 01</a>）并用极小 Bloom 挡住正常新写入。</p>
         </div>
         <div class="gem-card">
           <div class="gem-head"><span class="gem-no">亮点 05</span><span class="gem-tag">持久与容错</span></div>
@@ -839,7 +848,7 @@
         </div>
         <div class="hw-card cost">
           <div class="hw-label">付出的代价</div>
-          <p>极端故障切换窗口内，上游采集端会收到明确的 5xx 拒写并依赖重试队列缓冲（绝不宣称“极端故障永不拒写”）；通用数仓广度也主动让位给 ClickHouse 等专业列存。</p>
+          <p>极端故障切换窗口内，上游采集端会收到明确的 5xx 拒写（绝不宣称“极端故障永不拒写”），需要配合采集端持久化重试队列与指数退避背压渡过接管窗，并在监控侧显式观测 503 拒写率、队列积压与规则评估失败指标（详见仓内 <a href="https://github.com/hourwing/hourwing/blob/main/docs/alerting.md#freshness-failover--cross-tablet-visibility" target="_blank" rel="noopener noreferrer">Alerting Guide</a>）；通用数仓广度也主动让位给 ClickHouse 等专业列存。</p>
         </div>
       </div>
     </section>
@@ -857,7 +866,7 @@
               <th class="col-20">团队典型场景</th>
               <th class="col-17">优先路线</th>
               <th class="col-24">推荐 / 评估候选</th>
-              <th class="col-39">选型理由与关键避坑点</th>
+              <th class="col-39">选型理由、避坑点与运维上限</th>
             </tr>
           </thead>
           <tbody>
@@ -869,6 +878,7 @@
                 <ul class="cell-list">
                   <li><span class="cn">①</span>纯指标压缩比高、PromQL 成熟、运维最轻。</li>
                   <li><span class="cn">②</span>避坑：不要把带 <code>trace_id</code> 的一次性事件伪装成指标标签。</li>
+                  <li><span class="cn">③</span>运维上限：1–2 人兼职即可稳定看护，单机起步门槛最低。</li>
                 </ul>
               </td>
             </tr>
@@ -880,6 +890,7 @@
                 <ul class="cell-list">
                   <li><span class="cn">①</span>既要热期纯时序的低延迟告警与双盘确认，又要控制退役 Pod 内存并靠冷层对象存储降本。</li>
                   <li><span class="cn">②</span>避坑：压测务必测“活跃不变、历史涨 10 倍”的轮换负载，不要只测冷启动。</li>
+                  <li><span class="cn">③</span>运维上限：评估早期开源底座需具备基础压测验收与版本跟进能力；求稳团队可先用成熟纯时序配外置治理。</li>
                 </ul>
               </td>
             </tr>
@@ -891,6 +902,7 @@
                 <ul class="cell-list">
                   <li><span class="cn">①</span>热冷统一 Parquet 落 S3，抗无限高基数且极省长期存储成本，适合一套底座通吃多模态分析。</li>
                   <li><span class="cn">②</span>避坑：上线前实测高并发小窗告警对缓存命中率与对象存储延迟的敏感度。</li>
+                  <li><span class="cn">③</span>运维上限：需熟悉对象存储成本模型、热缓存调优，并提前核对开源版与商业集群版的功能边界。</li>
                 </ul>
               </td>
             </tr>
@@ -902,6 +914,7 @@
                 <ul class="cell-list">
                   <li><span class="cn">①</span>无 SeriesID 字典包袱，大宽表日志与链路存储、聚合性价比极高。</li>
                   <li><span class="cn">②</span>避坑：<code>ORDER BY</code> 排序键必须对齐最高频查询前缀，否则退化为全盘扫描。</li>
+                  <li><span class="cn">③</span>运维上限：自建大规模集群建议配备专职数据/运维人力，负责排序键建模、Keeper 维护与分片重平衡。</li>
                 </ul>
               </td>
             </tr>
@@ -913,6 +926,7 @@
                 <ul class="cell-list">
                   <li><span class="cn">①</span>自由文本分词检索、高亮和模糊排障交互仍是天花板。</li>
                   <li><span class="cn">②</span>避坑：把纯数值指标拆出 ES，日志严格缩短热盘周期以控制硬件账单。</li>
+                  <li><span class="cn">③</span>运维上限：需长期投入 ILM 生命周期策略、分片规划与 JVM 堆内存调优，否则规模上去后成本与稳定性易失控。</li>
                 </ul>
               </td>
             </tr>
@@ -944,7 +958,7 @@
 
       <details class="qa" open>
         <summary>Q1：Pod 疯狂崩溃重启也会产生瞬时高基数，为什么不一步到位用列存解决高 Churn 和日志？</summary>
-        <p><strong>列存确实能一步到位扛住</strong>，代价是常态税不同。如果主负载是日志/Trace 这类天然一次性高基数数据，就该直接选列存（ClickHouse / InfluxDB 3 / GreptimeDB）。但如果主负载是高频监控与告警，99% 的时间里 Pod 是按分钟/小时正常换代、单 Pod 仍有几十到几百个采样点，强行切全列存会让日常告警持续承担块级读放大与更高 CPU 成本。纯时序 + 按时间窗卸载索引保住 99% 常态效率，而那 1% 疯狂重启失控的异常，则交给前置基数配额与限流归因去拦截止损。</p>
+        <p><strong>列存确实能一步到位扛住</strong>，代价是常态税不同。如果主负载是日志/Trace 这类天然一次性高基数数据，就该直接选列存（ClickHouse / InfluxDB 3 / GreptimeDB）。但如果主负载是高频监控与告警，99% 的时间里 Pod 是按分钟/小时正常换代、单 Pod 仍有几十到几百个采样点，强行切全列存会让日常告警持续承担块级读放大与更高 CPU 成本。纯时序 + 按时间窗卸载索引保住 99% 常态效率，而那 1% 疯狂重启失控的异常，则交给前置基数配额与限流归因拦截止损；一旦配额触顶，再由采集或控制面按需执行标签剥离、降采样、单指标熔断或旁路至列存，而不是让存储内核在主航道上静默丢数。</p>
       </details>
 
       <details class="qa">

@@ -2745,6 +2745,8 @@ a.entry-collection-pill:hover {
   .td-sum-hint { display: none; }
 }
 
+.print-only-summary { display: none; }
+
 @media print {
   @page { size: A4; margin: 12mm; }
   body { background: #fff; font-size: 13px; line-height: 1.65; }
@@ -2755,7 +2757,7 @@ a.entry-collection-pill:hover {
   th, td { padding: 7px 8px; overflow-wrap: anywhere; word-break: break-word; }
   .diagram-box, .viz-svg { overflow: visible !important; padding: 10px 8px; }
   .diagram-box svg, .viz-svg svg { min-width: 0 !important; width: 100% !important; max-width: 100% !important; height: auto !important; }
-  .compare-matrix, .hw-pair, .viz-card, .viz-pane, .lesson, details.scope-disclosure, .pod-story, .glossary, .quote-slice, .track-card { break-inside: avoid; }
+  .compare-matrix, .hw-pair, .viz-pane, .lesson, details.scope-disclosure, .pod-story, .glossary, .quote-slice, .track-card { break-inside: avoid; }
   .lesson5-box { padding: 18px 16px; }
   details.tech-detail { background: #fff; border-color: var(--line); }
   .viz-pane { display: block; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
@@ -2766,5 +2768,14 @@ a.entry-collection-pill:hover {
     font: 600 11px/1.5 var(--mono);
     color: var(--accent-hover);
     margin-bottom: 6px;
+  }
+  .print-only-summary {
+    display: block;
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--line);
+    font-size: 11.5px;
+    line-height: 1.58;
+    color: var(--text);
   }
 }
