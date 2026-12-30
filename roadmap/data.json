@@ -49,7 +49,7 @@
       "interruptedEn": "Regression interrupted. Scale-out checks are still pending.",
       "checkingZh": "集群回归进行中，整版仍待验证",
       "checkingEn": "Cluster checks are underway. Full verification is pending.",
-      "phase": "checking"
+      "phase": "pending"
     }
   },
   "milestones": [
@@ -388,12 +388,12 @@
       "updatedAt": "2026-12-30",
       "titleZh": "故障切换与节点疏散回归",
       "titleEn": "Failover & node drain regression",
-      "noteZh": "正在核对本项，结果尚未确认。",
-      "noteEn": "Checks are underway. Results are pending.",
+      "noteZh": "正在复核验收范围。",
+      "noteEn": "The scope of this check is under review.",
       "verifiedScopeZh": "本项仍待独立核验。",
       "verifiedScopeEn": "Independent verification is pending.",
       "evidenceLinks": [],
-      "status": "in_progress"
+      "status": "up_next"
     },
     {
       "id": "preview-regression",
@@ -404,29 +404,12 @@
       "updatedAt": "2026-12-30",
       "titleZh": "成员变更、在线备份与全量回归",
       "titleEn": "Membership, online backup & full regression",
-      "noteZh": "正在核对本项，结果尚未确认。",
-      "noteEn": "Checks are underway. Results are pending.",
-      "verifiedScopeZh": "在线备份专项曾通过。12 月 28 日 19:22 的默认并行回归仍有四项扩容用例失败，整版未通过。",
-      "verifiedScopeEn": "A targeted backup check passed. Four scale-out cases failed in the Dec 28, 19:22 default-parallel run. The full build did not pass.",
+      "noteZh": "正在复核验收范围。",
+      "noteEn": "The scope of this check is under review.",
+      "verifiedScopeZh": "本项仍待独立核验。",
+      "verifiedScopeEn": "Independent verification is pending.",
       "evidenceLinks": [],
-      "checklist": [
-        {
-          "labelZh": "格式、静态检查与在线备份专项通过",
-          "labelEn": "Formatting, static checks & online backup targeted checks passed",
-          "done": true
-        },
-        {
-          "labelZh": "已修正指标接入错误响应与节点疏散状态判断",
-          "labelEn": "Fixed metrics-ingest error handling & node-drain status checks",
-          "done": true
-        },
-        {
-          "labelZh": "同版复验在线备份、故障恢复并完成整合版全检",
-          "labelEn": "Retest online backup and failover and run full integration checks",
-          "done": false
-        }
-      ],
-      "status": "in_progress"
+      "status": "up_next"
     },
     {
       "id": "history-window",
@@ -434,7 +417,7 @@
       "workstreamId": "high-cardinality",
       "targetRelease": "v0.1.0",
       "type": "test",
-      "updatedAt": "2026-12-28",
+      "updatedAt": "2026-12-30",
       "titleZh": "长历史内存与固定窗口查询",
       "titleEn": "Long-history memory & fixed-window queries",
       "noteZh": "已有大规模写入、序列换代长测和重启证据，待候选冻结后对照历史增长时的稳态内存增幅、每活跃序列占用与固定窗口查询开销。",
@@ -448,7 +431,7 @@
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-18-w1-churn-baseline.md"
         }
       ],
-      "status": "up_next"
+      "status": "in_progress"
     },
     {
       "id": "wal-validation",
@@ -459,17 +442,11 @@
       "updatedAt": "2026-12-28",
       "titleZh": "Linux 共享写前日志验证",
       "titleEn": "Linux shared-WAL validation",
-      "noteZh": "既有写入与目录稳定性验证已完成，仍须核对冻结版在不同分片数和并发下的吞吐、尾延迟与落盘记录。",
-      "noteEn": "Baseline write and catalog stability checks are complete; throughput, tail latency, and durability logs across tablet counts and concurrency levels still need verification on the frozen build.",
-      "verifiedScopeZh": "待在冻结候选上核对不同分片数与并发下的吞吐、尾延迟及落盘记录。",
-      "verifiedScopeEn": "Pending frozen-build verification of throughput, tail latency, and durability logs across tablet counts and concurrency.",
-      "evidenceLinks": [
-        {
-          "labelZh": "共享 WAL 基准报告",
-          "labelEn": "Shared-WAL benchmark report",
-          "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-15-engine-performance-and-catalog.md"
-        }
-      ],
+      "noteZh": "正在复核验收范围。",
+      "noteEn": "The scope of this check is under review.",
+      "verifiedScopeZh": "本项仍待独立核验。",
+      "verifiedScopeEn": "Independent verification is pending.",
+      "evidenceLinks": [],
       "status": "up_next"
     },
     {
@@ -538,7 +515,7 @@
       "workstreamId": "release-delivery",
       "targetRelease": "v0.1.0",
       "type": "test",
-      "updatedAt": "2026-12-28",
+      "updatedAt": "2026-12-30",
       "titleZh": "真实集群同规格性能对照",
       "titleEn": "Same-spec real-cluster comparison",
       "noteZh": "待冻结候选与开测时最新稳定版 VictoriaMetrics 集群同规格对照，独立核验后再公布结果（并行公开证据，不增加发版硬门槛）。",
@@ -546,7 +523,7 @@
       "verifiedScopeZh": "并行公开证据，独立核验后公布，不增加预览版发版硬门槛。",
       "verifiedScopeEn": "Parallel public evidence published after independent check; does not add a release blocker.",
       "evidenceLinks": [],
-      "status": "up_next"
+      "status": "in_progress"
     },
     {
       "id": "release-rehearsal",
@@ -1568,6 +1545,15 @@
         "sampledAt": "2026-12-30T10:01:19+08:00",
         "ts": "2026-12-30T10:00+08:00",
         "label": "12-30 10:00"
+      },
+      {
+        "done": 4,
+        "inProgress": 2,
+        "upNext": 9,
+        "total": 15,
+        "sampledAt": "2026-12-30T11:01:19+08:00",
+        "ts": "2026-12-30T11:00+08:00",
+        "label": "12-30 11:00"
       }
     ],
     "daily": [
@@ -1594,20 +1580,35 @@
         "inProgress": 2,
         "upNext": 9,
         "total": 15,
-        "sampledAt": "2026-12-30T10:01:19+08:00",
+        "sampledAt": "2026-12-30T11:01:19+08:00",
         "date": "2026-12-30",
         "label": "12-30"
       }
     ]
   },
   "observation": {
-    "at": "2026-12-30T10:01:19+08:00",
-    "previousAt": "2026-12-30T09:01:19+08:00",
+    "at": "2026-12-30T11:01:19+08:00",
+    "previousAt": "2026-12-30T10:01:19+08:00",
     "changes": [
       {
-        "id": "preview-regression",
+        "id": "cluster-comparison",
         "from": "up_next",
         "to": "in_progress"
+      },
+      {
+        "id": "history-window",
+        "from": "up_next",
+        "to": "in_progress"
+      },
+      {
+        "id": "preview-regression",
+        "from": "in_progress",
+        "to": "up_next"
+      },
+      {
+        "id": "recovery-regression",
+        "from": "in_progress",
+        "to": "up_next"
       }
     ]
   }
