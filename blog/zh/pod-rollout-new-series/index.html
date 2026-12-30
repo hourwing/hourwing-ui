@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Pod 滚动重建后，新增序列从哪里来 · Hourwing 工程博客</title>
+  <meta name="description" content="按窗口前基线把新增序列拆成纯换代、初始建新和标签重组三类结构变化，结合有界旁路估算草图与按租户/产品配额拒写定位来源。">
+  <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+  <meta name="theme-color" content="#fafbf8">
+  <meta property="og:title" content="Pod 滚动重建后，新增序列从哪里来 · Hourwing">
+  <meta property="og:description" content="拆解 Hourwing 如何在滚动窗口内按相对基线结构拆分新增序列、用有界草图做旁路统计，以及 HTTP 429 配额拒写与统计范围边界。">
+  <meta property="og:image" content="/brand/hourwing-og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/blog/blog.css">
+  <script defer src="/blog/blog.js"></script>
+</head>
+<body id="top" class="blog-article-page" data-article-slug="pod-rollout-new-series">
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="36" height="36" alt="">Hourwing</a>
+    <nav class="site-nav" aria-label="导航">
+      <a href="/">首页</a>
+      <a href="/roadmap/">进展与路线</a>
+      <a href="/blog/zh/" class="nav-active" aria-current="page" data-blog-link>博客</a>
+    </nav>
+    <div class="tools">
+      <a class="lang-btn" href="/blog/pod-rollout-new-series/" hreflang="en" data-target-lang="en" aria-label="Switch to English">EN</a>
+      <button id="print" class="print-btn" type="button">打印 / PDF</button>
+      <a class="repo" href="https://github.com/hourwing/hourwing" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 22v-4c-4 .9-4-2-6-2m12 6v-3.87a3.4 3.4 0 0 0-1-2.63c3.28-.36 6.72-1.61 6.72-7.23A5.65 5.65 0 0 0 19.22 4.4 5.23 5.23 0 0 0 19.08 1S17.9.64 15 2.48a13.38 13.38 0 0 0-6 0C6.1.64 4.92 1 4.92 1a5.23 5.23 0 0 0-.14 3.4 5.65 5.65 0 0 0-1.5 3.87c0 5.62 3.44 6.87 6.72 7.23A3.4 3.4 0 0 0 9 18.13"/></svg><span>GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<div class="article-shell">
+  <details class="mobile-blog-nav">
+    <summary><span>切换文章与专题</span><span class="mobile-nav-caret" aria-hidden="true"></span></summary>
+    <div class="mobile-blog-nav-body" data-blog-sidebar-slot>
+      <div class="sidebar-section">
+        <p class="sidebar-section-label">总览</p>
+        <a class="sidebar-overview-link" href="/blog/zh/"><span>全部文章</span><span class="sidebar-count">4</span></a>
+      </div>
+      <div class="sidebar-section">
+        <p class="sidebar-section-label">专题合集</p>
+        <div class="sidebar-group">
+          <a class="sidebar-collection" href="/blog/zh/#engineering-log"><span>工程手记</span><span class="sidebar-count">1</span></a>
+          <ul class="sidebar-tree">
+            <li><a class="sidebar-post" href="/blog/zh/building-hourwing-with-ai/"><span class="sidebar-num">01</span><span class="sidebar-post-title">用 49 天和多代 AI 造时序库</span></a></li>
+          </ul>
+        </div>
+        <div class="sidebar-group">
+          <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">3</span></a>
+          <ul class="sidebar-tree">
+            <li><a class="sidebar-post" href="/blog/zh/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
+            <li><a class="sidebar-post" href="/blog/zh/storage-engines-comparison/"><span class="sidebar-num">02</span><span class="sidebar-post-title">六大存储内核对比与选型</span></a></li>
+            <li><a class="sidebar-post is-active" href="/blog/zh/pod-rollout-new-series/" aria-current="page"><span class="sidebar-num">03</span><span class="sidebar-post-title">Pod 重建与新增序列归因</span></a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <aside class="blog-sidebar" aria-label="博客导航" data-blog-sidebar-slot>
+    <div class="sidebar-section">
+      <p class="sidebar-section-label">总览</p>
+      <a class="sidebar-overview-link" href="/blog/zh/"><span>全部文章</span><span class="sidebar-count">4</span></a>
+    </div>
+    <div class="sidebar-section">
+      <p class="sidebar-section-label">专题合集</p>
+      <div class="sidebar-group">
+        <a class="sidebar-collection" href="/blog/zh/#engineering-log"><span>工程手记</span><span class="sidebar-count">1</span></a>
+        <ul class="sidebar-tree">
+          <li><a class="sidebar-post" href="/blog/zh/building-hourwing-with-ai/"><span class="sidebar-num">01</span><span class="sidebar-post-title">用 49 天和多代 AI 造时序库</span></a></li>
+        </ul>
+      </div>
+      <div class="sidebar-group">
+        <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">3</span></a>
+        <ul class="sidebar-tree">
+          <li><a class="sidebar-post" href="/blog/zh/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
+          <li><a class="sidebar-post" href="/blog/zh/storage-engines-comparison/"><span class="sidebar-num">02</span><span class="sidebar-post-title">六大存储内核对比与选型</span></a></li>
+          <li><a class="sidebar-post is-active" href="/blog/zh/pod-rollout-new-series/" aria-current="page"><span class="sidebar-num">03</span><span class="sidebar-post-title">Pod 重建与新增序列归因</span></a></li>
+        </ul>
+      </div>
+    </div>
+  </aside>
+
+  <main class="article-main" data-lang="zh">
+    <nav class="series-bar" aria-label="系列上下文">
+      <div class="series-crumbs">
+        <a href="/blog/zh/">博客</a>
+        <span class="sep">/</span>
+        <a href="/blog/zh/#storage-internals">存储内核深潜</a>
+        <span class="sep">/</span>
+        <span class="series-current">专题 03</span>
+      </div>
+    </nav>
+    <h1>Pod 滚动重建后，新增序列从哪里来</h1>
+    <p class="subtitle">副本数已经回到原位，活跃序列数却明显抬升。按窗口前基线把新增拆成纯换代、初始建新和标签重组三类结构变化，再结合按租户/产品的配额拒写定位来源。</p>
+    <p class="article-byline">2026-12-30 · 专题 03 · 约 16 分钟阅读 · 基数治理与高换代归因</p>
+
+    <div class="pr-status-bar" aria-label="证据与构建来源">
+      <span class="pr-pill is-primary"><span class="pr-pill-dot"></span>2026-12-30 · Hourwing 开发构建 <code>6ac49a7c</code> · 共享 Linux Kubernetes 集群受控窗口</span>
+      <span class="pr-pill is-source">源码基线：<a href="https://github.com/hourwing/hourwing/tree/ca64be744666e95ad04468c8447cd6a13915e445" target="_blank" rel="noopener noreferrer"><code>ca64be74</code></a>（与受测构建分列）</span>
+      <span class="pr-pill">单机公开报告（2026-12-20）：<a href="https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-20-w8-churn-governance.md" target="_blank" rel="noopener noreferrer"><code>e90f052f</code></a></span>
+    </div>
+
+    <details class="scope-disclosure" aria-label="阅读口径与证据分层说明">
+      <summary>
+        <span class="scope-summary-text">口径说明：2026-12-30 构建 6ac49a7c 共享集群 84 秒窗口与配额探针、源码基线 ca64be74 折叠卡、以及 2026-12-20 单机公开报告 e90f052f 三层证据严格分列，不外推未验证范围。</span>
+        <span class="scope-summary-cue"><span class="cue-closed">展开阅读说明</span><span class="cue-open">收起</span></span>
+      </summary>
+      <div class="scope-body">
+        <dl>
+          <dt>共享集群受控测试</dt>
+          <dd>文中 84 秒完整窗口拆账（基线 <code>110</code>、刷新 <code>10</code>、活跃增至 <code>215</code>，新增 <code>105 = 75 + 20 + 10</code>）与同组配额探针结果（超限请求两次返回 <code>429</code>、另一租户对照写入返回 <code>204</code>），均采集自 <strong>2026-12-30 Hourwing 开发构建 <code>6ac49a7c</code> 在共享 Linux Kubernetes 集群上的受控测试</strong>。仅反映本次受测窗口与探针行为，不外推长窗口治理开销，不代表干扰负载隔离专项或基数治理整项正式门禁通过。</dd>
+          <dt>公开单机报告</dt>
+          <dd>文中引用的 <code>2,500</code> 条序列归因对账来自 2026-12-20 已公开的单机双副本报告（<a href="https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-20-w8-churn-governance.md" target="_blank" rel="noopener noreferrer">docs/evidence/2026-12-20-w8-churn-governance.md</a>），仅覆盖该单机报告原口径。</dd>
+          <dt>源码与吞吐说明</dt>
+          <dd>折叠卡内的实现细节基于公开仓库固定提交 <a href="https://github.com/hourwing/hourwing/tree/ca64be744666e95ad04468c8447cd6a13915e445" target="_blank" rel="noopener noreferrer"><code>ca64be74</code></a> 只读核验，与受测构建 <code>6ac49a7c</code> 分列，不对两版本逐行等同性签字；未绑定拟发构建的历史单机吞吐百分比数字均不引用。</dd>
+        </dl>
+      </div>
+    </details>
+
+    <!-- Section 01 -->
+    <section id="s1">
+      <div class="kicker">01 · 凌晨告警情境示例</div>
+      <h2>副本数已经恢复，为什么活跃序列翻了一倍？</h2>
+      <p><span class="pr-scenario-tag">情境示例</span>设想这样一个常见的运维排查情境（非真实线上发布现场）：凌晨两点，一次 Kubernetes 滚动更新刚刚结束，运行中的 Pod 数量已经回到更新前的水平。可几分钟后，监控面板上的活跃序列数却从基线明显跳升，部分写入端开始收到 <code>HTTP 429</code>。</p>
+      <p>老 Pod 退出后，它们写出的序列并不会立刻从活跃计数里抹掉——在时序引擎里，最近两小时内收到过样本的序列仍算活跃。新 Pod 上线后，只要 <code>pod</code> 标签换了取值，哪怕指标名和其余静态标签完全相同，也会注册出一批新序列。新旧两代在同一活跃窗口内重叠，账面上的活跃总数就会显著抬升。</p>
+      <p>如果监控系统只返回一个孤零零的「活跃总数」或「新增总数」，值班工程师就很难从结构上分辨：这批新增究竟是既有指标上出现了新标签值、还是窗口前从未出现过的全新指标首次写入、抑或是已知标签值拼出了新组合。</p>
+
+      <div class="intuition">
+        <b>一句话直觉：</b>把不同结构来源的新增塞进同一个「总数」里，就像把几笔性质完全不同的变动合并成一条「总支出」——只看总数，你看不出结构到底哪里变了，也难以决定下一步该先查哪一条线索。
+      </div>
+
+      <div class="glossary" aria-label="一分钟名词小抄">
+        <div class="glossary-title">一分钟名词小抄 <span>正文读人话 · 源码进折叠卡</span></div>
+        <dl>
+          <dt>活跃序列（Active Series）</dt>
+          <dd>最近一段活跃窗口内收到过样本的独立「指标名 + 标签组合」。老实例退出后，它的旧序列在活跃窗口到期前仍会计入活跃数与配额占用。</dd>
+          <dt>换代（Churn）</dt>
+          <dd>指标在窗口前已有基线，新序列中至少有一个标签出现了基线未见过的新取值（或原本必填的标签消失）而产生的新增序列。</dd>
+          <dt>标签重组（Recombination）</dt>
+          <dd>指标在窗口前已有基线，新序列的每一个标签值在基线中都曾单独出现过，但它们组合成了窗口前未见过的新标签组合。</dd>
+          <dt>配额拒写（Quota Rejection）</dt>
+          <dd>按租户或产品设置的活跃序列上限与新增速率上限。越界时返回 <code>HTTP 429</code>，拒绝超出额度的写入批次。</dd>
+          <dt>本节点归因范围</dt>
+          <dd><code>429</code> 响应正文里的变化标签占比，仅统计实际拒写那台存储节点上主分片最近 15 分钟已确认的新增，与集群级 84 秒统计窗口分属不同口径。</dd>
+        </dl>
+      </div>
+
+      <p>排查入口本身也需要分层：除了<strong>按活跃数排序</strong>的榜单，还需要独立的<strong>按新增速率排序</strong>榜单。平时体量庞大的稳态产品往往排在活跃榜最前列，但最近窗口里可能一条新序列都没涨；真正出现突增的小产品如果不在活跃榜前 N 名里，仅靠在前端把活跃榜重新排序就会彻底漏掉。</p>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span><span>工程实现与源码核验细节 · 2 小时活跃窗口与独立双榜机制</span></span>
+          <span class="td-sum-hint">源码 · ca64be74</span>
+        </summary>
+        <div class="td-body">
+          <p class="pr-src-note">源码阅读基线：公开仓库固定提交 <a href="https://github.com/hourwing/hourwing/blob/ca64be744666e95ad04468c8447cd6a13915e445/engine/crates/hourwing-cluster/src/runtime/product/cardinality.rs" target="_blank" rel="noopener noreferrer"><code>ca64be74</code></a>（与本文受测构建 <code>6ac49a7c</code> 分列；本次审阅不对两版本逐行等同性签字）。</p>
+          <p><strong>活跃序列存活窗口：</strong>在 <a href="https://github.com/hourwing/hourwing/blob/ca64be744666e95ad04468c8447cd6a13915e445/engine/crates/hourwing-cluster/src/runtime/product/cardinality.rs" target="_blank" rel="noopener noreferrer"><code>cardinality.rs</code></a> 中，<code>ACTIVE_WINDOW_MS</code> 设为 <code>2 * 60 * 60 * 1000</code>（2 小时），过期时间按 <code>EXPIRY_BUCKET_MS = 60_000</code>（1 分钟桶）向上取整。老实例停止上报后，其序列在活跃计数与配额占用中最多保留约 2 小时。</p>
+          <p><strong>双榜独立排序截断：</strong>状态查询接口 <code>GET /api/v1/status/cardinality?window=15m&amp;limit=15</code>（以及产品隔离路径 <code>/r/{route_key}/api/v1/status/cardinality</code>）在服务端分别计算活跃榜（<code>top_tenants / top_products / top_metrics / top_labels</code>）与新增速率榜（对应的 <code>_by_rate</code> 数组），先各自排序再按 <code>limit</code>（上限 <code>MAX_GOVERNANCE_LIMIT = 100</code>）截断。支持窗口 60 秒至 3600 秒（默认 <code>DEFAULT_GOVERNANCE_WINDOW_SECS = 900</code>，即 15 分钟），速率分母取请求的窗口秒数。</p>
+        </div>
+      </details>
+    </section>
+
+    <!-- Section 02 -->
+    <section id="s2">
+      <div class="kicker">02 · 新增序列的三本账</div>
+      <h2>把 105 条新增序列按结构拆清：纯换代、初始建新、标签重组</h2>
+      <p>为了把「新增总数」拆出可核查的结构变化，<span class="hw-inline">Hourwing</span> 在统计窗口内对照「窗口前已有的基线取值」，把新增序列划入互不重叠的分类。下面数字来自 <strong>2026-12-30 Hourwing 开发构建 <code>6ac49a7c</code> 在共享 Linux Kubernetes 集群上的受控测试</strong>（一个 <strong>84 秒完整窗口</strong>）：</p>
+      <p>窗口开始前，基线活跃序列为 <strong>110</strong> 条；窗口内有 <strong>10</strong> 条既有序列收到刷新样本（不计入新增）；窗口结束时活跃序列增至 <strong>215</strong> 条，净新增 <strong>105</strong> 条。引擎相对窗口前基线，把这 <code>105</code> 条新增按结构变化严格拆成三类（百分比以 <code>105</code> 为分母）：</p>
+
+      <div class="pr-ledger-grid">
+        <div class="pr-ledger-card">
+          <div class="pr-ledger-head">
+            <span class="pr-ledger-name">纯换代（Pure Churn）</span>
+            <span class="pr-ledger-num">75 条</span>
+          </div>
+          <p>占新增的 <strong>71.4%</strong>。指标在窗口前已有基线，新增序列中至少有一个标签出现了基线未见过的新取值；窗口内取值不变的静态标签归因份额为 <strong>0%</strong>。</p>
+        </div>
+        <div class="pr-ledger-card is-init">
+          <div class="pr-ledger-head">
+            <span class="pr-ledger-name">初始建新（Initial New）</span>
+            <span class="pr-ledger-num">20 条</span>
+          </div>
+          <p>占新增的 <strong>19.0%</strong>。窗口前基线为空的指标首次出现所产生的序列，与已有基线的换代结构分开统计。</p>
+        </div>
+        <div class="pr-ledger-card is-recomb">
+          <div class="pr-ledger-head">
+            <span class="pr-ledger-name">标签重组（Recombination）</span>
+            <span class="pr-ledger-num">10 条</span>
+          </div>
+          <p>占新增的 <strong>9.5%</strong>。指标已有基线，新序列中单个标签的取值此前都已出现过，但拼出了窗口前未出现过的新组合。</p>
+        </div>
+      </div>
+
+      <div class="callout">
+        <strong>分类只描述结构变化，不直接替代业务因果判定</strong>
+        <p>上述三类仅刻画「相对窗口前基线的标签取值与组合变化」，并不自动等同于「正常发布」「新业务上线」或「事故」——具体业务原因仍需结合变更记录与采集配置核对。此外，如果窗口前基线因重启、刚迁主或预算受限而缺失，对应新增会被单独归入 <code>incomplete</code>（不完整），不会混进前三类。</p>
+      </div>
+
+      <figure class="pr-diagram" id="fig-three-ledgers">
+        <div class="pr-fig-head">
+          <span class="pr-fig-title">图 1 · 84 秒完整窗口内 105 条新增序列的结构拆解</span>
+          <span class="pr-fig-badge">2026-12-30 · 构建 6ac49a7c · 共享 Linux Kubernetes 集群受控测试</span>
+        </div>
+        <div class="pr-svg-wrap" tabindex="0" role="region" aria-label="105 条新增序列结构拆解示意图">
+          <svg viewBox="0 0 800 330" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="fig1-title">
+            <title id="fig1-title">2026-12-30 构建 6ac49a7c 共享 Linux Kubernetes 集群 84 秒完整窗口：基线 110、刷新 10 条既有序列、活跃增至 215，新增 105 条按相对基线结构拆分为纯换代 75、初始建新 20、标签重组 10；基线缺失时另列 incomplete</title>
+
+            <rect x="14" y="24" width="166" height="252" rx="10" fill="#ffffff" stroke="#cdd2cb" stroke-width="1.2"/>
+            <text x="97" y="54" text-anchor="middle" font-size="13" font-weight="650" fill="#616b66">窗口前基线</text>
+            <text x="97" y="96" text-anchor="middle" font-size="30" font-weight="700" fill="#1d2320">110</text>
+            <text x="97" y="118" text-anchor="middle" font-size="12.5" fill="#616b66">既有活跃序列</text>
+
+            <rect x="28" y="142" width="138" height="54" rx="7" fill="#f6f6f4" stroke="#e2e4df"/>
+            <text x="97" y="165" text-anchor="middle" font-size="12" font-weight="620" fill="#38403c">既有刷新：10 条</text>
+            <text x="97" y="184" text-anchor="middle" font-size="11" fill="#616b66">沿用旧标签 · 不算新增</text>
+
+            <rect x="28" y="208" width="138" height="52" rx="7" fill="#eef5f1" stroke="#c4dcd0"/>
+            <text x="97" y="230" text-anchor="middle" font-size="12" font-weight="640" fill="#104230">窗口末活跃：215</text>
+            <text x="97" y="248" text-anchor="middle" font-size="11" fill="#175c43">110 基线 + 105 新增</text>
+
+            <path d="M182 150 H214" stroke="#8c9590" stroke-width="1.8" fill="none"/>
+            <path d="M208 144 L216 150 L208 156" stroke="#8c9590" stroke-width="1.8" fill="none"/>
+
+            <rect x="220" y="68" width="132" height="164" rx="10" fill="#ffffff" stroke="#175c43" stroke-width="1.5"/>
+            <text x="286" y="98" text-anchor="middle" font-size="13" font-weight="650" fill="#175c43">84 秒净新增</text>
+            <text x="286" y="142" text-anchor="middle" font-size="32" font-weight="700" fill="#1d2320">+105</text>
+            <text x="286" y="166" text-anchor="middle" font-size="12" fill="#616b66">相对窗口前基线</text>
+            <text x="286" y="185" text-anchor="middle" font-size="12" fill="#616b66">按结构变化拆账</text>
+            <text x="286" y="214" text-anchor="middle" font-size="11.2" fill="#104230" font-weight="600">75 + 20 + 10 = 105</text>
+
+            <path d="M352 122 C376 122, 376 66, 398 66" stroke="#175c43" stroke-width="2" fill="none"/>
+            <path d="M352 150 H398" stroke="#875919" stroke-width="2" fill="none"/>
+            <path d="M352 178 C376 178, 376 238, 398 238" stroke="#355678" stroke-width="2" fill="none"/>
+
+            <rect x="402" y="22" width="384" height="82" rx="9" fill="#eef5f1" stroke="#c4dcd0" stroke-width="1.3"/>
+            <text x="420" y="48" font-size="14" font-weight="680" fill="#104230">1. 纯换代 · Pure Churn</text>
+            <text x="768" y="48" text-anchor="end" font-size="14.5" font-weight="700" fill="#175c43">75 条（71.4%）</text>
+            <rect x="420" y="59" width="348" height="8" rx="4" fill="#d9e8e0"/>
+            <rect x="420" y="59" width="248" height="8" rx="4" fill="#175c43"/>
+            <text x="420" y="90" font-size="12" fill="#38403c">已有基线的指标出现新标签值；未变化标签归因 0%</text>
+
+            <rect x="402" y="114" width="384" height="78" rx="9" fill="#faf6ec" stroke="#e7d9b8" stroke-width="1.3"/>
+            <text x="420" y="140" font-size="14" font-weight="680" fill="#5e3e10">2. 初始建新 · Initial New</text>
+            <text x="768" y="140" text-anchor="end" font-size="14.5" font-weight="700" fill="#875919">20 条（19.0%）</text>
+            <rect x="420" y="151" width="348" height="8" rx="4" fill="#efe4c9"/>
+            <rect x="420" y="151" width="66" height="8" rx="4" fill="#875919"/>
+            <text x="420" y="179" font-size="12" fill="#543a12">窗口前基线为空的首次出现序列，与换代分开统计</text>
+
+            <rect x="402" y="202" width="384" height="78" rx="9" fill="#f0f4f8" stroke="#ccd9e6" stroke-width="1.3"/>
+            <text x="420" y="228" font-size="14" font-weight="680" fill="#233d57">3. 标签重组 · Recombination</text>
+            <text x="768" y="228" text-anchor="end" font-size="14.5" font-weight="700" fill="#355678">10 条（9.5%）</text>
+            <rect x="420" y="239" width="348" height="8" rx="4" fill="#d9e3ee"/>
+            <rect x="420" y="239" width="34" height="8" rx="4" fill="#355678"/>
+            <text x="420" y="267" font-size="12" fill="#354a60">各单标签取值此前均已出现，但构成窗口前未见的新组合</text>
+
+            <text x="400" y="313" text-anchor="middle" font-size="11.5" fill="#616b66">注：百分比按 105 计算（四舍五入保留一位小数）；基线缺失时对应新增另列 incomplete，不并入上述三类</text>
+          </svg>
+        </div>
+        <figcaption>图 1 展示 2026-12-30 Hourwing 开发构建 <code>6ac49a7c</code> 在共享 Linux Kubernetes 集群 84 秒完整窗口内的受控测试拆账。三类划分仅反映相对基线的结构变化，不做业务因果定性；基线缺失时另列 <code>incomplete</code>。</figcaption>
+      </figure>
+
+      <p>作为更早的单机对照，已公开的 <strong>2026-12-20 单机双副本受控报告</strong>（<a href="https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-20-w8-churn-governance.md" target="_blank" rel="noopener noreferrer">固定提交 <code>e90f052f</code> 证据文档</a>）也记录过独立账本对账：在写入 <code>2,500</code> 条独立序列与 <code>200</code> 次既有序列刷新后，全部 <code>2,500</code> 条新增按各自实际变化的维度分别归因到 4 个变化标签（<code>pod</code> 占 72.16%、<code>shard</code> 占 12.00%、<code>instance</code> 占 11.84%、<code>error_code</code> 占 4.00%），而全程固定的 4 个静态标签（<code>cluster</code>、<code>env</code>、<code>region</code>、<code>service</code>）归因份额均为 <code>0.00%</code>。该公开报告仅覆盖当时的单机验证口径，不外推至跨机集群或本次分镜演示。</p>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span><span>工程实现与源码核验细节 · 守恒拆账规则与缺键（ABSENT）检测</span></span>
+          <span class="td-sum-hint">源码 · ca64be74</span>
+        </summary>
+        <div class="td-body">
+          <p class="pr-src-note">源码阅读基线：公开仓库固定提交 <a href="https://github.com/hourwing/hourwing/blob/ca64be744666e95ad04468c8447cd6a13915e445/engine/crates/hourwing-cluster/src/runtime/product/cardinality/governance.rs" target="_blank" rel="noopener noreferrer"><code>ca64be74</code> · <code>governance.rs</code></a>（与受测构建 <code>6ac49a7c</code> 分列；本次审阅不对两版本逐行等同性签字）。</p>
+          <p><strong>精确归因核心：</strong>在 <code>governance.rs → attribute_metric_exact</code> 中，单指标归因满足守恒关系 <code>attributed_churn + recombination + initial_new + incomplete == total_new</code>（并配有 <code>debug_assert_eq!</code> 检查）。代码摒弃了早期的 <code>D - 1</code> 经验权重，改为逐条把新序列的规范化标签字节值与跨主片合并后的窗口前基线 <code>B</code> 做集合比对：</p>
+          <ol>
+            <li><strong>基线缺失（<code>Incomplete</code>）</strong>：遇到重启、刚迁主、页预算溢出或跨节点缺席导致基线不完整时，整批新增记入 <code>incomplete</code>，不拿不完整基线猜测换代占比。</li>
+            <li><strong>已知空基线（<code>Initial</code>）</strong>：基线为空时归入 <code>initial_new</code>；<code>initial_distribution</code> 仅在出现多个不同取值的标签之间平分，单值常量标签不占份额。</li>
+            <li><strong>已有基线（<code>Established</code>）</strong>：若某条新序列至少有一个标签出现基线未见过的新值，记入 <code>attributed_churn</code>（多标签同时变化时通过 <code>distribute_proportional</code> 均摊并记录共变）；若某标签原本出现在 100% 基线序列上却在新序列中被省略，会被记为独立的 <code>ABSENT</code> 状态变化，区别于显式空字符串 <code>""</code>；若所有单标签值都在基线中见过、仅组合全新，则计入 <code>recombination</code>。</li>
+          </ol>
+        </div>
+      </details>
+    </section>
+
+    <!-- Section 03 -->
+    <section id="s3">
+      <div class="kicker">03 · 用估算换速度的取舍</div>
+      <h2>旁路统计的工程取舍：小基数存哈希，大基数转固定草图</h2>
+      <p>任何做过存储引擎的人都会追问：<strong>为了统计每个标签出现了多少个不同取值，会不会导致治理统计结构自己先把内存耗尽？</strong></p>
+      <p>如果为每个标签维护精确的字符串集合（HashSet），一旦上游把高基数随机标识打进标签，集合会迅速膨胀并推高内存与分配开销。<span class="hw-inline">Hourwing</span> 在这里做了三项明确的工程取舍：</p>
+      <ol>
+        <li><strong>既有活跃序列走常规更新路径</strong>：对已经存在的活跃序列只刷新样本和过期桶，不触发面向首次出现序列的新标签归因扫描。</li>
+        <li><strong>新序列按 1 分钟桶旁路记录，区分「32 个不同哈希阈值」与「256 B 寄存器容量」</strong>：每个标签桶在<strong>不同哈希数不超过 32 个</strong>时保存精确哈希；超过该阈值后切换为<strong>固定 256 字节寄存器容量</strong>的基数估算草图（HyperLogLog），跨时间桶和跨存储节点时按寄存器逐位取最大值合并。</li>
+        <li><strong>估算草图只做排查线索，硬配额另走独立计数账本</strong>：采用固定大小草图意味着高基数下的标签去重数是<strong>估算值</strong>，存在估算误差，因此<strong>不能</strong>用来核算剩余配额额度；活跃上限与新增速率拦截走独立的精确配额账本，不依赖草图估值。</li>
+      </ol>
+
+      <figure class="pr-diagram" id="fig-side-path">
+        <div class="pr-fig-head">
+          <span class="pr-fig-title">图 2 · 写入路径旁路统计与跨节点两轮汇总流图</span>
+          <span class="pr-fig-badge">机制示意 · 源码阅读基线 ca64be74</span>
+        </div>
+        <div class="pr-svg-wrap" tabindex="0" role="region" aria-label="写入路径旁路统计与两轮汇总流程图">
+          <svg viewBox="0 0 740 318" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="fig2-title">
+            <title id="fig2-title">写入样本分为既有序列更新与新序列旁路统计；新序列同时更新独立配额账本与 32 个不同哈希阈值转 256 B 寄存器草图的 1 分钟桶；查询汇总先取紧凑摘要，必要时再细化</title>
+
+            <rect x="14" y="96" width="118" height="106" rx="10" fill="#ffffff" stroke="#cdd2cb" stroke-width="1.3"/>
+            <text x="73" y="130" text-anchor="middle" font-size="13.5" font-weight="680" fill="#1d2320">Remote Write</text>
+            <text x="73" y="152" text-anchor="middle" font-size="12" fill="#616b66">样本写入入口</text>
+            <rect x="26" y="168" width="94" height="22" rx="5" fill="#f6f6f4" stroke="#e2e4df"/>
+            <text x="73" y="183" text-anchor="middle" font-size="11" fill="#38403c">先查是否已活跃</text>
+
+            <path d="M132 126 C158 126, 158 64, 186 64" stroke="#175c43" stroke-width="1.8" fill="none"/>
+            <path d="M180 59 L188 64 L180 69" stroke="#175c43" stroke-width="1.8" fill="none"/>
+
+            <path d="M132 174 C158 174, 158 214, 186 214" stroke="#355678" stroke-width="1.8" fill="none"/>
+            <path d="M180 209 L188 214 L180 219" stroke="#355678" stroke-width="1.8" fill="none"/>
+
+            <rect x="192" y="24" width="534" height="78" rx="10" fill="#eef5f1" stroke="#c4dcd0" stroke-width="1.3"/>
+            <text x="210" y="50" font-size="13.5" font-weight="680" fill="#104230">既有活跃序列路径（如窗口内 10 条既有刷新）</text>
+            <text x="210" y="74" font-size="12" fill="#38403c">命中活跃序列 → 直接更新样本与 2 小时过期桶，跳过新序列归因</text>
+            <rect x="614" y="42" width="96" height="40" rx="7" fill="#ffffff" stroke="#c4dcd0"/>
+            <text x="662" y="66" text-anchor="middle" font-size="12.5" font-weight="660" fill="#175c43">正常落盘</text>
+
+            <rect x="192" y="122" width="292" height="156" rx="10" fill="#ffffff" stroke="#355678" stroke-width="1.3"/>
+            <text x="210" y="148" font-size="13.5" font-weight="680" fill="#233d57">新序列旁路统计（首次出现时触发）</text>
+
+            <rect x="206" y="160" width="264" height="58" rx="7" fill="#f0f4f8" stroke="#ccd9e6"/>
+            <text x="218" y="180" font-size="12.1" font-weight="650" fill="#233d57">1 分钟滚动桶 · 有界估算草图</text>
+            <text x="218" y="197" font-size="11.2" fill="#354a60">≤32 个不同哈希精确存储 → 超阈值转 256 B 寄存器</text>
+            <text x="218" y="212" font-size="11" fill="#875919">高基数去重为估算值 · 仅作排查方向线索</text>
+
+            <rect x="206" y="226" width="264" height="40" rx="7" fill="#faf6ec" stroke="#e7d9b8"/>
+            <text x="218" y="244" font-size="12.1" font-weight="650" fill="#5e3e10">独立配额账本（精确计数）</text>
+            <text x="218" y="259" font-size="11.2" fill="#543a12">活跃上限与新增速率判决 · 不依赖草图估值</text>
+
+            <path d="M484 200 H518" stroke="#355678" stroke-width="1.8" fill="none"/>
+            <path d="M512 195 L520 200 L512 205" stroke="#355678" stroke-width="1.8" fill="none"/>
+
+            <rect x="524" y="122" width="202" height="156" rx="10" fill="#ffffff" stroke="#cdd2cb" stroke-width="1.3"/>
+            <text x="625" y="148" text-anchor="middle" font-size="13.5" font-weight="680" fill="#1d2320">查询时两轮紧凑汇总</text>
+            <rect x="538" y="160" width="174" height="48" rx="7" fill="#f6f6f4" stroke="#e2e4df"/>
+            <text x="625" y="180" text-anchor="middle" font-size="12" font-weight="620" fill="#38403c">第 1 轮：先取摘要</text>
+            <text x="625" y="198" text-anchor="middle" font-size="11.1" fill="#616b66">寄存器逐位取最大值合并</text>
+
+            <rect x="538" y="218" width="174" height="48" rx="7" fill="#f6f6f4" stroke="#e2e4df"/>
+            <text x="625" y="238" text-anchor="middle" font-size="12" font-weight="620" fill="#38403c">第 2 轮：必要时再细化</text>
+            <text x="625" y="256" text-anchor="middle" font-size="11.1" fill="#616b66">大基线用布隆过滤控帧长</text>
+
+            <text x="370" y="304" text-anchor="middle" font-size="11.4" fill="#616b66">注：治理模块受独立内存预算限制，超预算时标记 incomplete；该预算仅限治理模块，不能保证整个进程不 OOM</text>
+          </svg>
+        </div>
+        <figcaption>图 2 展示旁路统计与配额账本的分工。需要说明：治理模块的内存上限仅约束治理数据结构自身，不能保证整个存储进程在极端负载下不发生 OOM。</figcaption>
+      </figure>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span><span>工程实现与源码核验细节 · ValueSketch、治理预算与两轮紧凑 RPC 34</span></span>
+          <span class="td-sum-hint">源码 · ca64be74</span>
+        </summary>
+        <div class="td-body">
+          <p class="pr-src-note">源码阅读基线：公开仓库固定提交 <a href="https://github.com/hourwing/hourwing/blob/ca64be744666e95ad04468c8447cd6a13915e445/engine/crates/hourwing-cluster/src/runtime/product/cardinality/governance.rs" target="_blank" rel="noopener noreferrer"><code>ca64be74</code> · <code>governance.rs</code></a> 与 <a href="https://github.com/hourwing/hourwing/blob/ca64be744666e95ad04468c8447cd6a13915e445/engine/crates/hourwing-cluster/src/peer_rpc.rs" target="_blank" rel="noopener noreferrer"><code>peer_rpc.rs</code></a>（与受测构建 <code>6ac49a7c</code> 分列；本次审阅不对两版本逐行等同性签字）。</p>
+          <p><strong>草图数据结构与阈值常量（<code>governance.rs</code>）：</strong></p>
+          <ul>
+            <li><code>ValueSketch</code> 初始为 <code>Exact(Vec&lt;u64&gt;)</code>，<strong>不同哈希数阈值</strong>为 <code>EXACT_SKETCH_CAP = 32</code>；第 33 个不同哈希写入时转为 <code>Hll(Vec&lt;u8&gt;)</code>，<strong>寄存器容量</strong>固定为 <code>HLL_REGISTERS = 256</code>（256 字节寄存器数组）。在 <code>raw &lt;= 2.5 * m &amp;&amp; zeros &gt; 0</code> 时应用线性计数修正；跨桶与跨节点通过寄存器逐位取最大值合并。</li>
+            <li>滚动窗口由 <code>CHURN_BUCKET_MS = 60_000</code>（1 分钟桶）、最多 <code>MAX_CHURN_BUCKETS = 60</code> 构成。单条序列扫描优先使用栈内缓冲 <code>LabelScratch</code>（上限 <code>MAX_STACK_LABELS = 64</code>，超出后平滑转堆直至 <code>MAX_CONTRACT_LABELS = 512</code>）。</li>
+            <li><strong>治理模块自身预算上限：</strong><code>GOVERNANCE_PAGE_BYTES = 64 KiB</code>、单节点治理预算上限 <code>MAX_NODE_GOVERNANCE_BUDGET_BYTES = 256 MiB</code>、单产品治理预算上限 <code>MAX_PRODUCT_GOVERNANCE_BUDGET_BYTES = 96 MiB</code>、追踪标签名上限 <code>MAX_LABEL_NAMES = 4096</code>、模式上限 <code>MAX_SCHEMAS = 8192</code>。这些上限仅约束治理模块内存占用，<strong>不能保证整个存储进程不发生 OOM</strong>。</li>
+          </ul>
+          <p><strong>跨节点两轮紧凑汇总（<code>peer_rpc.rs</code> 方法 34 / <code>governance.rs</code>）：</strong>查询流程采用<strong>「先取摘要，必要时再细化」</strong>——第一轮经 <code>capture_compact_governance_read_only</code> 抓取紧凑摘要（其中 256 B 寄存器经 Base64 编码为 344 个字符），当跨主片需要进一步核对窗口前基线时，再由 <code>plan_compact_refinement</code> 与 <code>chunk_compact_refine_queries</code> 将第二轮细化请求分块控制在 64 KiB 帧上限以内。大基线场景下使用布隆过滤器（<code>COMPACT_BLOOM_MIN_BITS = 4096</code>、默认 <code>COMPACT_BLOOM_DEFAULT_BITS = 131_072</code> 即 16 KiB、哈希次数 <code>COMPACT_BLOOM_K = 7</code>），存在理论假阳性（可能把少数新取值判成基线已见过），但不会产生假阴性。</p>
+        </div>
+      </details>
+    </section>
+
+    <!-- Section 04 -->
+    <section id="s4">
+      <div class="kicker">04 · 配额拒写与范围边界</div>
+      <h2>触发配额拒写后：429 返回什么，哪些范围不能混为一谈？</h2>
+      <p>当租户或产品触及活跃序列上限或新增速率上限时，<span class="hw-inline">Hourwing</span> 会对超出额度的写入批次返回带诊断线索的 <code>HTTP 429</code>（配额拒写）。在 <strong>2026-12-30 Hourwing 开发构建 <code>6ac49a7c</code> 的共享 Linux Kubernetes 集群受控测试</strong>中：<strong>同组配额探针里，超限请求两次返回 <code>429</code>，另一租户的对照写入返回 <code>204</code></strong>。</p>
+      <p>需要把验证边界讲清楚：这组探针只验证了超限请求被配额拒写时，另一租户的对照写入返回了 <code>204</code>；它<strong>不是</strong>持续 84 秒的高并发压测，也不证明没有延迟影响，更<strong>不代表干扰负载隔离专项验证通过</strong>。</p>
+
+      <p>下面是一个<strong>虚构字段示意</strong>（仅用来展示 <code>429</code> 纯文本响应的字段排布，并非本次测试的实测回包原文；按字段换行便于阅读）：</p>
+
+      <pre class="pr-pre"><code>[虚构字段示意 · 非实测回包]
+quota exceeded for active_series (max_active_series=50)
+on product "acme:limited-active": observed 64 &gt; limit 50
+; attribution_scope=local_node(node-1, primary_tablets, window=15m, confirmed_15m=...)
+; top_metrics=[quota_active_metric(23)]
+; top_changing_labels=[pod(23 vals, ... confirmed_15m)]</code></pre>
+
+      <figure class="pr-diagram" id="fig-quota-probe">
+        <div class="pr-fig-head">
+          <span class="pr-fig-title">图 3 · 同组配额探针中的 429 配额拒写与对照租户 204</span>
+          <span class="pr-fig-badge">2026-12-30 · 构建 6ac49a7c · 共享 Linux Kubernetes 集群受控测试</span>
+        </div>
+        <div class="pr-svg-wrap" tabindex="0" role="region" aria-label="同组配额探针中超限请求两次返回 429 与另一租户对照写入返回 204 示意图">
+          <svg viewBox="0 0 740 304" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="fig3-title">
+            <title id="fig3-title">2026-12-30 构建 6ac49a7c 同组配额探针：超限请求两次返回 429 配额拒写，另一租户的对照写入返回 204；429 的 15 分钟本节点主片贡献范围与 84 秒集群统计窗口口径分开，不代表干扰负载隔离专项通过</title>
+
+            <rect x="14" y="18" width="712" height="114" rx="10" fill="#faf2f3" stroke="#e6ccd0" stroke-width="1.3"/>
+            <text x="30" y="42" font-size="13.5" font-weight="680" fill="#6f2d36">泳道 A · 超限租户探针请求（触及活跃序列 / 新增速率配额上限）</text>
+
+            <rect x="30" y="56" width="154" height="58" rx="8" fill="#ffffff" stroke="#e6ccd0"/>
+            <text x="107" y="80" text-anchor="middle" font-size="12.5" font-weight="650" fill="#1d2320">超限探针写入</text>
+            <text x="107" y="100" text-anchor="middle" font-size="11.4" fill="#616b66">申请后预计超出分片额</text>
+
+            <path d="M184 85 H222" stroke="#8b3f49" stroke-width="1.8" fill="none"/>
+            <path d="M216 80 L224 85 L216 90" stroke="#8b3f49" stroke-width="1.8" fill="none"/>
+
+            <rect x="228" y="56" width="188" height="58" rx="8" fill="#ffffff" stroke="#8b3f49" stroke-width="1.4"/>
+            <text x="322" y="80" text-anchor="middle" font-size="12.5" font-weight="680" fill="#8b3f49">精确账本执行配额拒写</text>
+            <text x="322" y="100" text-anchor="middle" font-size="11.4" fill="#6f2d36">被拒批次不计入已确认活跃数</text>
+
+            <path d="M416 85 H454" stroke="#8b3f49" stroke-width="1.8" fill="none"/>
+            <path d="M448 80 L456 85 L448 90" stroke="#8b3f49" stroke-width="1.8" fill="none"/>
+
+            <rect x="460" y="52" width="248" height="66" rx="8" fill="#8b3f49"/>
+            <text x="584" y="75" text-anchor="middle" font-size="13.2" font-weight="700" fill="#ffffff">超限请求两次返回 HTTP 429</text>
+            <text x="584" y="95" text-anchor="middle" font-size="11.2" fill="#fbecee">纯文本返回触发配额与变化标签线索</text>
+            <text x="584" y="110" text-anchor="middle" font-size="10.7" fill="#f3d4d8">贡献范围：本节点主片 15m（local_node）</text>
+
+            <line x1="28" y1="146" x2="712" y2="146" stroke="#cdd2cb" stroke-width="1.2" stroke-dasharray="5 4"/>
+            <rect x="252" y="135" width="236" height="22" rx="11" fill="#f6f6f4" stroke="#cdd2cb"/>
+            <text x="370" y="150" text-anchor="middle" font-size="11.3" font-weight="620" fill="#616b66">同组配额探针 · 租户配额独立判定</text>
+
+            <rect x="14" y="160" width="712" height="104" rx="10" fill="#eef5f1" stroke="#c4dcd0" stroke-width="1.3"/>
+            <text x="30" y="184" font-size="13.5" font-weight="680" fill="#104230">泳道 B · 另一租户对照写入（配额余量充足）</text>
+
+            <rect x="30" y="198" width="154" height="52" rx="8" fill="#ffffff" stroke="#c4dcd0"/>
+            <text x="107" y="220" text-anchor="middle" font-size="12.5" font-weight="650" fill="#1d2320">对照租户写入</text>
+            <text x="107" y="238" text-anchor="middle" font-size="11.4" fill="#616b66">未触及自身配额上限</text>
+
+            <path d="M184 224 H222" stroke="#175c43" stroke-width="1.8" fill="none"/>
+            <path d="M216 219 L224 224 L216 229" stroke="#175c43" stroke-width="1.8" fill="none"/>
+
+            <rect x="228" y="198" width="188" height="52" rx="8" fill="#ffffff" stroke="#175c43" stroke-width="1.3"/>
+            <text x="322" y="220" text-anchor="middle" font-size="12.5" font-weight="660" fill="#104230">独立配额通道判定</text>
+            <text x="322" y="238" text-anchor="middle" font-size="11.4" fill="#38403c">不与超限租户共用限额</text>
+
+            <path d="M416 224 H454" stroke="#175c43" stroke-width="1.8" fill="none"/>
+            <path d="M448 219 L456 224 L448 229" stroke="#175c43" stroke-width="1.8" fill="none"/>
+
+            <rect x="460" y="196" width="248" height="56" rx="8" fill="#175c43"/>
+            <text x="584" y="221" text-anchor="middle" font-size="13.2" font-weight="700" fill="#ffffff">对照写入返回 HTTP 204</text>
+            <text x="584" y="241" text-anchor="middle" font-size="11.2" fill="#dcf2e7">仅证探针对照结果 · 非长时压测</text>
+
+            <text x="370" y="290" text-anchor="middle" font-size="11.2" fill="#616b66">注：429 的 15 分钟本节点主片贡献口径与图 1 的 84 秒集群统计窗口分开；本图不代表干扰负载隔离专项通过</text>
+          </svg>
+        </div>
+        <figcaption>图 3 展示 2026-12-30 构建 <code>6ac49a7c</code> 共享 Linux Kubernetes 集群受控测试中的同组配额探针结果：超限请求两次返回 <code>429</code>，另一租户的对照写入返回 <code>204</code>。不外推延迟表现，也不代表干扰负载隔离专项通过。</figcaption>
+      </figure>
+
+      <div class="callout pr-warn">
+        <strong>读 429 与看集群统计时，必须把两个口径严格分开：</strong>
+        <ol>
+          <li><strong><code>429</code> 的 15 分钟本节点主片贡献范围 ≠ 84 秒集群统计窗口：</strong><code>429</code> 响应正文里只列出处理该次拒写的存储节点上「本节点主分片最近 15 分钟已确认的新增（<code>local_node</code>）」，并不汇总其他节点；而图 1 展示的 84 秒三本账来自跨节点汇总的集群状态统计窗口。</li>
+          <li><strong>集群配额按静态分片切分，版本 1 不动态借额：</strong>全局设定的产品/租户上限按可达逻辑分片权重分摊。热点分片先用完自身份额时，即使其余分片仍有余量，该分片上的写入仍会触发 <code>429</code>。</li>
+        </ol>
+      </div>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span><span>工程实现与源码核验细节 · 429 纯文本契约、分片静态切分与迁主零值边界</span></span>
+          <span class="td-sum-hint">源码 · ca64be74</span>
+        </summary>
+        <div class="td-body">
+          <p class="pr-src-note">源码阅读基线：公开仓库固定提交 <code>ca64be74</code>（<a href="https://github.com/hourwing/hourwing/blob/ca64be744666e95ad04468c8447cd6a13915e445/engine/crates/hourwing-cluster/src/http_server.rs" target="_blank" rel="noopener noreferrer"><code>http_server.rs</code></a>、<a href="https://github.com/hourwing/hourwing/blob/ca64be744666e95ad04468c8447cd6a13915e445/engine/crates/hourwing-cluster/src/runtime/product/cardinality/governance.rs" target="_blank" rel="noopener noreferrer"><code>governance.rs</code></a>、<a href="https://github.com/hourwing/hourwing/blob/ca64be744666e95ad04468c8447cd6a13915e445/engine/crates/hourwing-router/src/quota.rs" target="_blank" rel="noopener noreferrer"><code>quota.rs</code></a>、<a href="https://github.com/hourwing/hourwing/blob/ca64be744666e95ad04468c8447cd6a13915e445/engine/crates/hourwing-cluster/src/version.rs" target="_blank" rel="noopener noreferrer"><code>version.rs</code></a>；与受测构建 <code>6ac49a7c</code> 分列，本次审阅不对两版本逐行等同性签字）。</p>
+          <p><strong>Remote Write 429 响应形态：</strong>在 <code>http_server.rs</code> 写入路径中，配额拒写对应内部类别 <code>quota_exceeded</code>，经 <code>plain_reply</code> 以纯文本返回（非 JSON，不要按 JSON 字段解析 <code>top_metrics</code>）。<code>governance.rs → format_local_429_message</code> 显式拼出 <code>attribution_scope=local_node(node-X, primary_tablets, window=15m, confirmed_15m=...)</code>；当本节点尚无已确认新增时，可能仅返回本次被拒批次的 <code>rejected_batch_changing_labels</code>。</p>
+          <p><strong>静态分片预算与集群版本门控：</strong><code>quota.rs → allocate_cluster_shard_budgets</code> 按可达槽位权重切分活跃与突发额度，存储节点经 <code>cardinality.rs → resolve_shard_budget</code> 选用本分片额度。<code>version.rs</code> 当前 <code>FIRST_CLUSTER_VERSION = 1</code>，动态跨分片配额账本需要集群版本升级至 <code>2</code> 后启用。</p>
+          <p><strong>刚迁主时的零值边界：</strong>当主分片刚迁到新节点且尚未确认新写入时，<code>429</code> 正文可能出现 <code>confirmed_15m=0</code> 且无独立缺史标记；此时不能断定窗口内无换代，须回查状态接口的 <code>coverage.history_complete</code>、<code>coverage.baseline_complete</code> 与 <code>history_gap</code>。</p>
+        </div>
+      </details>
+    </section>
+
+    <!-- Section 05 -->
+    <section id="s5">
+      <div class="kicker">05 · 三家指定接口对照</div>
+      <h2>指定基数查询接口的统计范围对照</h2>
+      <p>下面仅对照三款主流开源时序系统各自的<strong>指定基数状态接口</strong>与 <span class="hw-inline">Hourwing</span> 候选状态接口在统计范围与返回字段上的差异，不下「整款产品缺失某项能力」的结论，也不作跨产品性能比较。</p>
+
+      <div class="pr-table-wrap" role="region" aria-label="四套系统指定基数接口统计范围对照表" tabindex="0">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">系统与指定接口</th>
+              <th scope="col">接口统计范围与字段口径</th>
+              <th scope="col">排查关注点与口径边界</th>
+              <th scope="col">官方来源</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">VictoriaMetrics<span class="pr-row-sub"><code>/api/v1/status/tsdb</code><br>（源码示例 <code>v1.158.0-cluster</code>；官网集群性能对照另用 <code>v1.159.0-cluster</code>）</span></th>
+              <td>
+                <ol class="pr-cell-ol">
+                  <li>经 <code>vmselect</code> 租户路径查询 <code>prometheus/api/v1/status/tsdb</code>。</li>
+                  <li>按指定日期（<code>date</code>）和可选 <code>match[]</code> 选择器统计存量基数榜单。</li>
+                </ol>
+              </td>
+              <td>
+                <ol class="pr-cell-ol">
+                  <li>该接口面向按日存量基数，口径绑定所选日期与筛选条件。</li>
+                  <li>与滑动分钟窗口的新增结构拆分（纯换代 / 初始 / 重组）属于不同统计维度。</li>
+                </ol>
+              </td>
+              <td><a href="https://docs.victoriametrics.com/victoriametrics/url-examples/#apiv1statustsdb" target="_blank" rel="noopener noreferrer">VictoriaMetrics 官方文档（/api/v1/status/tsdb）</a></td>
+            </tr>
+            <tr>
+              <th scope="row">Prometheus<span class="pr-row-sub"><code>/api/v1/status/tsdb</code><br>（单机 TSDB）</span></th>
+              <td>
+                <ol class="pr-cell-ol">
+                  <li>查询单机 TSDB 的 <code>/api/v1/status/tsdb</code> 接口。</li>
+                  <li>响应中包含同级字段 <code>headStats</code> 与 <code>seriesCountByMetricName</code> 等存量统计。</li>
+                </ol>
+              </td>
+              <td>
+                <ol class="pr-cell-ol">
+                  <li>该接口反映当前单个实例内存 Head 的存量分布。</li>
+                  <li>单看指标或标签存量计数时，窗口内未变化的静态标签也会随序列一并计入。</li>
+                </ol>
+              </td>
+              <td><a href="https://prometheus.io/docs/prometheus/latest/querying/api/#tsdb-stats" target="_blank" rel="noopener noreferrer">Prometheus 官方文档（TSDB Stats）</a></td>
+            </tr>
+            <tr>
+              <th scope="row">Grafana Mimir<span class="pr-row-sub"><code>/api/v1/cardinality/label_values</code><br>（多租户接口）</span></th>
+              <td>
+                <ol class="pr-cell-ol">
+                  <li>需开启基数分析并以授权租户访问，按指定 <code>label_names[]</code> 返回各标签值对应的序列数。</li>
+                  <li>参数 <code>count_method</code> 默认为 <code>inmemory</code>，同时支持切换为 <code>active</code>。</li>
+                </ol>
+              </td>
+              <td>
+                <ol class="pr-cell-ol">
+                  <li>该接口围绕指定标签值集合统计序列分布，口径取决于 <code>count_method</code>（<code>inmemory</code> 或 <code>active</code>）及租户范围。</li>
+                  <li>排查时间窗口内的新增结构变化时，需要额外结合时间线或变更信息交叉判断。</li>
+                </ol>
+              </td>
+              <td><a href="https://grafana.com/docs/mimir/latest/references/http-api/#label-values-cardinality" target="_blank" rel="noopener noreferrer">Grafana Mimir 官方文档（Label values cardinality）</a></td>
+            </tr>
+            <tr class="hw-row">
+              <th scope="row">Hourwing<span class="pr-row-sub"><code>/api/v1/status/cardinality</code><br>（开发构建 <code>6ac49a7c</code> / 源码基线 <code>ca64be74</code>）</span></th>
+              <td>
+                <ol class="pr-cell-ol">
+                  <li>提供全局与按产品隔离接口，独立输出活跃榜与滚动窗口新增速率榜。</li>
+                  <li>相对窗口前基线，把新增守恒拆为纯换代、初始建新、标签重组与 <code>incomplete</code>。</li>
+                </ol>
+              </td>
+              <td>
+                <ol class="pr-cell-ol">
+                  <li>高基数标签去重数为草图估算值；大基线细化用布隆过滤存在理论假阳性。</li>
+                  <li>集群版本 1 为静态分片配额切分；<code>429</code> 贡献者仅覆盖本节点主片 15 分钟口径，与集群查询窗口分开。</li>
+                </ol>
+              </td>
+              <td><a href="https://github.com/hourwing/hourwing/blob/ca64be744666e95ad04468c8447cd6a13915e445/engine/crates/hourwing-cluster/src/runtime/product/cardinality/governance.rs" target="_blank" rel="noopener noreferrer">Hourwing 源码基线 <code>ca64be74</code></a></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="pr-footnote">多模态架构旁注：在更远期的跨信号实体关联设想中，GreptimeDB 将指标、日志与链路追踪纳入统一 SQL 查询层的思路是值得参考的架构坐标；本文未将其放入上述三家时序接口对照主表，也未对其进行性能或实体语义对比。</p>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span><span>对照口径复核说明（仅比对指定接口统计范围，未运行跨产品性能对照）</span></span>
+          <span class="td-sum-hint">官方文档</span>
+        </summary>
+        <div class="td-body">
+          <ul>
+            <li><strong>VictoriaMetrics</strong>：源码参考固定标签 <code>v1.158.0-cluster</code> 的 <code>app/vmselect/prometheus/prometheus.go</code>（<code>TSDBStatusHandler</code>），与官网集群性能对照使用的 <code>v1.159.0-cluster</code> 明确区分；官方接口文档见 <a href="https://docs.victoriametrics.com/victoriametrics/url-examples/#apiv1statustsdb" target="_blank" rel="noopener noreferrer">docs.victoriametrics.com</a>。</li>
+            <li><strong>Prometheus</strong>：<code>/api/v1/status/tsdb</code> 响应顶层同级返回 <code>headStats</code> 与 <code>seriesCountByMetricName</code> 等字段，见 <a href="https://prometheus.io/docs/prometheus/latest/querying/api/#tsdb-stats" target="_blank" rel="noopener noreferrer">prometheus.io</a>。</li>
+            <li><strong>Grafana Mimir</strong>：<code>/api/v1/cardinality/label_values</code> 支持 <code>count_method</code>（默认 <code>inmemory</code>，可选 <code>active</code>），见 <a href="https://grafana.com/docs/mimir/latest/references/http-api/#label-values-cardinality" target="_blank" rel="noopener noreferrer">grafana.com</a>。</li>
+          </ul>
+          <p>各接口统计分母天然不同（按日存量、单机 Head、<code>inmemory</code>/<code>active</code> 标签值集合、滚动窗口新增拆账），仅作口径对照，不作性能或产品全貌排名。</p>
+        </div>
+      </details>
+    </section>
+
+    <!-- Section 06 -->
+    <section id="s6">
+      <div class="kicker">06 · 代价与未验证边界</div>
+      <h2>把边界摊在前面：当前取舍与未验证项</h2>
+      <p>为了在有限内存和写入预算内提供窗口级结构拆账与配额拒写，当前实现存在以下明确边界：</p>
+
+      <div class="pr-boundary-grid">
+        <div class="pr-b-card">
+          <h3>1. 草图估算误差与布隆假阳性</h3>
+          <p>标签来源榜的去重数在超过 32 个不同哈希后采用 256 B 寄存器草图估算，存在估算误差；大基线跨节点细化所用的布隆过滤器也有理论假阳性（可能将少数新取值判为基线已知）。因此去重估算只作排查线索，不用于配额核算。</p>
+        </div>
+        <div class="pr-b-card">
+          <h3>2. 429 局部范围与静态分片配额</h3>
+          <p><code>429</code> 响应正文仅覆盖拒写节点主分片最近 15 分钟已确认的新增（<code>local_node</code>），不等同于集群级窗口统计。同时，集群版本 1 按静态权重切分分片预算，不支持跨分片动态借额。</p>
+        </div>
+        <div class="pr-b-card">
+          <h3>3. 缺史标记与刚迁主零值边界</h3>
+          <p>重启、迁主、跨节点缺席或触发治理预算上限时，状态接口会将缺基线的新增单独记为 <code>incomplete</code>；但刚迁主且新主片尚无确认新增时，<code>429</code> 可能仅给出 <code>confirmed_15m=0</code> 而无独立缺史标记，须回查状态接口的覆盖字段。</p>
+        </div>
+        <div class="pr-b-card">
+          <h3>4. 未外推项与整进程内存边界</h3>
+          <p><code>256 MiB / 96 MiB</code> 仅约束治理模块预算，不能保证整个存储进程不 OOM。2026-12-30 构建 <code>6ac49a7c</code> 的 84 秒窗口与配额探针仅覆盖本次受测范围，不外推长窗口写入开销、不代表干扰负载隔离专项或整项门禁通过；未绑定拟发构建的历史吞吐百分比均已省略。</p>
+        </div>
+      </div>
+
+      <h3>今天能定位到标签结构变化，实体时间线仍在远期路线</h3>
+      <p>拆清纯换代、初始建新和标签重组之后，运维常会进一步追问：两批不同名称的 Pod 在事发时刻是否归属同一个 Deployment？仅凭扁平标签无法严谨确认归属，这需要引入带时间戳的外部拓扑归属历史。目前实体时间线关联以及原生日志、链路追踪接入同一时间线的设想，均属于后续路线图与设计探索，不在当前开发预览候选范围内。</p>
+
+      <blockquote class="pr-closing">
+        <strong>排障交接建议：</strong>遇到序列异常增长或配额拒写 <code>429</code> 时，把四项信息一并交接——触发的配额项、受影响的产品、集群窗口内纯换代 / 初始建新 / 标签重组 / <code>incomplete</code> 的拆分结果，以及状态接口里的历史覆盖是否完整，再结合发布与采集变更记录核对根因。
+      </blockquote>
+    </section>
+
+    <nav class="article-pager" aria-label="系列导航">
+      <div class="pager-primary">
+        <a class="pager-card" href="/blog/zh/storage-engines-comparison/">
+          <span class="pager-kicker">上一篇 · 同系列</span>
+          <span class="pager-title">← 专题 02 · 六大热门分布式时序与可观测数据库存储内核对比与选型</span>
+        </a>
+        <a class="pager-card" href="/blog/zh/#storage-internals">
+          <span class="pager-kicker">所属合集</span>
+          <span class="pager-title">返回存储内核深潜合集 →</span>
+        </a>
+      </div>
+      <a class="pager-companion" href="/blog/zh/building-hourwing-with-ai/">
+        <span class="pager-companion-label">另见 · 工程手记</span>
+        <span class="pager-companion-title">第 1 期 · 用 49 天和多代 AI 一起做一个分布式时序库</span>
+        <span class="pager-companion-arrow">→</span>
+      </a>
+    </nav>
+  </main>
+
+  <nav class="article-toc" aria-label="本文目录">
+    <p class="toc-heading">本文目录</p>
+    <small>导读</small>
+    <a href="#s1"><span>01</span>凌晨告警情境示例</a>
+    <a href="#s2"><span>02</span>新增序列的三本账</a>
+    <small>机制与边界</small>
+    <a href="#s3"><span>03</span>估算草图取舍</a>
+    <a href="#s4"><span>04</span>配额拒写与范围</a>
+    <small>对照与局限</small>
+    <a href="#s5"><span>05</span>指定接口对照</a>
+    <a href="#s6"><span>06</span>代价与未验证边界</a>
+  </nav>
+</div>
+
+<footer class="site-footer">
+  <a class="brand" href="/"><img src="/brand/hourwing-mark-light.svg" width="27" height="27" alt="">Hourwing</a>
+  <div id="site-filings" hidden>
+    <a data-filing="icp" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" lang="zh-CN">粤ICP备2026208134号-1</a>
+    <a data-filing="psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=44030002021539" target="_blank" rel="noopener noreferrer" lang="zh-CN"><img class="filing-icon" src="/brand/mps-beian.png" width="15" height="16" alt="" aria-hidden="true">粤公网安备44030002021539号</a>
+  </div>
+  <div class="footer-links">
+    <a href="https://github.com/hourwing/hourwing/blob/main/LICENSE">Apache 2.0</a>
+    <a href="https://github.com/hourwing/hourwing/tree/main/docs">文档</a>
+    <a href="https://github.com/hourwing/hourwing/issues">反馈问题</a>
+    <a href="https://github.com/hourwing/hourwing">GitHub</a>
+  </div>
+</footer>
+</body>
+</html>

@@ -434,6 +434,9 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.deepEqual(act({ pathname: "/blog/storage-engines-comparison/", search: "", hash: "#core-impl" }, "en", "zh"), { persist: null, redirect: "/blog/zh/storage-engines-comparison/#core-impl" });
   assert.deepEqual(act({ pathname: "/blog/storage-engines-comparison/", search: "?lang=zh", hash: "#six-systems" }, "en", null), { persist: "zh", redirect: "/blog/zh/storage-engines-comparison/#six-systems" });
   assert.deepEqual(act({ pathname: "/blog/zh/storage-engines-comparison/", search: "?lang=en", hash: "#decision" }, "zh", "zh"), { persist: "en", redirect: "/blog/storage-engines-comparison/#decision" });
+  assert.deepEqual(act({ pathname: "/blog/pod-rollout-new-series/", search: "", hash: "#s2" }, "en", "zh"), { persist: null, redirect: "/blog/zh/pod-rollout-new-series/#s2" });
+  assert.deepEqual(act({ pathname: "/blog/pod-rollout-new-series/", search: "?lang=zh", hash: "#s4" }, "en", null), { persist: "zh", redirect: "/blog/zh/pod-rollout-new-series/#s4" });
+  assert.deepEqual(act({ pathname: "/blog/zh/pod-rollout-new-series/", search: "?lang=en", hash: "#s5" }, "zh", "zh"), { persist: "en", redirect: "/blog/pod-rollout-new-series/#s5" });
   const cols = blogSandbox.getBlogCatalog("en").collections;
   assert.equal(blogSandbox.parseCollectionHash("", cols), null);
   assert.equal(blogSandbox.parseCollectionHash("#engineering-log", cols), "engineering-log");

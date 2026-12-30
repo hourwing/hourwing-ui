@@ -40,7 +40,7 @@
     <div class="mobile-blog-nav-body" data-blog-sidebar-slot>
       <div class="sidebar-section">
         <p class="sidebar-section-label">Overview</p>
-        <a class="sidebar-overview-link" href="/blog/"><span>All Posts</span><span class="sidebar-count">3</span></a>
+        <a class="sidebar-overview-link" href="/blog/"><span>All Posts</span><span class="sidebar-count">4</span></a>
       </div>
       <div class="sidebar-section">
         <p class="sidebar-section-label">Collections</p>
@@ -51,10 +51,11 @@
           </ul>
         </div>
         <div class="sidebar-group">
-          <a class="sidebar-collection" href="/blog/#storage-internals"><span>Storage Internals</span><span class="sidebar-count">2</span></a>
+          <a class="sidebar-collection" href="/blog/#storage-internals"><span>Storage Internals</span><span class="sidebar-count">3</span></a>
           <ul class="sidebar-tree">
             <li><a class="sidebar-post" href="/blog/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">Why Churn Blows Up Memory</span></a></li>
             <li><a class="sidebar-post" href="/blog/storage-engines-comparison/"><span class="sidebar-num">02</span><span class="sidebar-post-title">6 Storage Engines Compared</span></a></li>
+            <li><a class="sidebar-post" href="/blog/pod-rollout-new-series/"><span class="sidebar-num">03</span><span class="sidebar-post-title">Pod Rollout &amp; New Series</span></a></li>
           </ul>
         </div>
       </div>
@@ -64,7 +65,7 @@
   <aside class="blog-sidebar" aria-label="Blog navigation" data-blog-sidebar-slot>
     <div class="sidebar-section">
       <p class="sidebar-section-label">Overview</p>
-      <a class="sidebar-overview-link" href="/blog/"><span>All Posts</span><span class="sidebar-count">3</span></a>
+      <a class="sidebar-overview-link" href="/blog/"><span>All Posts</span><span class="sidebar-count">4</span></a>
     </div>
     <div class="sidebar-section">
       <p class="sidebar-section-label">Collections</p>
@@ -75,10 +76,11 @@
         </ul>
       </div>
       <div class="sidebar-group">
-        <a class="sidebar-collection" href="/blog/#storage-internals"><span>Storage Internals</span><span class="sidebar-count">2</span></a>
+        <a class="sidebar-collection" href="/blog/#storage-internals"><span>Storage Internals</span><span class="sidebar-count">3</span></a>
         <ul class="sidebar-tree">
           <li><a class="sidebar-post" href="/blog/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">Why Churn Blows Up Memory</span></a></li>
           <li><a class="sidebar-post" href="/blog/storage-engines-comparison/"><span class="sidebar-num">02</span><span class="sidebar-post-title">6 Storage Engines Compared</span></a></li>
+          <li><a class="sidebar-post" href="/blog/pod-rollout-new-series/"><span class="sidebar-num">03</span><span class="sidebar-post-title">Pod Rollout &amp; New Series</span></a></li>
         </ul>
       </div>
     </div>
@@ -564,14 +566,14 @@
           <p>Comparing VictoriaMetrics, InfluxDB 3, GreptimeDB, ClickHouse, Elasticsearch, and Hourwing across write-time mapping vs. columnar scans, index pruning, object-storage tiering, and explicit engineering boundaries.</p>
         </article>
         <article class="track-card">
-          <div class="track-meta">Deep Dive #03 · Coming soon · In revision</div>
-          <h3>03 · Fresh Alerts and Strong Durability Under Churn</h3>
-          <p>Low-latency alert evaluation under continuous series churn, storage-side aggregation pushdown alongside RF=2 synchronous WAL durability, and what slow-disk failover costs. (W3 and slow-disk recovery passed single-host RC2 independent acceptance; the draft is being revised to current boundaries.)</p>
+          <div class="track-meta">Deep Dive #03 · Published · Shared-cluster 84s window</div>
+          <h3><a href="/blog/pod-rollout-new-series/">03 · Where Do New Series Come From After a Pod Rollout?</a></h3>
+          <p>Splitting windowed series additions into pure churn, initial creation, and label recombination, paired with bounded side-path sketches and HTTP 429 quota rejections, keeping tested scopes and limits explicit.</p>
         </article>
         <article class="track-card">
           <div class="track-meta">Deep Dive #04 · Coming soon · In revision</div>
-          <h3>04 · Cardinality Governance and an Entity-Centric Roadmap</h3>
-          <p>Starting from today’s churn attribution and quota enforcement, then sketching longer-term ideas for entity-level churn governance, with a clear line between verified features and post-v1.0 direction.</p>
+          <h3>04 · Fresh Alerts and Strong Durability Under Churn</h3>
+          <p>Low-latency alert evaluation under continuous series churn, storage-side aggregation pushdown alongside RF=2 synchronous WAL durability, and what slow-disk failover costs. (W3 and slow-disk recovery passed single-host RC2 independent acceptance; the draft is being revised to current boundaries.)</p>
         </article>
       </div>
 

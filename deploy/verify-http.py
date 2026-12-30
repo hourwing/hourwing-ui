@@ -104,7 +104,11 @@ BLOG_POST02_ROUTES = {
     "/blog/storage-engines-comparison/": "blog/storage-engines-comparison/index.html",
     "/blog/zh/storage-engines-comparison/": "blog/zh/storage-engines-comparison/index.html",
 }
-BLOG_ROUTES = {**BLOG_CORE_ROUTES, **BLOG_POST00_ROUTES, **BLOG_POST02_ROUTES}
+BLOG_POST03_ROUTES = {
+    "/blog/pod-rollout-new-series/": "blog/pod-rollout-new-series/index.html",
+    "/blog/zh/pod-rollout-new-series/": "blog/zh/pod-rollout-new-series/index.html",
+}
+BLOG_ROUTES = {**BLOG_CORE_ROUTES, **BLOG_POST00_ROUTES, **BLOG_POST02_ROUTES, **BLOG_POST03_ROUTES}
 ROADMAP_CORE_ROUTES = {
     "/roadmap/": "roadmap/index.html",
     "/roadmap/roadmap.css": "roadmap/roadmap.css",
@@ -147,6 +151,7 @@ def verify_static(http):
             "/blog/building-hourwing-with-ai", "/blog/zh/building-hourwing-with-ai",
             "/blog/churn-memory", "/blog/zh/churn-memory",
             "/blog/storage-engines-comparison", "/blog/zh/storage-engines-comparison",
+            "/blog/pod-rollout-new-series", "/blog/zh/pod-rollout-new-series",
         ):
             redirect(http, short, short + "/", 308)
             redirect(http, short + "?lang=zh", short + "/?lang=zh", 308)
@@ -451,6 +456,8 @@ def verify_rollback_routes(release, http, legacy_proxy, has_bench=True):
             files.update(BLOG_POST00_ROUTES)
         if b'/blog/storage-engines-comparison/' in blog_index:
             files.update(BLOG_POST02_ROUTES)
+        if b'/blog/pod-rollout-new-series/' in blog_index:
+            files.update(BLOG_POST03_ROUTES)
     if (release / "roadmap/index.html").is_file():
         files.update(ROADMAP_CORE_ROUTES)
         if (release / "roadmap/data.json").is_file():

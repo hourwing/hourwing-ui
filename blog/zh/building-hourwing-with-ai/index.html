@@ -40,7 +40,7 @@
     <div class="mobile-blog-nav-body" data-blog-sidebar-slot>
       <div class="sidebar-section">
         <p class="sidebar-section-label">总览</p>
-        <a class="sidebar-overview-link" href="/blog/zh/"><span>全部文章</span><span class="sidebar-count">3</span></a>
+        <a class="sidebar-overview-link" href="/blog/zh/"><span>全部文章</span><span class="sidebar-count">4</span></a>
       </div>
       <div class="sidebar-section">
         <p class="sidebar-section-label">专题合集</p>
@@ -51,10 +51,11 @@
           </ul>
         </div>
         <div class="sidebar-group">
-          <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">2</span></a>
+          <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">3</span></a>
           <ul class="sidebar-tree">
             <li><a class="sidebar-post" href="/blog/zh/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
             <li><a class="sidebar-post" href="/blog/zh/storage-engines-comparison/"><span class="sidebar-num">02</span><span class="sidebar-post-title">六大存储内核对比与选型</span></a></li>
+            <li><a class="sidebar-post" href="/blog/zh/pod-rollout-new-series/"><span class="sidebar-num">03</span><span class="sidebar-post-title">Pod 重建与新增序列归因</span></a></li>
           </ul>
         </div>
       </div>
@@ -64,7 +65,7 @@
   <aside class="blog-sidebar" aria-label="博客导航" data-blog-sidebar-slot>
     <div class="sidebar-section">
       <p class="sidebar-section-label">总览</p>
-      <a class="sidebar-overview-link" href="/blog/zh/"><span>全部文章</span><span class="sidebar-count">3</span></a>
+      <a class="sidebar-overview-link" href="/blog/zh/"><span>全部文章</span><span class="sidebar-count">4</span></a>
     </div>
     <div class="sidebar-section">
       <p class="sidebar-section-label">专题合集</p>
@@ -75,10 +76,11 @@
         </ul>
       </div>
       <div class="sidebar-group">
-        <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">2</span></a>
+        <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">3</span></a>
         <ul class="sidebar-tree">
           <li><a class="sidebar-post" href="/blog/zh/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
           <li><a class="sidebar-post" href="/blog/zh/storage-engines-comparison/"><span class="sidebar-num">02</span><span class="sidebar-post-title">六大存储内核对比与选型</span></a></li>
+          <li><a class="sidebar-post" href="/blog/zh/pod-rollout-new-series/"><span class="sidebar-num">03</span><span class="sidebar-post-title">Pod 重建与新增序列归因</span></a></li>
         </ul>
       </div>
     </div>
@@ -561,14 +563,14 @@
           <p>横向拆透 VictoriaMetrics、InfluxDB 3、GreptimeDB、ClickHouse、Elasticsearch 与 Hourwing 的底层结构、索引剪枝、对象存储冷热分工与工程取舍。</p>
         </article>
         <article class="track-card">
-          <div class="track-meta">技术深潜 · 03（整理修订中 · 即将发布）</div>
-          <h3>03 · 分布式下推、强持久与告警新鲜度</h3>
-          <p>拆解高频换代下的实时告警链路，以及两副本 WAL 强持久与慢盘迁主的代价（W3 与慢盘恢复已通过单机 RC2 独立验收，正按最新边界修订）。</p>
+          <div class="track-meta">技术深潜 · 03（已发布 · 共享集群 84s 窗口）</div>
+          <h3><a href="/blog/zh/pod-rollout-new-series/">03 · Pod 滚动重建后，新增序列从哪里来</a></h3>
+          <p>按窗口前基线把新增拆成纯换代、初始建新和标签重组三类结构变化，拆解有界旁路估算草图、HTTP 429 配额拒写与统计范围边界。</p>
         </article>
         <article class="track-card">
           <div class="track-meta">技术深潜 · 04（整理修订中 · 即将发布）</div>
-          <h3>04 · 用实体身份治理 Churn</h3>
-          <p>从当前的基数归因与配额限流说起，聊一聊长期用实体身份治理 Churn 的想法，并明确区分已验证功能和 v1.0 之后的远期方向。</p>
+          <h3>04 · 分布式下推、强持久与告警新鲜度</h3>
+          <p>拆解高频换代下的实时告警链路，以及两副本 WAL 强持久与慢盘迁主的代价（W3 与慢盘恢复已通过单机 RC2 独立验收，正按最新边界修订）。</p>
         </article>
       </div>
 

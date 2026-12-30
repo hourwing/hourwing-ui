@@ -28,6 +28,8 @@ const assets = new Map([
   ['/blog/churn-memory/', 'blog/churn-memory/index.html'], ['/blog/zh/churn-memory/', 'blog/zh/churn-memory/index.html'],
   ['/blog/storage-engines-comparison/', 'blog/storage-engines-comparison/index.html'],
   ['/blog/zh/storage-engines-comparison/', 'blog/zh/storage-engines-comparison/index.html'],
+  ['/blog/pod-rollout-new-series/', 'blog/pod-rollout-new-series/index.html'],
+  ['/blog/zh/pod-rollout-new-series/', 'blog/zh/pod-rollout-new-series/index.html'],
   ['/blog/blog.css', 'blog/blog.css'], ['/blog/blog.js', 'blog/blog.js'],
   ['/roadmap/', 'roadmap/index.html'], ['/roadmap/roadmap.css', 'roadmap/roadmap.css'],
   ['/roadmap/roadmap.js', 'roadmap/roadmap.js'], ['/roadmap/data.json', 'roadmap/data.json'],
@@ -351,12 +353,13 @@ try {
     const feed = await page.locator('main.blog-feed').boundingBox();
     assert.ok(sb && feed && sb.x + sb.width <= feed.x, 'Sidebar and feed must not overlap on desktop');
   }
-  assert.equal(await page.locator('.entry-row:not([hidden])').count(), 3);
-  assert.equal(await page.locator('.planned-row:not([hidden])').count(), 3);
+  assert.equal(await page.locator('.entry-row:not([hidden])').count(), 4);
+  assert.equal(await page.locator('.planned-row:not([hidden])').count(), 2);
   assert.equal(await page.locator('.entry-row[data-collection="engineering-log"] a.post-cta[href="/blog/building-hourwing-with-ai/"]').count(), 1);
   assert.equal(await page.locator('.entry-row[data-collection="storage-internals"] a.post-cta[href="/blog/churn-memory/"]').count(), 1);
   assert.equal(await page.locator('.entry-row[data-collection="storage-internals"] a.post-cta[href="/blog/storage-engines-comparison/"]').count(), 1);
-  assert.deepEqual(await page.locator('.entry-row .entry-readtime').allTextContents(), ['22 min read', '18 min read', '40 min read']);
+  assert.equal(await page.locator('.entry-row[data-collection="storage-internals"] a.post-cta[href="/blog/pod-rollout-new-series/"]').count(), 1);
+  assert.deepEqual(await page.locator('.entry-row .entry-readtime').allTextContents(), ['16 min read', '22 min read', '18 min read', '40 min read']);
   // Test interactive collection filtering on EN /blog/
   await page.locator('aside.blog-sidebar button[data-filter-collection="engineering-log"]').click();
   assert.equal(new URL(page.url()).hash, '#engineering-log');
@@ -369,29 +372,29 @@ try {
   await page.locator('aside.blog-sidebar button[data-filter-collection="storage-internals"]').click();
   assert.equal(new URL(page.url()).hash, '#storage-internals');
   assert.equal(await page.locator('#blog-feed-title').textContent(), 'Storage Internals');
-  assert.equal(await page.locator('.entry-row:not([hidden])').count(), 2);
-  assert.equal(await page.locator('.planned-row:not([hidden])').count(), 2);
+  assert.equal(await page.locator('.entry-row:not([hidden])').count(), 3);
+  assert.equal(await page.locator('.planned-row:not([hidden])').count(), 1);
   await page.locator('aside.blog-sidebar button[data-filter-collection="all"]').click();
   assert.equal(new URL(page.url()).hash, '');
   assert.equal(await page.locator('#blog-feed-title').textContent(), 'Engineering Blog');
   assert.ok(await page.locator('#blog-filter-strip').isHidden());
-  assert.equal(await page.locator('.entry-row:not([hidden])').count(), 3);
-  assert.equal(await page.locator('.planned-row:not([hidden])').count(), 3);
+  assert.equal(await page.locator('.entry-row:not([hidden])').count(), 4);
+  assert.equal(await page.locator('.planned-row:not([hidden])').count(), 2);
   // Verify direct #engineering-log hash deep link
   await page.goto(origin + '/blog/#engineering-log');
   await page.locator('.entry-row[data-collection="engineering-log"]').waitFor();
   assert.equal(await page.locator('#blog-feed-title').textContent(), 'Engineering Log');
   assert.equal(await page.locator('.entry-row:not([hidden])').count(), 1);
   await page.locator('#blog-filter-reset').click();
-  assert.equal(await page.locator('.entry-row:not([hidden])').count(), 3);
+  assert.equal(await page.locator('.entry-row:not([hidden])').count(), 4);
   // Collection pills in entry metadata double as filter links
   await page.locator('.entry-row[data-collection="storage-internals"] a.entry-collection-pill').first().click();
   await page.waitForURL(origin + '/blog/#storage-internals');
   await page.locator('#blog-filter-strip:not([hidden])').waitFor();
-  assert.equal(await page.locator('.entry-row:not([hidden])').count(), 2);
+  assert.equal(await page.locator('.entry-row:not([hidden])').count(), 3);
   assert.equal(await page.locator('#blog-feed-title').textContent(), 'Storage Internals');
   await page.locator('#blog-filter-reset').click();
-  assert.equal(await page.locator('.entry-row:not([hidden])').count(), 3);
+  assert.equal(await page.locator('.entry-row:not([hidden])').count(), 4);
 
   // Verify Issue #01 bilingual engineering log, 3-column shell, left sidebar highlight, breadcrumb, pager, & Figure 3 tabs
   await page.locator('.entry-row[data-collection="engineering-log"] a.post-cta[href="/blog/building-hourwing-with-ai/"]').click();
@@ -445,24 +448,25 @@ try {
   assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicZhNavPaths);
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
   // Test interactive collection filtering on ZH /blog/zh/
-  assert.equal(await page.locator('.entry-row:not([hidden])').count(), 3);
+  assert.equal(await page.locator('.entry-row:not([hidden])').count(), 4);
   await page.locator('aside.blog-sidebar button[data-filter-collection="engineering-log"]').click();
   assert.equal(await page.locator('#blog-feed-title').textContent(), '工程手记');
   assert.match(await page.locator('#blog-filter-label').textContent(), /^当前筛选：.*工程手记.*1 篇$/);
   assert.equal((await page.locator('#blog-filter-reset').textContent()).trim().startsWith('显示全部'), true);
-  assert.deepEqual(await page.locator('.entry-row .entry-readtime').allTextContents(), ['约 22 分钟阅读', '约 18 分钟阅读', '约 40 分钟阅读']);
+  assert.deepEqual(await page.locator('.entry-row .entry-readtime').allTextContents(), ['约 16 分钟阅读', '约 22 分钟阅读', '约 18 分钟阅读', '约 40 分钟阅读']);
   assert.equal(await page.locator('.entry-row:not([hidden])').count(), 1);
   assert.equal(await page.locator('.planned-row:not([hidden])').count(), 1);
   await page.locator('aside.blog-sidebar button[data-filter-collection="storage-internals"]').click();
   assert.equal(await page.locator('#blog-feed-title').textContent(), '存储内核深潜');
-  assert.equal(await page.locator('.entry-row:not([hidden])').count(), 2);
-  assert.equal(await page.locator('.planned-row:not([hidden])').count(), 2);
+  assert.equal(await page.locator('.entry-row:not([hidden])').count(), 3);
+  assert.equal(await page.locator('.planned-row:not([hidden])').count(), 1);
   await page.locator('aside.blog-sidebar button[data-filter-collection="all"]').click();
   assert.equal(await page.locator('#blog-feed-title').textContent(), '工程博客');
-  assert.equal(await page.locator('.entry-row:not([hidden])').count(), 3);
+  assert.equal(await page.locator('.entry-row:not([hidden])').count(), 4);
   assert.equal(await page.locator('.entry-row[data-collection="engineering-log"] a.post-cta[href="/blog/zh/building-hourwing-with-ai/"]').count(), 1);
   assert.equal(await page.locator('.entry-row[data-collection="storage-internals"] a.post-cta[href="/blog/zh/churn-memory/"]').count(), 1);
   assert.equal(await page.locator('.entry-row[data-collection="storage-internals"] a.post-cta[href="/blog/zh/storage-engines-comparison/"]').count(), 1);
+  assert.equal(await page.locator('.entry-row[data-collection="storage-internals"] a.post-cta[href="/blog/zh/pod-rollout-new-series/"]').count(), 1);
   await page.locator('.entry-row[data-collection="storage-internals"] a.post-cta[href="/blog/zh/churn-memory/"]').click();
   await page.waitForURL(origin + '/blog/zh/churn-memory/');
   await page.locator('#vis-bars .bar-row').first().waitFor();
@@ -494,11 +498,12 @@ try {
     '/blog/storage-engines-comparison/');
   assert.deepEqual(
     await page.locator('aside.blog-sidebar [data-sidebar-collection="storage-internals"] .sidebar-num').allTextContents(),
-    ['01', '02']
+    ['01', '02', '03']
   );
   assert.equal(await page.locator('.series-current').textContent(), 'Deep Dive #02');
   assert.equal(await page.locator('.article-pager .pager-card.is-upcoming').count(), 0);
   assert.equal(await page.locator('.article-pager a.pager-card[href="/blog/churn-memory/"]').count(), 1);
+  assert.equal(await page.locator('.article-pager a.pager-card[href="/blog/pod-rollout-new-series/"]').count(), 1);
   for (const pane of ['col', 'es', 'ts']) {
     await page.locator(`#streams .viz-tabs button[data-pane="${pane}"]`).click();
     assert.ok(await page.locator(`#streams .viz-pane[data-pane="${pane}"]`).isVisible());
@@ -523,16 +528,39 @@ try {
     '/blog/zh/storage-engines-comparison/');
   assert.deepEqual(
     await page.locator('aside.blog-sidebar [data-sidebar-collection="storage-internals"] .sidebar-num').allTextContents(),
-    ['01', '02']
+    ['01', '02', '03']
   );
   assert.equal(await page.locator('.series-current').textContent(), '专题 02');
   assert.equal(await page.locator('.article-pager a.pager-card[href="/blog/zh/churn-memory/"]').count(), 1);
+  assert.equal(await page.locator('.article-pager a.pager-card[href="/blog/zh/pod-rollout-new-series/"]').count(), 1);
   await page.locator('#sim-next').click();
   await page.locator('#sim-next').click();
   assert.equal(await page.locator('#pruning-sim .dblock.read').count(), 2);
+  // Navigate to Deep Dive #03 via pager & verify EN<->ZH sync, 3 SVGs, and 5 foldouts
+  await page.locator('.article-pager a.pager-card[href="/blog/zh/pod-rollout-new-series/"]').click();
+  await page.waitForURL(origin + '/blog/zh/pod-rollout-new-series/');
+  await page.locator('#fig-three-ledgers svg').waitFor();
+  assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
+  assert.equal(await page.locator('.series-current').textContent(), '专题 03');
+  assert.equal(await page.locator('aside.blog-sidebar a.sidebar-post.is-active[aria-current="page"]').getAttribute('href'),
+    '/blog/zh/pod-rollout-new-series/');
+  assert.equal(await page.locator('.article-pager a.pager-card[href="/blog/zh/storage-engines-comparison/"]').count(), 1);
+  assert.equal(await page.locator('figure.pr-diagram svg').count(), 3);
+  assert.equal(await page.locator('details.tech-detail').count(), 5);
+  await page.locator('details.tech-detail summary').first().click();
+  assert.equal(await page.locator('details.tech-detail').first().evaluate(el => el.open), true);
   await page.locator('.tools .lang-btn').click();
-  await page.waitForURL(origin + '/blog/storage-engines-comparison/');
-  await page.locator('#pruning-sim .dblock').first().waitFor();
+  await page.waitForURL(origin + '/blog/pod-rollout-new-series/');
+  await page.locator('#fig-three-ledgers svg').waitFor();
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  assert.equal(await page.locator('.series-current').textContent(), 'Deep Dive #03');
+  assert.equal(await page.locator('aside.blog-sidebar a.sidebar-post.is-active[aria-current="page"]').getAttribute('href'),
+    '/blog/pod-rollout-new-series/');
+  assert.equal(await page.locator('.article-pager a.pager-card[href="/blog/storage-engines-comparison/"]').count(), 1);
+  assert.equal(await page.locator('figure.pr-diagram svg').count(), 3);
+  assert.equal(await page.locator('details.tech-detail').count(), 5);
+  await page.locator('details.tech-detail summary').first().click();
+  assert.equal(await page.locator('details.tech-detail').first().evaluate(el => el.open), true);
   // Clicking another article in left sidebar on EN preserves EN
   await page.locator('aside.blog-sidebar a.sidebar-post[href="/blog/building-hourwing-with-ai/"]').click();
   await page.waitForURL(origin + '/blog/building-hourwing-with-ai/');
@@ -576,6 +604,8 @@ try {
     { path: '/blog/zh/churn-memory/', ready: '#vis-bars .bar-row', outer: '.article-shell', kind: 'article' },
     { path: '/blog/storage-engines-comparison/', ready: '#pruning-sim .dblock', outer: '.article-shell', kind: 'article' },
     { path: '/blog/zh/storage-engines-comparison/', ready: '#pruning-sim .dblock', outer: '.article-shell', kind: 'article' },
+    { path: '/blog/pod-rollout-new-series/', ready: '#fig-three-ledgers svg', outer: '.article-shell', kind: 'article' },
+    { path: '/blog/zh/pod-rollout-new-series/', ready: '#fig-three-ledgers svg', outer: '.article-shell', kind: 'article' },
   ];
   let refHeader = null;
   let refBrandLeft = null;

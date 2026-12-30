@@ -39,13 +39,13 @@
     <div class="mobile-blog-nav-body" data-blog-sidebar-slot>
       <div class="sidebar-section">
         <p class="sidebar-section-label">总览</p>
-        <a class="sidebar-overview-link is-active" href="/blog/zh/" aria-current="true"><span>全部文章</span><span class="sidebar-count">3</span></a>
+        <a class="sidebar-overview-link is-active" href="/blog/zh/" aria-current="true"><span>全部文章</span><span class="sidebar-count">4</span></a>
       </div>
       <div class="sidebar-section">
         <p class="sidebar-section-label">专题合集</p>
         <div class="sidebar-index-list">
           <a class="sidebar-collection is-index-col" href="/blog/zh/#engineering-log"><span class="sidebar-col-top"><span>工程手记</span><span class="sidebar-count">1</span></span><span class="sidebar-col-sub">里程碑手记与人机协作</span></a>
-          <a class="sidebar-collection is-index-col" href="/blog/zh/#storage-internals"><span class="sidebar-col-top"><span>存储内核深潜</span><span class="sidebar-count">2</span></span><span class="sidebar-col-sub">存储引擎与高基数机制拆解</span></a>
+          <a class="sidebar-collection is-index-col" href="/blog/zh/#storage-internals"><span class="sidebar-col-top"><span>存储内核深潜</span><span class="sidebar-count">3</span></span><span class="sidebar-col-sub">存储引擎与高基数机制拆解</span></a>
         </div>
       </div>
     </div>
@@ -54,13 +54,13 @@
   <aside class="blog-sidebar" aria-label="博客导航" data-blog-sidebar-slot>
     <div class="sidebar-section">
       <p class="sidebar-section-label">总览</p>
-      <a class="sidebar-overview-link is-active" href="/blog/zh/" aria-current="true"><span>全部文章</span><span class="sidebar-count">3</span></a>
+      <a class="sidebar-overview-link is-active" href="/blog/zh/" aria-current="true"><span>全部文章</span><span class="sidebar-count">4</span></a>
     </div>
     <div class="sidebar-section">
       <p class="sidebar-section-label">专题合集</p>
       <div class="sidebar-index-list">
         <a class="sidebar-collection is-index-col" href="/blog/zh/#engineering-log"><span class="sidebar-col-top"><span>工程手记</span><span class="sidebar-count">1</span></span><span class="sidebar-col-sub">里程碑手记与人机协作</span></a>
-        <a class="sidebar-collection is-index-col" href="/blog/zh/#storage-internals"><span class="sidebar-col-top"><span>存储内核深潜</span><span class="sidebar-count">2</span></span><span class="sidebar-col-sub">存储引擎与高基数机制拆解</span></a>
+        <a class="sidebar-collection is-index-col" href="/blog/zh/#storage-internals"><span class="sidebar-col-top"><span>存储内核深潜</span><span class="sidebar-count">3</span></span><span class="sidebar-col-sub">存储引擎与高基数机制拆解</span></a>
       </div>
     </div>
   </aside>
@@ -77,6 +77,24 @@
     </header>
 
     <section class="entry-list" aria-label="已发布文章">
+      <article class="entry-row" data-collection="storage-internals">
+        <div class="entry-meta">
+          <time class="entry-date" datetime="2026-12-30">2026-12-30</time>
+          <span class="entry-sep" aria-hidden="true">·</span>
+          <a class="entry-collection-pill" href="/blog/zh/#storage-internals">存储内核深潜</a>
+          <span class="entry-issue">专题 03</span>
+          <span class="entry-sep" aria-hidden="true">·</span>
+          <span class="entry-readtime">约 16 分钟阅读</span>
+        </div>
+        <h2 class="entry-title"><a class="entry-title-link" href="/blog/zh/pod-rollout-new-series/">Pod 滚动重建后，新增序列从哪里来</a></h2>
+        <p class="entry-summary">副本数已经回到原位，活跃序列数却明显抬升。按窗口前基线把新增拆成纯换代、初始建新和标签重组三类结构变化，拆解有界旁路估算草图与按租户/产品配额拒写边界。</p>
+        <div class="entry-actions">
+          <a class="post-cta" href="/blog/zh/pod-rollout-new-series/">阅读全文 <span class="cta-arrow" aria-hidden="true">→</span></a>
+          <a class="post-alt-lang" href="/blog/pod-rollout-new-series/" hreflang="en" data-target-lang="en">Read in English</a>
+          <span class="entry-scope-tag">共享集群 84s 窗口</span>
+        </div>
+      </article>
+
       <article class="entry-row" data-collection="storage-internals">
         <div class="entry-meta">
           <time class="entry-date" datetime="2026-12-30">2026-12-30</time>
@@ -144,12 +162,7 @@
         </div>
         <div class="planned-row" data-collection="storage-internals">
           <span class="planned-col">存储内核深潜</span>
-          <span class="planned-title">专题 03 · 分布式下推、强持久与告警新鲜度</span>
-          <span class="planned-status">筹备中</span>
-        </div>
-        <div class="planned-row" data-collection="storage-internals">
-          <span class="planned-col">存储内核深潜</span>
-          <span class="planned-title">专题 04 · 高基数 Churn 治理与实体化观测路线</span>
+          <span class="planned-title">专题 04 · 分布式下推、强持久与告警新鲜度</span>
           <span class="planned-status">筹备中</span>
         </div>
       </div>

@@ -47,6 +47,8 @@ STATIC_ROUTES = {
     "/blog/zh/churn-memory/": ("blog/zh/churn-memory/index.html", "text/html; charset=utf-8"),
     "/blog/storage-engines-comparison/": ("blog/storage-engines-comparison/index.html", "text/html; charset=utf-8"),
     "/blog/zh/storage-engines-comparison/": ("blog/zh/storage-engines-comparison/index.html", "text/html; charset=utf-8"),
+    "/blog/pod-rollout-new-series/": ("blog/pod-rollout-new-series/index.html", "text/html; charset=utf-8"),
+    "/blog/zh/pod-rollout-new-series/": ("blog/zh/pod-rollout-new-series/index.html", "text/html; charset=utf-8"),
     "/blog/blog.css": ("blog/blog.css", "text/css; charset=utf-8"),
     "/blog/blog.js": ("blog/blog.js", "text/javascript; charset=utf-8"),
     "/roadmap/": ("roadmap/index.html", "text/html; charset=utf-8"),
@@ -124,6 +126,7 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             "/blog/building-hourwing-with-ai", "/blog/zh/building-hourwing-with-ai",
             "/blog/churn-memory", "/blog/zh/churn-memory",
             "/blog/storage-engines-comparison", "/blog/zh/storage-engines-comparison",
+            "/blog/pod-rollout-new-series", "/blog/zh/pod-rollout-new-series",
         ):
             target = f"{path}/?{parsed.query}" if parsed.query else f"{path}/"
             return self._redirect(target, 308)

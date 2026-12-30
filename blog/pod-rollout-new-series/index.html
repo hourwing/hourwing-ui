@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Where Do New Series Come From After a Pod Rollout? · Hourwing Engineering Blog</title>
+  <meta name="description" content="Splitting windowed series additions into pure churn, initial creation, and label recombination, paired with bounded side-path sketches and per-tenant quota rejections.">
+  <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+  <meta name="theme-color" content="#fafbf8">
+  <meta property="og:title" content="Where Do New Series Come From After a Pod Rollout? · Hourwing">
+  <meta property="og:description" content="How Hourwing splits windowed new series by structure relative to the pre-window baseline and explains HTTP 429 quota rejections without extrapolating beyond tested bounds.">
+  <meta property="og:image" content="/brand/hourwing-og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/blog/blog.css">
+  <script defer src="/blog/blog.js"></script>
+</head>
+<body id="top" class="blog-article-page" data-article-slug="pod-rollout-new-series">
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="36" height="36" alt="">Hourwing</a>
+    <nav class="site-nav" aria-label="Navigation">
+      <a href="/">Home</a>
+      <a href="/roadmap/">Roadmap</a>
+      <a href="/blog/" class="nav-active" aria-current="page" data-blog-link>Blog</a>
+    </nav>
+    <div class="tools">
+      <a class="lang-btn" href="/blog/zh/pod-rollout-new-series/" hreflang="zh-CN" data-target-lang="zh" aria-label="切换到中文">中文</a>
+      <button id="print" class="print-btn" type="button">Print / PDF</button>
+      <a class="repo" href="https://github.com/hourwing/hourwing" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 22v-4c-4 .9-4-2-6-2m12 6v-3.87a3.4 3.4 0 0 0-1-2.63c3.28-.36 6.72-1.61 6.72-7.23A5.65 5.65 0 0 0 19.22 4.4 5.23 5.23 0 0 0 19.08 1S17.9.64 15 2.48a13.38 13.38 0 0 0-6 0C6.1.64 4.92 1 4.92 1a5.23 5.23 0 0 0-.14 3.4 5.65 5.65 0 0 0-1.5 3.87c0 5.62 3.44 6.87 6.72 7.23A3.4 3.4 0 0 0 9 18.13"/></svg><span>GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<div class="article-shell">
+  <details class="mobile-blog-nav">
+    <summary><span>Browse articles</span><span class="mobile-nav-caret" aria-hidden="true"></span></summary>
+    <div class="mobile-blog-nav-body" data-blog-sidebar-slot>
+      <div class="sidebar-section">
+        <p class="sidebar-section-label">Overview</p>
+        <a class="sidebar-overview-link" href="/blog/"><span>All Posts</span><span class="sidebar-count">4</span></a>
+      </div>
+      <div class="sidebar-section">
+        <p class="sidebar-section-label">Collections</p>
+        <div class="sidebar-group">
+          <a class="sidebar-collection" href="/blog/#engineering-log"><span>Engineering Log</span><span class="sidebar-count">1</span></a>
+          <ul class="sidebar-tree">
+            <li><a class="sidebar-post" href="/blog/building-hourwing-with-ai/"><span class="sidebar-num">01</span><span class="sidebar-post-title">The First 49 Days with AI</span></a></li>
+          </ul>
+        </div>
+        <div class="sidebar-group">
+          <a class="sidebar-collection" href="/blog/#storage-internals"><span>Storage Internals</span><span class="sidebar-count">3</span></a>
+          <ul class="sidebar-tree">
+            <li><a class="sidebar-post" href="/blog/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">Why Churn Blows Up Memory</span></a></li>
+            <li><a class="sidebar-post" href="/blog/storage-engines-comparison/"><span class="sidebar-num">02</span><span class="sidebar-post-title">6 Storage Engines Compared</span></a></li>
+            <li><a class="sidebar-post is-active" href="/blog/pod-rollout-new-series/" aria-current="page"><span class="sidebar-num">03</span><span class="sidebar-post-title">Pod Rollout &amp; New Series</span></a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <aside class="blog-sidebar" aria-label="Blog navigation" data-blog-sidebar-slot>
+    <div class="sidebar-section">
+      <p class="sidebar-section-label">Overview</p>
+      <a class="sidebar-overview-link" href="/blog/"><span>All Posts</span><span class="sidebar-count">4</span></a>
+    </div>
+    <div class="sidebar-section">
+      <p class="sidebar-section-label">Collections</p>
+      <div class="sidebar-group">
+        <a class="sidebar-collection" href="/blog/#engineering-log"><span>Engineering Log</span><span class="sidebar-count">1</span></a>
+        <ul class="sidebar-tree">
+          <li><a class="sidebar-post" href="/blog/building-hourwing-with-ai/"><span class="sidebar-num">01</span><span class="sidebar-post-title">The First 49 Days with AI</span></a></li>
+        </ul>
+      </div>
+      <div class="sidebar-group">
+        <a class="sidebar-collection" href="/blog/#storage-internals"><span>Storage Internals</span><span class="sidebar-count">3</span></a>
+        <ul class="sidebar-tree">
+          <li><a class="sidebar-post" href="/blog/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">Why Churn Blows Up Memory</span></a></li>
+          <li><a class="sidebar-post" href="/blog/storage-engines-comparison/"><span class="sidebar-num">02</span><span class="sidebar-post-title">6 Storage Engines Compared</span></a></li>
+          <li><a class="sidebar-post is-active" href="/blog/pod-rollout-new-series/" aria-current="page"><span class="sidebar-num">03</span><span class="sidebar-post-title">Pod Rollout &amp; New Series</span></a></li>
+        </ul>
+      </div>
+    </div>
+  </aside>
+
+  <main class="article-main" data-lang="en">
+    <nav class="series-bar" aria-label="Series context">
+      <div class="series-crumbs">
+        <a href="/blog/">Blog</a>
+        <span class="sep">/</span>
+        <a href="/blog/#storage-internals">Storage Internals</a>
+        <span class="sep">/</span>
+        <span class="series-current">Deep Dive #03</span>
+      </div>
+    </nav>
+    <h1>Where Do New Series Come From After a Pod Rollout?</h1>
+    <p class="subtitle">Replica counts are back to normal, yet active series climbed sharply. Comparing additions against the pre-window baseline splits growth into pure churn, initial creation, and label recombination, paired with per-tenant/product quota rejections.</p>
+    <p class="article-byline">Dec 30, 2026 · Deep Dive #03 · 16 min read · Cardinality governance &amp; churn attribution</p>
+
+    <div class="pr-status-bar" aria-label="Evidence and build provenance">
+      <span class="pr-pill is-primary"><span class="pr-pill-dot"></span>2026-12-30 · Hourwing dev build <code>6ac49a7c</code> · Shared Linux Kubernetes cluster controlled window</span>
+      <span class="pr-pill is-source">Source baseline: <a href="https://github.com/hourwing/hourwing/tree/ca64be744666e95ad04468c8447cd6a13915e445" target="_blank" rel="noopener noreferrer"><code>ca64be74</code></a> (separate from tested build)</span>
+      <span class="pr-pill">Single-host report (2026-12-20): <a href="https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-20-w8-churn-governance.md" target="_blank" rel="noopener noreferrer"><code>e90f052f</code></a></span>
+    </div>
+
+    <details class="scope-disclosure" aria-label="Evidence layering and scope boundaries">
+      <summary>
+        <span class="scope-summary-text">Evidence scope: 2026-12-30 build 6ac49a7c 84s window &amp; quota probe on a shared Linux Kubernetes cluster, source foldouts on ca64be74, and 2026-12-20 single-host report e90f052f kept strictly separate.</span>
+        <span class="scope-summary-cue"><span class="cue-closed">Details</span><span class="cue-open">Hide</span></span>
+      </summary>
+      <div class="scope-body">
+        <dl>
+          <dt>Shared-cluster test</dt>
+          <dd>The 84-second complete window breakdown (baseline <code>110</code>, <code>10</code> existing refreshes, active rising to <code>215</code>, <code>105 = 75 + 20 + 10</code>) and the companion quota probe (two over-limit requests returning <code>429</code> while a control write from another tenant returned <code>204</code>) come from a <strong>2026-12-30 controlled test of Hourwing dev build <code>6ac49a7c</code> on a shared Linux Kubernetes cluster</strong>. They describe that window and probe only—do not extrapolate long-window governance overhead, noisy-neighbor isolation sign-off, or formal gate completion.</dd>
+          <dt>Public single-host report</dt>
+          <dd>The <code>2,500</code>-series reconciliation comes from the published 2026-12-20 single-host dual-replica report (<a href="https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-20-w8-churn-governance.md" target="_blank" rel="noopener noreferrer">docs/evidence/2026-12-20-w8-churn-governance.md</a>) and applies strictly to that single-host scope.</dd>
+          <dt>Source &amp; overhead note</dt>
+          <dd>Implementation foldouts cite fixed public repository commit <a href="https://github.com/hourwing/hourwing/tree/ca64be744666e95ad04468c8447cd6a13915e445" target="_blank" rel="noopener noreferrer"><code>ca64be74</code></a>, listed separately from tested build <code>6ac49a7c</code> without signing off on line-by-line equivalence. Historical throughput overhead percentages unbound to a release build are omitted.</dd>
+        </dl>
+      </div>
+    </details>
+
+    <!-- Section 01 -->
+    <section id="s1">
+      <div class="kicker">01 · Illustrative Alert Scenario</div>
+      <h2>Replica counts are back to normal—so why did active series double?</h2>
+      <p><span class="pr-scenario-tag">Illustrative scenario</span>Consider a familiar on-call scenario (not a live production rollout incident): at 2 AM, a Kubernetes rolling update finishes and running Pod counts are back where they started. Yet minutes later, active series jump sharply and a writer starts receiving <code>HTTP 429</code> rejections.</p>
+      <p>Even after old Pods exit, their series do not disappear immediately—in a time-series engine, any series written within the active window (two hours in <span class="hw-inline">Hourwing</span>) still counts toward active totals and quota usage. Replacement Pods with new <code>pod</code> values register fresh series even when the metric name and static labels stay identical. Old and new generations overlap inside the active window.</p>
+      <p>When a monitoring system reports only a single total, an on-call engineer cannot tell from the structure alone whether the growth came from new label values on existing metrics, brand-new metrics appearing for the first time, or new combinations of already-known label values.</p>
+
+      <div class="intuition">
+        <b>One-sentence intuition:</b> Merging structurally different kinds of series growth into one headline total is like folding unrelated charges into a single monthly total—you cannot tell which structure changed or which thread to pull first.
+      </div>
+
+      <div class="glossary" aria-label="One-minute glossary">
+        <div class="glossary-title">One-Minute Glossary <span>Plain English in body · Source code in foldouts</span></div>
+        <dl>
+          <dt>Active Series</dt>
+          <dd>A unique metric-plus-labels combination that received samples within the recent active window. Retired Pods retain active slots until that window expires.</dd>
+          <dt>Pure Churn</dt>
+          <dd>New series on a metric that already had a pre-window baseline, where at least one label carries an unseen value (or omits a previously universal label).</dd>
+          <dt>Label Recombination</dt>
+          <dd>New series on a metric with a pre-window baseline where every individual label value was already seen before the window, yet their combination is new.</dd>
+          <dt>Quota Rejection</dt>
+          <dd>Rejecting write batches with <code>HTTP 429</code> when a tenant or product exceeds its active-series or new-series-rate cap.</dd>
+          <dt>Local-Node Scope</dt>
+          <dd>The changing-label share inside an <code>HTTP 429</code> body covers only confirmed additions on the rejecting storage node’s primary shards over the last 15 minutes—distinct from the 84-second cluster status window.</dd>
+        </dl>
+      </div>
+
+      <p>Ranking also needs two independent lenses: <strong>by active count</strong> and <strong>by new-series rate</strong>. Large steady services often occupy the top of the active list with zero recent additions, while a smaller product starts growing rapidly. Re-sorting only the top N active rows in the UI would miss that surge altogether.</p>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span><span>Engineering &amp; Source Verification · 2-Hour Active TTL and Independent Dual Rankings</span></span>
+          <span class="td-sum-hint">Source · ca64be74</span>
+        </summary>
+        <div class="td-body">
+          <p class="pr-src-note">Source-reading baseline: fixed public commit <a href="https://github.com/hourwing/hourwing/blob/ca64be744666e95ad04468c8447cd6a13915e445/engine/crates/hourwing-cluster/src/runtime/product/cardinality.rs" target="_blank" rel="noopener noreferrer"><code>ca64be74</code></a> (listed separately from tested build <code>6ac49a7c</code>; this review does not sign off on line-by-line equivalence between the two).</p>
+          <p><strong>Active TTL window:</strong> In <a href="https://github.com/hourwing/hourwing/blob/ca64be744666e95ad04468c8447cd6a13915e445/engine/crates/hourwing-cluster/src/runtime/product/cardinality.rs" target="_blank" rel="noopener noreferrer"><code>cardinality.rs</code></a>, <code>ACTIVE_WINDOW_MS</code> is <code>2 * 60 * 60 * 1000</code> (2 hours), with expiry rounded up to 1-minute buckets (<code>EXPIRY_BUCKET_MS = 60_000</code>).</p>
+          <p><strong>Independent ranking before truncation:</strong> <code>GET /api/v1/status/cardinality?window=15m&amp;limit=15</code> (and product-scoped <code>/r/{route_key}/api/v1/status/cardinality</code>) computes separate active lists (<code>top_tenants / top_products / top_metrics / top_labels</code>) and rate lists (<code>_by_rate</code>), sorting each independently before truncating to <code>limit</code> (capped at <code>MAX_GOVERNANCE_LIMIT = 100</code>). Windows span 60 s to 3,600 s (default <code>DEFAULT_GOVERNANCE_WINDOW_SECS = 900</code>, i.e., 15 minutes), dividing additions by requested window seconds.</p>
+        </div>
+      </details>
+    </section>
+
+    <!-- Section 02 -->
+    <section id="s2">
+      <div class="kicker">02 · Three Ledgers of Growth</div>
+      <h2>Splitting 105 new series by structure: pure churn, initial creation, and label recombination</h2>
+      <p>To make windowed growth inspectable, <span class="hw-inline">Hourwing</span> compares every new series inside the window against the pre-window baseline of label values and splits additions into disjoint structural buckets. The figures below come from a <strong>2026-12-30 controlled test of Hourwing dev build <code>6ac49a7c</code> on a shared Linux Kubernetes cluster</strong> covering an <strong>84-second complete window</strong>:</p>
+      <p>Starting from a baseline of <strong>110</strong> active series, <strong>10</strong> existing series received refresh samples (not counted as new), and active series rose to <strong>215</strong>—yielding <strong>105</strong> net new series. Relative to the pre-window baseline, those <code>105</code> additions split cleanly into three structural categories (percentages over <code>105</code>):</p>
+
+      <div class="pr-ledger-grid">
+        <div class="pr-ledger-card">
+          <div class="pr-ledger-head">
+            <span class="pr-ledger-name">Pure Churn</span>
+            <span class="pr-ledger-num">75</span>
+          </div>
+          <p><strong>71.4%</strong> of new series. Existing metrics with a pre-window baseline where at least one label took an unseen value; labels whose values never changed in the window receive <strong>0%</strong> attribution.</p>
+        </div>
+        <div class="pr-ledger-card is-init">
+          <div class="pr-ledger-head">
+            <span class="pr-ledger-name">Initial New</span>
+            <span class="pr-ledger-num">20</span>
+          </div>
+          <p><strong>19.0%</strong> of new series. First-seen series on metrics with an empty pre-window baseline, accounted for separately from churn on established metrics.</p>
+        </div>
+        <div class="pr-ledger-card is-recomb">
+          <div class="pr-ledger-head">
+            <span class="pr-ledger-name">Label Recombination</span>
+            <span class="pr-ledger-num">10</span>
+          </div>
+          <p><strong>9.5%</strong> of new series. Established metrics where every individual label value had already been seen before the window, yet their tuple combination is new.</p>
+        </div>
+      </div>
+
+      <div class="callout">
+        <strong>Structural classification, not causal verdict</strong>
+        <p>These three buckets describe only how labels changed relative to the pre-window baseline—they do not automatically label growth as “normal rollout”, “new feature”, or “incident”. Operators still correlate them with deployment and collector change records. Whenever the pre-window baseline is missing (restart, handoff, or budget cap), affected additions are classified separately as <code>incomplete</code>.</p>
+      </div>
+
+      <figure class="pr-diagram" id="fig-three-ledgers">
+        <div class="pr-fig-head">
+          <span class="pr-fig-title">Fig. 1 · Structural Breakdown of 105 New Series in an 84-Second Window</span>
+          <span class="pr-fig-badge">2026-12-30 · Build 6ac49a7c · Shared Linux Kubernetes Cluster Test</span>
+        </div>
+        <div class="pr-svg-wrap" tabindex="0" role="region" aria-label="Structural breakdown of 105 new series into 75 pure churn, 20 initial new, and 10 label recombination">
+          <svg viewBox="0 0 800 330" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="fig1-title">
+            <title id="fig1-title">2026-12-30 build 6ac49a7c shared Linux Kubernetes cluster 84-second complete window: baseline 110, 10 existing refreshes, active rises to 215, 105 net new split structurally into 75 pure churn, 20 initial new, and 10 label recombination; missing baselines are tracked separately as incomplete</title>
+
+            <rect x="14" y="24" width="166" height="252" rx="10" fill="#ffffff" stroke="#cdd2cb" stroke-width="1.2"/>
+            <text x="97" y="54" text-anchor="middle" font-size="12.8" font-weight="650" fill="#616b66">Pre-Window Baseline</text>
+            <text x="97" y="96" text-anchor="middle" font-size="30" font-weight="700" fill="#1d2320">110</text>
+            <text x="97" y="118" text-anchor="middle" font-size="12.2" fill="#616b66">Existing active series</text>
+
+            <rect x="28" y="142" width="138" height="54" rx="7" fill="#f6f6f4" stroke="#e2e4df"/>
+            <text x="97" y="165" text-anchor="middle" font-size="12" font-weight="620" fill="#38403c">Refreshed: 10</text>
+            <text x="97" y="183" text-anchor="middle" font-size="10.8" fill="#616b66">Existing labels · not new</text>
+
+            <rect x="28" y="208" width="138" height="52" rx="7" fill="#eef5f1" stroke="#c4dcd0"/>
+            <text x="97" y="230" text-anchor="middle" font-size="12" font-weight="640" fill="#104230">Window End: 215</text>
+            <text x="97" y="248" text-anchor="middle" font-size="10.8" fill="#175c43">110 base + 105 net new</text>
+
+            <path d="M182 150 H214" stroke="#8c9590" stroke-width="1.8" fill="none"/>
+            <path d="M208 144 L216 150 L208 156" stroke="#8c9590" stroke-width="1.8" fill="none"/>
+
+            <rect x="220" y="68" width="132" height="164" rx="10" fill="#ffffff" stroke="#175c43" stroke-width="1.5"/>
+            <text x="286" y="98" text-anchor="middle" font-size="12.8" font-weight="650" fill="#175c43">84s Net New</text>
+            <text x="286" y="142" text-anchor="middle" font-size="32" font-weight="700" fill="#1d2320">+105</text>
+            <text x="286" y="166" text-anchor="middle" font-size="11.8" fill="#616b66">Compared against</text>
+            <text x="286" y="184" text-anchor="middle" font-size="11.8" fill="#616b66">pre-window baseline</text>
+            <text x="286" y="214" text-anchor="middle" font-size="11.2" fill="#104230" font-weight="600">75 + 20 + 10 = 105</text>
+
+            <path d="M352 122 C376 122, 376 66, 398 66" stroke="#175c43" stroke-width="2" fill="none"/>
+            <path d="M352 150 H398" stroke="#875919" stroke-width="2" fill="none"/>
+            <path d="M352 178 C376 178, 376 238, 398 238" stroke="#355678" stroke-width="2" fill="none"/>
+
+            <rect x="402" y="22" width="384" height="82" rx="9" fill="#eef5f1" stroke="#c4dcd0" stroke-width="1.3"/>
+            <text x="420" y="48" font-size="13.8" font-weight="680" fill="#104230">1. Pure Churn</text>
+            <text x="768" y="48" text-anchor="end" font-size="14.2" font-weight="700" fill="#175c43">75 (71.4%)</text>
+            <rect x="420" y="59" width="348" height="8" rx="4" fill="#d9e8e0"/>
+            <rect x="420" y="59" width="248" height="8" rx="4" fill="#175c43"/>
+            <text x="420" y="90" font-size="11.6" fill="#38403c">Unseen label values on established metrics; static labels = 0%</text>
+
+            <rect x="402" y="114" width="384" height="78" rx="9" fill="#faf6ec" stroke="#e7d9b8" stroke-width="1.3"/>
+            <text x="420" y="140" font-size="13.8" font-weight="680" fill="#5e3e10">2. Initial New</text>
+            <text x="768" y="140" text-anchor="end" font-size="14.2" font-weight="700" fill="#875919">20 (19.0%)</text>
+            <rect x="420" y="151" width="348" height="8" rx="4" fill="#efe4c9"/>
+            <rect x="420" y="151" width="66" height="8" rx="4" fill="#875919"/>
+            <text x="420" y="179" font-size="11.6" fill="#543a12">First-seen series with empty pre-window baseline; kept separate</text>
+
+            <rect x="402" y="202" width="384" height="78" rx="9" fill="#f0f4f8" stroke="#ccd9e6" stroke-width="1.3"/>
+            <text x="420" y="228" font-size="13.8" font-weight="680" fill="#233d57">3. Label Recombination</text>
+            <text x="768" y="228" text-anchor="end" font-size="14.2" font-weight="700" fill="#355678">10 (9.5%)</text>
+            <rect x="420" y="239" width="348" height="8" rx="4" fill="#d9e3ee"/>
+            <rect x="420" y="239" width="34" height="8" rx="4" fill="#355678"/>
+            <text x="420" y="267" font-size="11.6" fill="#354a60">Known individual values combined into a brand-new tuple</text>
+
+            <text x="400" y="313" text-anchor="middle" font-size="11.2" fill="#616b66">Percentages computed over 105 (rounded to 1 decimal); missing baselines are tracked separately as incomplete.</text>
+          </svg>
+        </div>
+        <figcaption>Fig. 1 shows the 84-second complete window breakdown from the 2026-12-30 controlled test of Hourwing dev build <code>6ac49a7c</code> on a shared Linux Kubernetes cluster. Buckets reflect structural change relative to baseline only; missing baselines are tracked separately as <code>incomplete</code>.</figcaption>
+      </figure>
+
+      <p>As an earlier single-host reference, the published <strong>2026-12-20 single-host dual-replica report</strong> (<a href="https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-20-w8-churn-governance.md" target="_blank" rel="noopener noreferrer">fixed commit <code>e90f052f</code></a>) reconciled <code>2,500</code> unique series plus <code>200</code> warm refreshes against an independent ledger: the <code>2,500</code> additions were attributed across four changing labels according to which label changed per series (<code>pod</code> 72.16%, <code>shard</code> 12.00%, <code>instance</code> 11.84%, <code>error_code</code> 4.00%), while the four invariant labels (<code>cluster</code>, <code>env</code>, <code>region</code>, <code>service</code>) received <code>0.00%</code>. That report is limited to its original single-host scope and is not transplanted into cluster demos.</p>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span><span>Engineering &amp; Source Verification · Conservation Invariant and ABSENT Label Detection</span></span>
+          <span class="td-sum-hint">Source · ca64be74</span>
+        </summary>
+        <div class="td-body">
+          <p class="pr-src-note">Source-reading baseline: fixed public commit <a href="https://github.com/hourwing/hourwing/blob/ca64be744666e95ad04468c8447cd6a13915e445/engine/crates/hourwing-cluster/src/runtime/product/cardinality/governance.rs" target="_blank" rel="noopener noreferrer"><code>ca64be74</code> · <code>governance.rs</code></a> (listed separately from tested build <code>6ac49a7c</code>; no line-by-line equivalence sign-off).</p>
+          <p><strong>Exact attribution engine:</strong> <code>governance.rs → attribute_metric_exact</code> enforces <code>attributed_churn + recombination + initial_new + incomplete == total_new</code> (verified via <code>debug_assert_eq!</code>). It avoids legacy <code>D - 1</code> heuristic weighting and compares canonical label value bytes against the cross-primary unioned baseline <code>B</code>:</p>
+          <ol>
+            <li><strong>Missing baseline (<code>Incomplete</code>)</strong>: After restarts, handoffs, page-budget overflows, or missing peers, additions go to <code>incomplete</code> instead of guessing shares.</li>
+            <li><strong>Known-empty baseline (<code>Initial</code>)</strong>: First-seen metrics go to <code>initial_new</code>; <code>initial_distribution</code> splits equally only among labels with more than one distinct value.</li>
+            <li><strong>Established baseline (<code>Established</code>)</strong>: Series with unseen label values enter <code>attributed_churn</code> (simultaneous multi-label changes share credit via <code>distribute_proportional</code>). Omitting a label that appeared on 100% of baseline series is recorded as an explicit <code>ABSENT</code> change—distinct from an empty string <code>""</code>. If every individual value already existed in the baseline yet the tuple is new, it increments <code>recombination</code>.</li>
+          </ol>
+        </div>
+      </details>
+    </section>
+
+    <!-- Section 03 -->
+    <section id="s3">
+      <div class="kicker">03 · Trading Exactness for Speed</div>
+      <h2>Side-path trade-off: exact hashes when small, fixed sketch when large</h2>
+      <p>Storage engineers rightly ask: <strong>if you track distinct values per label, won’t the governance tracker itself exhaust memory under a high-cardinality burst?</strong></p>
+      <p>Keeping an exact string HashSet per label would indeed grow unboundedly. <span class="hw-inline">Hourwing</span> makes three explicit trade-offs:</p>
+      <ol>
+        <li><strong>Existing active series stay on the regular update path</strong>: Refreshes on already-active series update samples and expiry buckets without running first-seen label attribution scans.</li>
+        <li><strong>New series feed 1-minute rolling buckets with a 32-distinct-hash threshold and 256 B register capacity</strong>: Each label bucket keeps exact hashes up to <strong>32 distinct hashes</strong>; above that threshold it switches to a <strong>256-byte register array</strong> (HyperLogLog), merged across buckets and nodes via register-wise max.</li>
+        <li><strong>Estimates guide diagnosis; a separate exact ledger enforces quotas</strong>: Because high-cardinality distinct counts are approximate sketch estimates with estimation error, they are <strong>never</strong> used to compute remaining quota headroom. Active and rate quotas rely on a separate exact accounting ledger.</li>
+      </ol>
+
+      <figure class="pr-diagram" id="fig-side-path">
+        <div class="pr-fig-head">
+          <span class="pr-fig-title">Fig. 2 · Side-Path Attribution &amp; Two-Round Compact Merge Flow</span>
+          <span class="pr-fig-badge">Mechanism overview · Source baseline ca64be74</span>
+        </div>
+        <div class="pr-svg-wrap" tabindex="0" role="region" aria-label="Flow diagram showing existing series path, new series bounded sketch and exact quota ledger, and two-round compact merge">
+          <svg viewBox="0 0 740 318" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="fig2-title">
+            <title id="fig2-title">Existing series follow the regular update path; new series update a separate exact quota ledger and 1-minute rolling buckets switching from 32 distinct hashes to 256-byte HLL registers; cross-node queries collect compact summaries first and refine when needed</title>
+
+            <rect x="14" y="96" width="118" height="106" rx="10" fill="#ffffff" stroke="#cdd2cb" stroke-width="1.3"/>
+            <text x="73" y="130" text-anchor="middle" font-size="13.2" font-weight="680" fill="#1d2320">Remote Write</text>
+            <text x="73" y="151" text-anchor="middle" font-size="11.6" fill="#616b66">Incoming samples</text>
+            <rect x="24" y="168" width="98" height="22" rx="5" fill="#f6f6f4" stroke="#e2e4df"/>
+            <text x="73" y="183" text-anchor="middle" font-size="10.8" fill="#38403c">Already active?</text>
+
+            <path d="M132 126 C158 126, 158 64, 186 64" stroke="#175c43" stroke-width="1.8" fill="none"/>
+            <path d="M180 59 L188 64 L180 69" stroke="#175c43" stroke-width="1.8" fill="none"/>
+
+            <path d="M132 174 C158 174, 158 214, 186 214" stroke="#355678" stroke-width="1.8" fill="none"/>
+            <path d="M180 209 L188 214 L180 219" stroke="#355678" stroke-width="1.8" fill="none"/>
+
+            <rect x="192" y="24" width="534" height="78" rx="10" fill="#eef5f1" stroke="#c4dcd0" stroke-width="1.3"/>
+            <text x="210" y="50" font-size="13.4" font-weight="680" fill="#104230">Existing-Series Path (e.g. 10 refreshes in the window)</text>
+            <text x="210" y="74" font-size="11.8" fill="#38403c">Active hit → update sample &amp; 2h TTL; skip new-series scan</text>
+            <rect x="612" y="42" width="98" height="40" rx="7" fill="#ffffff" stroke="#c4dcd0"/>
+            <text x="661" y="66" text-anchor="middle" font-size="12.2" font-weight="660" fill="#175c43">Normal Write</text>
+
+            <rect x="192" y="122" width="292" height="156" rx="10" fill="#ffffff" stroke="#355678" stroke-width="1.3"/>
+            <text x="210" y="148" font-size="13.2" font-weight="680" fill="#233d57">New-Series Side Path (first-seen only)</text>
+
+            <rect x="206" y="160" width="264" height="58" rx="7" fill="#f0f4f8" stroke="#ccd9e6"/>
+            <text x="218" y="179" font-size="12" font-weight="650" fill="#233d57">1-Min Rolling Buckets · Bounded Sketch</text>
+            <text x="218" y="196" font-size="11.1" fill="#354a60">≤32 distinct hashes exact → &gt;32 uses 256 B regs</text>
+            <text x="218" y="211" font-size="10.9" fill="#875919">High-cardinality distinct counts are estimates</text>
+
+            <rect x="206" y="226" width="264" height="40" rx="7" fill="#faf6ec" stroke="#e7d9b8"/>
+            <text x="218" y="244" font-size="12" font-weight="650" fill="#5e3e10">Separate Exact Quota Ledger</text>
+            <text x="218" y="259" font-size="11.1" fill="#543a12">Hard active &amp; rate checks; never uses HLL</text>
+
+            <path d="M484 200 H518" stroke="#355678" stroke-width="1.8" fill="none"/>
+            <path d="M512 195 L520 200 L512 205" stroke="#355678" stroke-width="1.8" fill="none"/>
+
+            <rect x="524" y="122" width="202" height="156" rx="10" fill="#ffffff" stroke="#cdd2cb" stroke-width="1.3"/>
+            <text x="625" y="148" text-anchor="middle" font-size="13.2" font-weight="680" fill="#1d2320">Two-Round Compact Merge</text>
+            <rect x="538" y="160" width="174" height="48" rx="7" fill="#f6f6f4" stroke="#e2e4df"/>
+            <text x="625" y="179" text-anchor="middle" font-size="11.8" font-weight="620" fill="#38403c">Round 1: Summaries First</text>
+            <text x="625" y="197" text-anchor="middle" font-size="10.9" fill="#616b66">Register-wise max merge</text>
+
+            <rect x="538" y="218" width="174" height="48" rx="7" fill="#f6f6f4" stroke="#e2e4df"/>
+            <text x="625" y="237" text-anchor="middle" font-size="11.8" font-weight="620" fill="#38403c">Round 2: Refine if Needed</text>
+            <text x="625" y="255" text-anchor="middle" font-size="10.9" fill="#616b66">Bloom filter for large baselines</text>
+
+            <text x="370" y="304" text-anchor="middle" font-size="11.1" fill="#616b66">Governance budgets cap only governance structures (overflows mark incomplete) and do not guarantee the whole process cannot OOM.</text>
+          </svg>
+        </div>
+        <figcaption>Fig. 2 illustrates how side-path attribution separates sketch leads from quota accounting. Memory limits apply strictly to the governance module and cannot guarantee the entire storage process will not OOM.</figcaption>
+      </figure>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span><span>Engineering &amp; Source Verification · ValueSketch, Module Budgets, and Two-Round Compact RPC 34</span></span>
+          <span class="td-sum-hint">Source · ca64be74</span>
+        </summary>
+        <div class="td-body">
+          <p class="pr-src-note">Source-reading baseline: fixed public commit <a href="https://github.com/hourwing/hourwing/blob/ca64be744666e95ad04468c8447cd6a13915e445/engine/crates/hourwing-cluster/src/runtime/product/cardinality/governance.rs" target="_blank" rel="noopener noreferrer"><code>ca64be74</code> · <code>governance.rs</code></a> and <a href="https://github.com/hourwing/hourwing/blob/ca64be744666e95ad04468c8447cd6a13915e445/engine/crates/hourwing-cluster/src/peer_rpc.rs" target="_blank" rel="noopener noreferrer"><code>peer_rpc.rs</code></a> (listed separately from tested build <code>6ac49a7c</code>; no line-by-line equivalence sign-off).</p>
+          <p><strong>Sketch thresholds &amp; governance-module budgets (<code>governance.rs</code>):</strong></p>
+          <ul>
+            <li><code>ValueSketch</code> starts as <code>Exact(Vec&lt;u64&gt;)</code> up to a <strong>distinct-hash count threshold</strong> of <code>EXACT_SKETCH_CAP = 32</code>, then switches to <code>Hll(Vec&lt;u8&gt;)</code> with a fixed <strong>register capacity</strong> of <code>HLL_REGISTERS = 256</code> (256 bytes; linear counting when <code>raw &lt;= 2.5 * m &amp;&amp; zeros &gt; 0</code>; merged via element-wise max across buckets and nodes).</li>
+            <li>Rolling 1-minute buckets use <code>CHURN_BUCKET_MS = 60_000</code> and <code>MAX_CHURN_BUCKETS = 60</code>. Per-series label scanning uses stack-inline <code>LabelScratch</code> up to <code>MAX_STACK_LABELS = 64</code>, spilling to heap up to <code>MAX_CONTRACT_LABELS = 512</code>.</li>
+            <li><strong>Governance-module RAM caps:</strong> <code>GOVERNANCE_PAGE_BYTES = 64 KiB</code>, <code>MAX_NODE_GOVERNANCE_BUDGET_BYTES = 256 MiB</code>, <code>MAX_PRODUCT_GOVERNANCE_BUDGET_BYTES = 96 MiB</code>, <code>MAX_LABEL_NAMES = 4096</code>, and <code>MAX_SCHEMAS = 8192</code>. These ceilings bound governance structures only and <strong>do not guarantee the entire process cannot OOM</strong>.</li>
+          </ul>
+          <p><strong>Two-round compact aggregation (<code>peer_rpc.rs</code> method 34 / <code>governance.rs</code>):</strong> Queries <strong>collect compact summaries first, then refine when needed</strong>—Round 1 calls <code>capture_compact_governance_read_only</code> (where each 256-byte register array is Base64-encoded into 344 characters). When cross-primary baseline checking is needed, <code>plan_compact_refinement</code> and <code>chunk_compact_refine_queries</code> split Round-2 requests under the 64 KiB frame cap, using a compact Bloom filter (<code>COMPACT_BLOOM_MIN_BITS = 4096</code>, default <code>COMPACT_BLOOM_DEFAULT_BITS = 131_072</code> [16 KiB], <code>COMPACT_BLOOM_K = 7</code>) for large baselines. Bloom false positives can occasionally treat a new value as seen, never the reverse.</p>
+        </div>
+      </details>
+    </section>
+
+    <!-- Section 04 -->
+    <section id="s4">
+      <div class="kicker">04 · Quota Rejection &amp; Scope</div>
+      <h2>When quota rejection fires: what HTTP 429 reports and which scopes stay separate</h2>
+      <p>When a tenant or product crosses its active-series or new-series-rate limit, <span class="hw-inline">Hourwing</span> rejects excess batches with an explanatory plain-text <code>HTTP 429</code> (quota rejection). In the <strong>2026-12-30 controlled test of Hourwing dev build <code>6ac49a7c</code> on a shared Linux Kubernetes cluster</strong>: <strong>in the same quota probe, two over-limit requests returned <code>429</code> while a control write from another tenant returned <code>204</code></strong>.</p>
+      <p>Keep the scope exact: this probe verifies only that two over-limit requests returned <code>429</code> while another tenant’s control write returned <code>204</code>. It was <strong>not</strong> an 84-second sustained concurrent load test, makes no latency-impact claim, and <strong>does not represent passing dedicated noisy-neighbor tenant-isolation verification</strong>.</p>
+
+      <p>Below is an <strong>illustrative field example</strong> showing the plain-text layout of a <code>429</code> body (not a captured response from this test; wrapped for readability):</p>
+
+      <pre class="pr-pre"><code>[Illustrative field example — not a captured test payload]
+quota exceeded for active_series (max_active_series=50)
+on product "acme:limited-active": observed 64 &gt; limit 50
+; attribution_scope=local_node(node-1, primary_tablets, window=15m, confirmed_15m=...)
+; top_metrics=[quota_active_metric(23)]
+; top_changing_labels=[pod(23 vals, ... confirmed_15m)]</code></pre>
+
+      <figure class="pr-diagram" id="fig-quota-probe">
+        <div class="pr-fig-head">
+          <span class="pr-fig-title">Fig. 3 · Quota Probe: Two Over-Limit 429 Rejections vs Control Tenant 204</span>
+          <span class="pr-fig-badge">2026-12-30 · Build 6ac49a7c · Shared Linux Kubernetes Cluster Test</span>
+        </div>
+        <div class="pr-svg-wrap" tabindex="0" role="region" aria-label="Dual-lane diagram showing two over-limit probe requests returning 429 and a control write from another tenant returning 204">
+          <svg viewBox="0 0 740 304" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="fig3-title">
+            <title id="fig3-title">2026-12-30 build 6ac49a7c quota probe: two over-limit requests returned HTTP 429 quota rejections while a control write from another tenant returned HTTP 204; the 15-minute local-node scope in 429 bodies is separate from the 84-second cluster status window and does not represent passing dedicated noisy-neighbor isolation verification</title>
+
+            <rect x="14" y="18" width="712" height="114" rx="10" fill="#faf2f3" stroke="#e6ccd0" stroke-width="1.3"/>
+            <text x="30" y="42" font-size="13.2" font-weight="680" fill="#6f2d36">Lane A · Over-Limit Tenant Probe (hits active-series / new-series-rate cap)</text>
+
+            <rect x="30" y="56" width="154" height="58" rx="8" fill="#ffffff" stroke="#e6ccd0"/>
+            <text x="107" y="80" text-anchor="middle" font-size="12.2" font-weight="650" fill="#1d2320">Over-Limit Probe</text>
+            <text x="107" y="99" text-anchor="middle" font-size="11.2" fill="#616b66">Projects above shard cap</text>
+
+            <path d="M184 85 H222" stroke="#8b3f49" stroke-width="1.8" fill="none"/>
+            <path d="M216 80 L224 85 L216 90" stroke="#8b3f49" stroke-width="1.8" fill="none"/>
+
+            <rect x="228" y="56" width="188" height="58" rx="8" fill="#ffffff" stroke="#8b3f49" stroke-width="1.4"/>
+            <text x="322" y="80" text-anchor="middle" font-size="12.2" font-weight="680" fill="#8b3f49">Exact Quota Rejection</text>
+            <text x="322" y="99" text-anchor="middle" font-size="11.1" fill="#6f2d36">Rejected batch never enters active</text>
+
+            <path d="M416 85 H454" stroke="#8b3f49" stroke-width="1.8" fill="none"/>
+            <path d="M448 80 L456 85 L448 90" stroke="#8b3f49" stroke-width="1.8" fill="none"/>
+
+            <rect x="460" y="52" width="248" height="66" rx="8" fill="#8b3f49"/>
+            <text x="584" y="75" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">2 Over-Limit Requests → 429</text>
+            <text x="584" y="94" text-anchor="middle" font-size="11.1" fill="#fbecee">Plain-text quota &amp; changing-label clues</text>
+            <text x="584" y="109" text-anchor="middle" font-size="10.6" fill="#f3d4d8">Local-node primary 15m scope (local_node)</text>
+
+            <line x1="28" y1="146" x2="712" y2="146" stroke="#cdd2cb" stroke-width="1.2" stroke-dasharray="5 4"/>
+            <rect x="242" y="135" width="256" height="22" rx="11" fill="#f6f6f4" stroke="#cdd2cb"/>
+            <text x="370" y="150" text-anchor="middle" font-size="11.2" font-weight="620" fill="#616b66">Same Quota Probe · Separate Tenant Budgets</text>
+
+            <rect x="14" y="160" width="712" height="104" rx="10" fill="#eef5f1" stroke="#c4dcd0" stroke-width="1.3"/>
+            <text x="30" y="184" font-size="13.2" font-weight="680" fill="#104230">Lane B · Control Write from Another Tenant (within quota)</text>
+
+            <rect x="30" y="198" width="154" height="52" rx="8" fill="#ffffff" stroke="#c4dcd0"/>
+            <text x="107" y="220" text-anchor="middle" font-size="12.2" font-weight="650" fill="#1d2320">Control Tenant Write</text>
+            <text x="107" y="238" text-anchor="middle" font-size="11.2" fill="#616b66">Within own quota limit</text>
+
+            <path d="M184 224 H222" stroke="#175c43" stroke-width="1.8" fill="none"/>
+            <path d="M216 219 L224 224 L216 229" stroke="#175c43" stroke-width="1.8" fill="none"/>
+
+            <rect x="228" y="198" width="188" height="52" rx="8" fill="#ffffff" stroke="#175c43" stroke-width="1.3"/>
+            <text x="322" y="220" text-anchor="middle" font-size="12.2" font-weight="660" fill="#104230">Independent Quota Check</text>
+            <text x="322" y="238" text-anchor="middle" font-size="11.1" fill="#38403c">Separate budget from Lane A</text>
+
+            <path d="M416 224 H454" stroke="#175c43" stroke-width="1.8" fill="none"/>
+            <path d="M448 219 L456 224 L448 229" stroke="#175c43" stroke-width="1.8" fill="none"/>
+
+            <rect x="460" y="196" width="248" height="56" rx="8" fill="#175c43"/>
+            <text x="584" y="221" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">Control Write → HTTP 204</text>
+            <text x="584" y="240" text-anchor="middle" font-size="11.1" fill="#dcf2e7">Control probe only · not a soak test</text>
+
+            <text x="370" y="290" text-anchor="middle" font-size="11" fill="#616b66">429 local-node 15m scope is separate from the 84s cluster window in Fig. 1; does not certify noisy-neighbor isolation.</text>
+          </svg>
+        </div>
+        <figcaption>Fig. 3 summarizes the quota probe from the 2026-12-30 controlled test of build <code>6ac49a7c</code> on a shared Linux Kubernetes cluster: two over-limit requests returned <code>429</code> while a control write from another tenant returned <code>204</code>. Does not imply latency invariance or passing dedicated noisy-neighbor isolation verification.</figcaption>
+      </figure>
+
+      <div class="callout pr-warn">
+        <strong>Keep these two scopes strictly separate on call:</strong>
+        <ol>
+          <li><strong>The 15-minute local-node scope in a <code>429</code> ≠ the 84-second cluster status window:</strong> A <code>429</code> body reflects only confirmed 15-minute additions on the rejecting storage node’s primary shards (<code>local_node</code>), whereas Fig. 1’s 84-second breakdown aggregates across cluster primaries via the status endpoint.</li>
+          <li><strong>Cluster caps split statically across shards (cluster version 1):</strong> Product and tenant budgets divide across reachable logical shards by slot weight without dynamic borrowing; a hot shard can return <code>429</code> while sibling shards retain headroom.</li>
+        </ol>
+      </div>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span><span>Engineering &amp; Source Verification · Plain-Text 429 Wire Format, Static Shard Split, and Handoff Zero Caveat</span></span>
+          <span class="td-sum-hint">Source · ca64be74</span>
+        </summary>
+        <div class="td-body">
+          <p class="pr-src-note">Source-reading baseline: fixed public commit <code>ca64be74</code> (<a href="https://github.com/hourwing/hourwing/blob/ca64be744666e95ad04468c8447cd6a13915e445/engine/crates/hourwing-cluster/src/http_server.rs" target="_blank" rel="noopener noreferrer"><code>http_server.rs</code></a>, <a href="https://github.com/hourwing/hourwing/blob/ca64be744666e95ad04468c8447cd6a13915e445/engine/crates/hourwing-cluster/src/runtime/product/cardinality/governance.rs" target="_blank" rel="noopener noreferrer"><code>governance.rs</code></a>, <a href="https://github.com/hourwing/hourwing/blob/ca64be744666e95ad04468c8447cd6a13915e445/engine/crates/hourwing-router/src/quota.rs" target="_blank" rel="noopener noreferrer"><code>quota.rs</code></a>, <a href="https://github.com/hourwing/hourwing/blob/ca64be744666e95ad04468c8447cd6a13915e445/engine/crates/hourwing-cluster/src/version.rs" target="_blank" rel="noopener noreferrer"><code>version.rs</code></a>; listed separately from tested build <code>6ac49a7c</code> without line-by-line equivalence sign-off).</p>
+          <p><strong>Plain-text wire contract:</strong> On the Remote Write failure path in <code>http_server.rs</code>, quota rejections map to internal category <code>quota_exceeded</code> and are returned via <code>plain_reply</code> as plain text (not JSON). <code>governance.rs → format_local_429_message</code> stamps <code>attribution_scope=local_node(node-X, primary_tablets, window=15m, confirmed_15m=...)</code> and keeps rejected batches out of confirmed denominators.</p>
+          <p><strong>Shard budget allocation &amp; version gate:</strong> <code>quota.rs → allocate_cluster_shard_budgets</code> splits active and burst budgets by reachable slot weight; storage nodes apply slices in <code>cardinality.rs → resolve_shard_budget</code>. In <code>version.rs</code>, <code>FIRST_CLUSTER_VERSION = 1</code> uses static splits while dynamic cross-shard ledger borrowing requires cluster version <code>2</code>.</p>
+          <p><strong>Post-handoff zero caveat:</strong> Right after a primary moves and before the new primary confirms additions, a <code>429</code> can report <code>confirmed_15m=0</code> without a separate missing-history tag—always cross-check <code>coverage.history_complete</code>, <code>coverage.baseline_complete</code>, and <code>history_gap</code> in the status API.</p>
+        </div>
+      </details>
+    </section>
+
+    <!-- Section 05 -->
+    <section id="s5">
+      <div class="kicker">05 · Endpoint Scope Matrix</div>
+      <h2>Comparing the statistical scope of named cardinality endpoints</h2>
+      <p>The table below compares only the <strong>statistical scope and response fields of specific documented cardinality endpoints</strong> across three mainstream open-source systems and <span class="hw-inline">Hourwing</span>’s candidate endpoint. It makes no claim that any product as a whole lacks a capability, and makes no cross-product speed comparison.</p>
+
+      <div class="pr-table-wrap" role="region" aria-label="Statistical scope comparison of named cardinality endpoints" tabindex="0">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">System &amp; Named Endpoint</th>
+              <th scope="col">Endpoint Statistical Scope &amp; Fields</th>
+              <th scope="col">Denominator &amp; Diagnostic Notes</th>
+              <th scope="col">Official Reference</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">VictoriaMetrics<span class="pr-row-sub"><code>/api/v1/status/tsdb</code><br>(source example <code>v1.158.0-cluster</code>; website cluster benchmarks use <code>v1.159.0-cluster</code>)</span></th>
+              <td>
+                <ol class="pr-cell-ol">
+                  <li>Tenant-scoped <code>prometheus/api/v1/status/tsdb</code> route on <code>vmselect</code>.</li>
+                  <li>Queries stock cardinality by selected <code>date</code> and optional <code>match[]</code> selectors.</li>
+                </ol>
+              </td>
+              <td>
+                <ol class="pr-cell-ol">
+                  <li>Scoped to daily stock under the selected date and label matchers.</li>
+                  <li>Measures a different dimension from rolling-window structural splits (pure churn / initial / recombination).</li>
+                </ol>
+              </td>
+              <td><a href="https://docs.victoriametrics.com/victoriametrics/url-examples/#apiv1statustsdb" target="_blank" rel="noopener noreferrer">VictoriaMetrics Docs (/api/v1/status/tsdb)</a></td>
+            </tr>
+            <tr>
+              <th scope="row">Prometheus<span class="pr-row-sub"><code>/api/v1/status/tsdb</code><br>(Single-node TSDB)</span></th>
+              <td>
+                <ol class="pr-cell-ol">
+                  <li>Local <code>/api/v1/status/tsdb</code> endpoint on a single TSDB instance.</li>
+                  <li>Returns sibling top-level fields <code>headStats</code> and <code>seriesCountByMetricName</code> alongside other stock lists.</li>
+                </ol>
+              </td>
+              <td>
+                <ol class="pr-cell-ol">
+                  <li>Reflects current in-memory Head stock on that single node.</li>
+                  <li>Raw stock counts include invariant labels carried on every matching series.</li>
+                </ol>
+              </td>
+              <td><a href="https://prometheus.io/docs/prometheus/latest/querying/api/#tsdb-stats" target="_blank" rel="noopener noreferrer">Prometheus Docs (TSDB Stats)</a></td>
+            </tr>
+            <tr>
+              <th scope="row">Grafana Mimir<span class="pr-row-sub"><code>/api/v1/cardinality/label_values</code><br>(Multi-tenant endpoint)</span></th>
+              <td>
+                <ol class="pr-cell-ol">
+                  <li>Requires cardinality analysis enabled and tenant authentication; returns series counts per value for requested <code>label_names[]</code>.</li>
+                  <li><code>count_method</code> defaults to <code>inmemory</code> and also supports <code>active</code>.</li>
+                </ol>
+              </td>
+              <td>
+                <ol class="pr-cell-ol">
+                  <li>Scoped to series per requested label value under the chosen <code>count_method</code> (<code>inmemory</code> or <code>active</code>) and tenant.</li>
+                  <li>Distinguishing windowed structural changes requires correlating with timelines or external deployment records.</li>
+                </ol>
+              </td>
+              <td><a href="https://grafana.com/docs/mimir/latest/references/http-api/#label-values-cardinality" target="_blank" rel="noopener noreferrer">Grafana Mimir Docs (Label values cardinality)</a></td>
+            </tr>
+            <tr class="hw-row">
+              <th scope="row">Hourwing<span class="pr-row-sub"><code>/api/v1/status/cardinality</code><br>(tested build <code>6ac49a7c</code> / source baseline <code>ca64be74</code>)</span></th>
+              <td>
+                <ol class="pr-cell-ol">
+                  <li>Global and product-scoped endpoints returning independent active and rolling-window new-series-rate rankings.</li>
+                  <li>Splits windowed additions conservatively across pure churn, initial new, label recombination, and <code>incomplete</code>.</li>
+                </ol>
+              </td>
+              <td>
+                <ol class="pr-cell-ol">
+                  <li>High-cardinality label distinct counts are sketch estimates; Round-2 large-baseline Bloom filters carry theoretical false positives.</li>
+                  <li>Cluster version 1 splits shard quotas statically; <code>429</code> clues cover local-node 15m primaries only, separate from cluster status windows.</li>
+                </ol>
+              </td>
+              <td><a href="https://github.com/hourwing/hourwing/blob/ca64be744666e95ad04468c8447cd6a13915e445/engine/crates/hourwing-cluster/src/runtime/product/cardinality/governance.rs" target="_blank" rel="noopener noreferrer">Hourwing Source Baseline <code>ca64be74</code></a></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="pr-footnote">Multi-modal architecture footnote: For longer-term cross-signal entity correlation, GreptimeDB’s unified SQL query model across metrics, logs, and traces is a useful architectural reference. It is excluded from the three-system cardinality endpoint matrix above, with no speed or entity-semantic comparison made.</p>
+
+      <details class="tech-detail">
+        <summary>
+          <span class="td-sum-left"><span class="td-chevron" aria-hidden="true"></span><span>Endpoint Verification Notes (Statistical Scope Only, No Cross-Product Benchmark)</span></span>
+          <span class="td-sum-hint">Official Docs</span>
+        </summary>
+        <div class="td-body">
+          <ul>
+            <li><strong>VictoriaMetrics</strong>: Source example references fixed tag <code>v1.158.0-cluster</code> (<code>app/vmselect/prometheus/prometheus.go</code>, <code>TSDBStatusHandler</code>), kept distinct from <code>v1.159.0-cluster</code> used in website cluster benchmarks; official docs at <a href="https://docs.victoriametrics.com/victoriametrics/url-examples/#apiv1statustsdb" target="_blank" rel="noopener noreferrer">docs.victoriametrics.com</a>.</li>
+            <li><strong>Prometheus</strong>: <code>/api/v1/status/tsdb</code> returns <code>headStats</code> and <code>seriesCountByMetricName</code> as sibling top-level fields; official docs at <a href="https://prometheus.io/docs/prometheus/latest/querying/api/#tsdb-stats" target="_blank" rel="noopener noreferrer">prometheus.io</a>.</li>
+            <li><strong>Grafana Mimir</strong>: <code>/api/v1/cardinality/label_values</code> supports <code>count_method</code> defaulting to <code>inmemory</code> and also accepting <code>active</code>; official docs at <a href="https://grafana.com/docs/mimir/latest/references/http-api/#label-values-cardinality" target="_blank" rel="noopener noreferrer">grafana.com</a>.</li>
+          </ul>
+          <p>Each endpoint aggregates a distinct population (selected date stock, single-node Head, <code>inmemory</code>/<code>active</code> label values, or rolling-window structural breakdown). No cross-product governance benchmark was run.</p>
+        </div>
+      </details>
+    </section>
+
+    <!-- Section 06 -->
+    <section id="s6">
+      <div class="kicker">06 · Trade-offs &amp; Boundaries</div>
+      <h2>Explicit trade-offs and unverified boundaries</h2>
+      <p>Every bounded-memory mechanism carries clear limits:</p>
+
+      <div class="pr-boundary-grid">
+        <div class="pr-b-card">
+          <h3>1. Sketch Error &amp; Bloom False Positives</h3>
+          <p>Above the 32-distinct-hash threshold, label distinct counts come from a 256-byte HLL sketch and carry estimation variance; Round-2 large-baseline Bloom filters carry theoretical false positives. Distinct estimates guide triage only and never feed quota accounting.</p>
+        </div>
+        <div class="pr-b-card">
+          <h3>2. Local-Node 429 Scope &amp; Static Shard Split</h3>
+          <p><code>429</code> bodies report only confirmed 15-minute additions on the rejecting node’s primary shards (<code>local_node</code>), separate from cluster-wide status windows. Cluster version 1 splits shard quotas statically with no dynamic cross-shard borrowing.</p>
+        </div>
+        <div class="pr-b-card">
+          <h3>3. Missing History &amp; Post-Handoff Zeros</h3>
+          <p>Restarts, handoffs, missing peers, or governance budget caps mark affected additions as <code>incomplete</code> in the status API. Immediately after a primary handoff with no new confirmations yet, a <code>429</code> may show <code>confirmed_15m=0</code> without a separate missing-history tag—always cross-check coverage fields.</p>
+        </div>
+        <div class="pr-b-card">
+          <h3>4. Process OOM &amp; Non-Extrapolated Scope</h3>
+          <p>The <code>256 MiB / 96 MiB</code> ceilings cap governance structures only and do not guarantee the entire storage process cannot OOM. The 2026-12-30 build <code>6ac49a7c</code> 84s window and quota probe do not extrapolate long-window overhead, noisy-neighbor isolation sign-off, or formal gate completion; unbound historical throughput percentages are omitted.</p>
+        </div>
+      </div>
+
+      <h3>Today we classify label structure; entity timelines remain future work</h3>
+      <p>Splitting additions into pure churn, initial creation, and label recombination still does not prove whether two generations of Pods belonged to the same Deployment at 2 AM—flat labels cannot replace timestamped orchestration ownership history. Entity-timeline correlation and unified log/trace timelines remain future roadmap and design work outside this developer-preview candidate.</p>
+
+      <blockquote class="pr-closing">
+        <strong>Shift handoff checklist:</strong> When series grow unexpectedly or a quota rejection (<code>429</code>) fires, hand over four facts: the tripped quota, the affected product, the cluster-window split across pure churn / initial new / label recombination / <code>incomplete</code>, and whether history coverage is complete—then correlate against deployment and collector changes.
+      </blockquote>
+    </section>
+
+    <nav class="article-pager" aria-label="Series navigation">
+      <div class="pager-primary">
+        <a class="pager-card" href="/blog/storage-engines-comparison/">
+          <span class="pager-kicker">Previous in Series</span>
+          <span class="pager-title">← Deep Dive #02 · Six Distributed TSDB &amp; Observability Storage Engines</span>
+        </a>
+        <a class="pager-card" href="/blog/#storage-internals">
+          <span class="pager-kicker">Series Index</span>
+          <span class="pager-title">Storage Internals Collection →</span>
+        </a>
+      </div>
+      <a class="pager-companion" href="/blog/building-hourwing-with-ai/">
+        <span class="pager-companion-label">Also in Engineering Log</span>
+        <span class="pager-companion-title">Issue #01 · Building a Distributed Time-Series Database with AI: The First 49 Days</span>
+        <span class="pager-companion-arrow">→</span>
+      </a>
+    </nav>
+  </main>
+
+  <nav class="article-toc" aria-label="On this page">
+    <p class="toc-heading">On this page</p>
+    <small>Overview</small>
+    <a href="#s1"><span>01</span>Alert Scenario</a>
+    <a href="#s2"><span>02</span>Three Ledgers</a>
+    <small>Mechanics</small>
+    <a href="#s3"><span>03</span>Sketch Trade-off</a>
+    <a href="#s4"><span>04</span>Quota Rejection</a>
+    <small>Context &amp; Limits</small>
+    <a href="#s5"><span>05</span>Endpoint Matrix</a>
+    <a href="#s6"><span>06</span>Boundaries</a>
+  </nav>
+</div>
+
+<footer class="site-footer">
+  <a class="brand" href="/"><img src="/brand/hourwing-mark-light.svg" width="27" height="27" alt="">Hourwing</a>
+  <div id="site-filings" hidden>
+    <a data-filing="icp" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" lang="zh-CN">粤ICP备2026208134号-1</a>
+    <a data-filing="psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=44030002021539" target="_blank" rel="noopener noreferrer" lang="zh-CN"><img class="filing-icon" src="/brand/mps-beian.png" width="15" height="16" alt="" aria-hidden="true">粤公网安备44030002021539号</a>
+  </div>
+  <div class="footer-links">
+    <a href="https://github.com/hourwing/hourwing/blob/main/LICENSE">Apache 2.0</a>
+    <a href="https://github.com/hourwing/hourwing/tree/main/docs">Docs</a>
+    <a href="https://github.com/hourwing/hourwing/issues">Issues</a>
+    <a href="https://github.com/hourwing/hourwing">GitHub</a>
+  </div>
+</footer>
+</body>
+</html>

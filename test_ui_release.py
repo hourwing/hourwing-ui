@@ -61,6 +61,7 @@ class ReleaseTest(unittest.TestCase):
                          "blog/building-hourwing-with-ai/index.html", "blog/zh/building-hourwing-with-ai/index.html",
                          "blog/churn-memory/index.html", "blog/zh/churn-memory/index.html",
                          "blog/storage-engines-comparison/index.html", "blog/zh/storage-engines-comparison/index.html",
+                         "blog/pod-rollout-new-series/index.html", "blog/zh/pod-rollout-new-series/index.html",
                          "blog/blog.css", "blog/blog.js"):
                 self.assertEqual((self.stage / name).read_bytes(), (root / name).read_bytes())
         if b'href="/roadmap/"' in (root / "portal.html").read_bytes():
@@ -180,6 +181,8 @@ class HttpScopeTest(unittest.TestCase):
             ("/blog/zh/churn-memory", "/blog/zh/churn-memory/index.html"),
             ("/blog/storage-engines-comparison", "/blog/storage-engines-comparison/index.html"),
             ("/blog/zh/storage-engines-comparison", "/blog/zh/storage-engines-comparison/index.html"),
+            ("/blog/pod-rollout-new-series", "/blog/pod-rollout-new-series/index.html"),
+            ("/blog/zh/pod-rollout-new-series", "/blog/zh/pod-rollout-new-series/index.html"),
         ):
             self.assertIn(f"location = {route} {{ return 308 {route}/$is_args$args; }}", preview)
             self.assertIn(f'root "{ROOT}";\n        try_files {rel} =404;', preview)
