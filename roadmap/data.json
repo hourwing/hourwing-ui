@@ -518,12 +518,12 @@
       "updatedAt": "2026-12-30",
       "titleZh": "真实集群同规格性能对照",
       "titleEn": "Same-spec real-cluster comparison",
-      "noteZh": "待冻结候选与开测时最新稳定版 VictoriaMetrics 集群同规格对照，独立核验后再公布结果（并行公开证据，不增加发版硬门槛）。",
-      "noteEn": "Pending same-spec comparison between the frozen candidate and the latest stable VictoriaMetrics cluster at test time, published only after independent check (parallel public evidence, not a release blocker).",
-      "verifiedScopeZh": "并行公开证据，独立核验后公布，不增加预览版发版硬门槛。",
-      "verifiedScopeEn": "Parallel public evidence published after independent check; does not add a release blocker.",
+      "noteZh": "正在复核验收范围。",
+      "noteEn": "The scope of this check is under review.",
+      "verifiedScopeZh": "本项仍待独立核验。",
+      "verifiedScopeEn": "Independent verification is pending.",
       "evidenceLinks": [],
-      "status": "in_progress"
+      "status": "up_next"
     },
     {
       "id": "release-rehearsal",
@@ -1554,6 +1554,15 @@
         "sampledAt": "2026-12-30T11:01:19+08:00",
         "ts": "2026-12-30T11:00+08:00",
         "label": "12-30 11:00"
+      },
+      {
+        "done": 4,
+        "inProgress": 1,
+        "upNext": 10,
+        "total": 15,
+        "sampledAt": "2026-12-30T12:01:19+08:00",
+        "ts": "2026-12-30T12:00+08:00",
+        "label": "12-30 12:00"
       }
     ],
     "daily": [
@@ -1577,36 +1586,21 @@
       },
       {
         "done": 4,
-        "inProgress": 2,
-        "upNext": 9,
+        "inProgress": 1,
+        "upNext": 10,
         "total": 15,
-        "sampledAt": "2026-12-30T11:01:19+08:00",
+        "sampledAt": "2026-12-30T12:01:19+08:00",
         "date": "2026-12-30",
         "label": "12-30"
       }
     ]
   },
   "observation": {
-    "at": "2026-12-30T11:01:19+08:00",
-    "previousAt": "2026-12-30T10:01:19+08:00",
+    "at": "2026-12-30T12:01:19+08:00",
+    "previousAt": "2026-12-30T11:01:19+08:00",
     "changes": [
       {
         "id": "cluster-comparison",
-        "from": "up_next",
-        "to": "in_progress"
-      },
-      {
-        "id": "history-window",
-        "from": "up_next",
-        "to": "in_progress"
-      },
-      {
-        "id": "preview-regression",
-        "from": "in_progress",
-        "to": "up_next"
-      },
-      {
-        "id": "recovery-regression",
         "from": "in_progress",
         "to": "up_next"
       }
