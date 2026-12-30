@@ -431,7 +431,7 @@
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-18-w1-churn-baseline.md"
         }
       ],
-      "status": "in_progress"
+      "status": "up_next"
     },
     {
       "id": "wal-validation",
@@ -1563,6 +1563,15 @@
         "sampledAt": "2026-12-30T12:01:19+08:00",
         "ts": "2026-12-30T12:00+08:00",
         "label": "12-30 12:00"
+      },
+      {
+        "done": 4,
+        "inProgress": 0,
+        "upNext": 11,
+        "total": 15,
+        "sampledAt": "2026-12-30T13:05:34+08:00",
+        "ts": "2026-12-30T13:00+08:00",
+        "label": "12-30 13:00"
       }
     ],
     "daily": [
@@ -1586,21 +1595,21 @@
       },
       {
         "done": 4,
-        "inProgress": 1,
-        "upNext": 10,
+        "inProgress": 0,
+        "upNext": 11,
         "total": 15,
-        "sampledAt": "2026-12-30T12:01:19+08:00",
+        "sampledAt": "2026-12-30T13:05:34+08:00",
         "date": "2026-12-30",
         "label": "12-30"
       }
     ]
   },
   "observation": {
-    "at": "2026-12-30T12:01:19+08:00",
-    "previousAt": "2026-12-30T11:01:19+08:00",
+    "at": "2026-12-30T13:05:34+08:00",
+    "previousAt": "2026-12-30T12:01:19+08:00",
     "changes": [
       {
-        "id": "cluster-comparison",
+        "id": "history-window",
         "from": "in_progress",
         "to": "up_next"
       }
