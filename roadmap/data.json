@@ -480,10 +480,10 @@
       "updatedAt": "2026-12-28",
       "titleZh": "备份切点与并发写入核对",
       "titleEn": "Backup cut consistency under concurrent writes",
-      "noteZh": "将在备份期间持续写入，按分片提交位置逐点核对恢复结果，无法确定先后顺序的样本单列。",
-      "noteEn": "Will run sustained writes across backup cuts and verify restored points against per-tablet commit positions, listing order-ambiguous boundary samples separately.",
-      "verifiedScopeZh": "待按分片提交位置逐点核对并发写入下的恢复一致性，边界样本单独记录。",
-      "verifiedScopeEn": "Pending per-tablet commit-position verification under concurrent writes with boundary samples accounted for separately.",
+      "noteZh": "正在复核验收范围。",
+      "noteEn": "The scope of this check is under review.",
+      "verifiedScopeZh": "本项仍待独立核验。",
+      "verifiedScopeEn": "Independent verification is pending.",
       "evidenceLinks": [],
       "status": "up_next"
     },
@@ -1640,6 +1640,15 @@
         "sampledAt": "2026-12-30T13:21:50+08:00",
         "ts": "2026-12-30T13:00+08:00",
         "label": "12-30 13:00"
+      },
+      {
+        "done": 5,
+        "inProgress": 0,
+        "upNext": 10,
+        "total": 15,
+        "sampledAt": "2026-12-30T14:01:19+08:00",
+        "ts": "2026-12-30T14:00+08:00",
+        "label": "12-30 14:00"
       }
     ],
     "daily": [
@@ -1666,21 +1675,15 @@
         "inProgress": 0,
         "upNext": 10,
         "total": 15,
-        "sampledAt": "2026-12-30T13:21:50+08:00",
+        "sampledAt": "2026-12-30T14:01:19+08:00",
         "date": "2026-12-30",
         "label": "12-30"
       }
     ]
   },
   "observation": {
-    "at": "2026-12-30T13:21:50+08:00",
-    "previousAt": "2026-12-30T13:05:34+08:00",
-    "changes": [
-      {
-        "id": "cluster-comparison",
-        "from": "up_next",
-        "to": "done"
-      }
-    ]
+    "at": "2026-12-30T14:01:19+08:00",
+    "previousAt": "2026-12-30T13:21:50+08:00",
+    "changes": []
   }
 }
