@@ -518,12 +518,18 @@
       "updatedAt": "2026-12-30",
       "titleZh": "真实集群同规格性能对照",
       "titleEn": "Same-spec real-cluster comparison",
-      "noteZh": "正在复核验收范围。",
-      "noteEn": "The scope of this check is under review.",
-      "verifiedScopeZh": "本项仍待独立核验。",
-      "verifiedScopeEn": "Independent verification is pending.",
-      "evidenceLinks": [],
-      "status": "up_next"
+      "noteZh": "在这次共享集群测试中，Hourwing 查询后占用的常驻内存更少，范围求和的中位耗时更短。VictoriaMetrics 的正则筛选和标签值查询中位耗时更短。",
+      "noteEn": "In this shared-cluster test, Hourwing used less resident memory after queries and had lower median latency for range sums. VictoriaMetrics had lower median latency for regex filters and label-value lookups.",
+      "verifiedScopeZh": "双方确认写入的时机不同，写入延迟不排名。三类速率查询结果不一致，仍在核查。本次测试在共享 Linux Kubernetes 集群上对比 Hourwing 6ac49a7c 与 VictoriaMetrics v1.159.0-cluster，仅表示该项实测完成，预览版发布审批单列。",
+      "verifiedScopeEn": "The systems acknowledge writes at different stages, so we do not rank write latency. Results differed on three rate queries and are under review. Tested Hourwing 6ac49a7c against VictoriaMetrics v1.159.0-cluster on a shared Linux Kubernetes cluster; this marks only the test complete, and release approval is separate.",
+      "evidenceLinks": [
+        {
+          "labelZh": "共享集群对照同源数据（JSON）",
+          "labelEn": "Shared-cluster comparison JSON",
+          "href": "https://hourwing.com/cluster-comparison.json"
+        }
+      ],
+      "status": "done"
     },
     {
       "id": "release-rehearsal",
@@ -575,6 +581,68 @@
     }
   ],
   "timeline": [
+    {
+      "id": "2026-12-30-shared-k8s-cluster-comparison",
+      "date": "2026-12-30",
+      "workstreamId": "release-delivery",
+      "dateKind": {
+        "en": "Cluster Test",
+        "zh": "集群实测"
+      },
+      "category": "scale",
+      "title": {
+        "en": "Shared Linux Kubernetes Cluster Comparison (Independently Verified)",
+        "zh": "共享 Linux Kubernetes 集群同规格对照（已独立核验）"
+      },
+      "summary": {
+        "en": "On December 30, 2026, both systems met the target of 20,000 samples per second across 200,000 active series. The client capped the write rate, so this test cannot establish peak throughput.",
+        "zh": "2026 年 12 月 30 日，双方在 20 万活跃序列下都达到了每秒 2 万点的写入目标。测试限制了写入速率，无法判断吞吐上限。"
+      },
+      "metrics": [
+        {
+          "value": "245.54 vs 635.56 MiB",
+          "label": {
+            "en": "Process resident memory after queries (3-round median, MiB, Hourwing vs VictoriaMetrics)",
+            "zh": "查询后进程常驻内存（三轮中位数，MiB，Hourwing 对比 VictoriaMetrics）"
+          }
+        },
+        {
+          "value": "174.57 vs 94.32 MiB",
+          "label": {
+            "en": "Net 3-volume disk growth after quiescence (3-round median, MiB, Hourwing with active WAL vs VictoriaMetrics)",
+            "zh": "静默后三卷磁盘净增（三轮中位数，MiB，Hourwing 含活动 WAL 对比 VictoriaMetrics）"
+          }
+        },
+        {
+          "value": "28.045 vs 81.355 ms",
+          "label": {
+            "en": "Range sum latency (3-round median P50, ms, Hourwing vs VictoriaMetrics)",
+            "zh": "范围求和耗时（三轮中位 P50，毫秒，Hourwing 对比 VictoriaMetrics）"
+          }
+        },
+        {
+          "value": "52.579 vs 2.722 ms",
+          "label": {
+            "en": "Regex filter latency (3-round median P50, ms, Hourwing vs VictoriaMetrics)",
+            "zh": "正则筛选耗时（三轮中位 P50，毫秒，Hourwing 对比 VictoriaMetrics）"
+          }
+        }
+      ],
+      "limit": {
+        "en": "The systems acknowledge writes at different stages, so we do not rank write latency. Results differed on three rate queries and are under review. Tested Hourwing 6ac49a7c against VictoriaMetrics v1.159.0-cluster on a shared Linux Kubernetes cluster; this marks only the test complete, and release approval is separate.",
+        "zh": "双方确认写入的时机不同，写入延迟不排名。三类速率查询结果不一致，仍在核查。本次测试在共享 Linux Kubernetes 集群上对比 Hourwing 6ac49a7c 与 VictoriaMetrics v1.159.0-cluster，仅表示该项实测完成，预览版发布审批单列。"
+      },
+      "links": [
+        {
+          "label": {
+            "en": "Shared-cluster comparison JSON",
+            "zh": "共享集群对照同源数据（JSON）"
+          },
+          "href": "https://hourwing.com/cluster-comparison.json"
+        }
+      ],
+      "milestoneId": "m1"
+    },
     {
       "id": "2026-12-28-console-dual-rankings",
       "date": "2026-12-28",
@@ -1565,11 +1633,11 @@
         "label": "12-30 12:00"
       },
       {
-        "done": 4,
+        "done": 5,
         "inProgress": 0,
-        "upNext": 11,
+        "upNext": 10,
         "total": 15,
-        "sampledAt": "2026-12-30T13:05:34+08:00",
+        "sampledAt": "2026-12-30T13:21:50+08:00",
         "ts": "2026-12-30T13:00+08:00",
         "label": "12-30 13:00"
       }
@@ -1594,24 +1662,24 @@
         "label": "12-29"
       },
       {
-        "done": 4,
+        "done": 5,
         "inProgress": 0,
-        "upNext": 11,
+        "upNext": 10,
         "total": 15,
-        "sampledAt": "2026-12-30T13:05:34+08:00",
+        "sampledAt": "2026-12-30T13:21:50+08:00",
         "date": "2026-12-30",
         "label": "12-30"
       }
     ]
   },
   "observation": {
-    "at": "2026-12-30T13:05:34+08:00",
-    "previousAt": "2026-12-30T12:01:19+08:00",
+    "at": "2026-12-30T13:21:50+08:00",
+    "previousAt": "2026-12-30T13:05:34+08:00",
     "changes": [
       {
-        "id": "history-window",
-        "from": "in_progress",
-        "to": "up_next"
+        "id": "cluster-comparison",
+        "from": "up_next",
+        "to": "done"
       }
     ]
   }
