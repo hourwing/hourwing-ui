@@ -72,6 +72,17 @@ class ReleaseTest(unittest.TestCase):
             self.assertEqual([m["id"] for m in roadmap["milestones"]], ["m1", "m2", "m3", "m4"])
             self.assertEqual(len(roadmap["workstreams"]), 11)
             self.assertEqual(len(roadmap["taskItems"]), 16)
+        for name in ("cluster-comparison.json", "cluster-comparison.js", "cluster-comparison.css"):
+            self.assertEqual((self.stage / name).read_bytes(), (root / name).read_bytes())
+        import json as _json
+        cc = _json.loads((self.stage / "cluster-comparison.json").read_text(encoding="utf-8"))
+        self.assertEqual(cc["schemaVersion"], 1)
+        self.assertEqual(cc["date"], "2026-12-30")
+        self.assertEqual(len(cc["visualComparisons"]), 4)
+        self.assertEqual(len(cc["queries"]["rows"]), 6)
+        roadmap_items = {item["id"]: item for item in roadmap["taskItems"]}
+        self.assertIn(roadmap_items["cluster-comparison"]["status"], {"up_next", "in_progress", "done"})
+        self.assertGreaterEqual(len(roadmap["timeline"]), 12)
         for path in self.stage.rglob("*"):
             if path.is_file():
                 name = path.relative_to(self.stage).as_posix()
@@ -97,13 +108,22 @@ class ReleaseTest(unittest.TestCase):
         root = self.archive()
         with self.assertRaisesRegex(ValueError, "Commit proof"):
             prepare(root, "0" * 40, self.stage)
-        for name in ["index.html", "deploy/nginx.conf.in", "deploy/prometheus-ui/favicon.svg", "server.py"]:
+        for name in ["index.html", "cluster-comparison.json", "cluster-comparison.js", "cluster-comparison.css",
+                     "deploy/nginx.conf.in", "deploy/prometheus-ui/favicon.svg", "server.py"]:
             path = root / name
             original = path.read_bytes()
             with self.subTest(file=name), self.assertRaisesRegex(ValueError, "Git tree"):
                 path.write_bytes(original + b"!")
                 prepare(root, self.sha, self.stage)
             path.write_bytes(original)
+            self.assertFalse(self.stage.exists())
+        for missing_cc in ("cluster-comparison.json", "cluster-comparison.js", "cluster-comparison.css"):
+            target = root / missing_cc
+            original = target.read_bytes()
+            target.unlink()
+            with self.subTest(missing=missing_cc), self.assertRaises(ValueError):
+                prepare(root, self.sha, self.stage)
+            target.write_bytes(original)
             self.assertFalse(self.stage.exists())
         script = root / "deploy/install-demo.sh"
         script.chmod(0o644)
@@ -171,6 +191,9 @@ class HttpScopeTest(unittest.TestCase):
         for asset in ("roadmap.css", "roadmap.js", "data.json"):
             self.assertIn(f"location = /roadmap/{asset} {{", preview)
             self.assertIn(f'alias "{ROOT}/roadmap/{asset}";', preview)
+        for asset in ("cluster-comparison.css", "cluster-comparison.js", "cluster-comparison.json"):
+            self.assertIn(f"location = /{asset} {{", preview)
+            self.assertIn(f'alias "{ROOT}/{asset}";', preview)
         self.assertIn('location = /r/hourwing-internal/api/v1/query {\n'
                       '        if ($request_method != GET) { return 405; }', preview)
         self.assertIn('status/(?:cluster|buildinfo|', preview)

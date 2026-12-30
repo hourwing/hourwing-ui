@@ -18,6 +18,9 @@ const assets = new Map([
   ['/brand/hourwing-mark-light.svg', 'brand/hourwing-mark-light.svg'], ['/brand/apple-touch-icon.png', 'brand/apple-touch-icon.png'],
   ['/brand/mps-beian.png', 'brand/mps-beian.png'],
   ['/portal.js', 'portal.js'], ['/portal.css', 'portal.css'],
+  ['/cluster-comparison.json', 'cluster-comparison.json'],
+  ['/cluster-comparison.js', 'cluster-comparison.js'],
+  ['/cluster-comparison.css', 'cluster-comparison.css'],
   ['/console/', 'console.html'], ['/console/console.css', 'console.css'], ['/console/console.js', 'console.js'],
   ['/blog/', 'blog/index.html'], ['/blog/zh/', 'blog/zh/index.html'],
   ['/blog/building-hourwing-with-ai/', 'blog/building-hourwing-with-ai/index.html'],
@@ -158,6 +161,20 @@ try {
   assert.equal(await page.locator('.faq a[href="/roadmap/"]').count(), 2);
   assert.equal(await page.locator('#ack-code').textContent(), 'HTTP 204');
   assert.equal(await page.locator('.pillars .pillar').count(), 3, 'Homepage must explain Hourwing in three pillars');
+  await page.locator('#cluster-comparison-root[data-cc-ready="true"]').waitFor();
+  await page.locator('#historical-archive-root[data-cc-archive-ready="true"]').waitFor();
+  assert.equal(await page.locator('#cluster-comparison .cc-viz-card').count(), 4);
+  assert.equal(await page.locator('#cluster-comparison-details').evaluate(el => el.open), false, 'Review layer defaults to collapsed');
+  assert.equal(await page.locator('#historical-archive .cc-archive-timeline-link').getAttribute('href'), '/roadmap/?lang=en#timeline');
+  assert.equal(await page.locator('#cluster-comparison .cc-cross-link').getAttribute('href'), '/roadmap/?lang=en#cluster-comparison');
+  await page.locator('#cluster-comparison a[data-cc-open-details]').click();
+  assert.equal(await page.locator('#cluster-comparison-details').evaluate(el => el.open), true, 'Review CTA expands details');
+  const homeCcEn = await page.locator('#cluster-comparison').textContent();
+  for (const expected of ['2026-12-30', 'v1.159.0-cluster', '6ac49a7c', '20006.50', '59.258', '28.045', '81.355', '2.434', '52.579', '2.722', '244.76', '424.18', '245.54', '635.56', '174.57', '94.32', '0.10%', '5,600', '7,200', 'rate_by_instance', 'mTLS', 'TCP']) {
+    assert.ok(homeCcEn.includes(expected), 'Home EN cluster comparison missing: ' + expected);
+  }
+  assert.equal(await page.locator('#cluster-comparison .cc-table-queries tbody tr').count(), 6);
+  assert.equal(await page.locator('#historical-archive .cc-archive-card').count(), 5);
   assert.equal(await page.locator('a[data-blog-post="churn-memory"]').getAttribute('href'), '/blog/churn-memory/');
   await page.locator('#simulate').click();
   assert.equal(await page.locator('#ack-code').textContent(), 'HTTP 503');
@@ -168,6 +185,12 @@ try {
   assert.equal(await heroBlogCta.getAttribute('href'), '/blog/zh/');
   assert.equal(await heroBlogCta.textContent(), '阅读博客');
   assert.deepEqual(await page.locator('#modes h2').allTextContents(), ['单机版', '集群版']);
+  assert.equal(await page.locator('#historical-archive .cc-archive-timeline-link').getAttribute('href'), '/roadmap/?lang=zh#timeline');
+  assert.equal(await page.locator('#cluster-comparison .cc-cross-link').getAttribute('href'), '/roadmap/?lang=zh#cluster-comparison');
+  const homeCcZh = await page.locator('#cluster-comparison').textContent();
+  for (const expected of ['共享 Linux Kubernetes 集群对照（2026-12-30）', 'H P50 较低', 'V P50、P99 较低', '均受波动覆盖', '未做全量读回']) {
+    assert.ok(homeCcZh.includes(expected), 'Home ZH cluster comparison missing: ' + expected);
+  }
   assert.match(await page.locator('.mode-note').textContent(), /不能原地/);
   assert.match(await page.locator('#ack-status').textContent(), /无法确认/);
   await page.locator('#simulate').click();
@@ -570,6 +593,15 @@ try {
 
     if (spec.kind === 'roadmap') {
       assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicNavPaths);
+      await page.locator('#cluster-comparison-root[data-cc-ready="true"]').waitFor();
+      assert.equal(await page.locator('#cluster-comparison .cc-viz-card').count(), 4);
+      assert.equal(await page.locator('#cluster-comparison-details').evaluate(el => el.open), false);
+      await page.locator('#cluster-comparison a[data-cc-open-details]').click();
+      assert.equal(await page.locator('#cluster-comparison-details').evaluate(el => el.open), true);
+      const rmCcEn = await page.locator('#cluster-comparison').textContent();
+      for (const expected of ['2026-12-30', 'v1.159.0-cluster', '6ac49a7c', '20006.50', '59.258', '28.045', '81.355', '244.76', '635.56', '174.57', '94.32', '0.10%', '5,600', '7,200', 'rate_by_instance']) {
+        assert.ok(rmCcEn.includes(expected), 'Roadmap EN cluster comparison missing: ' + expected);
+      }
 
       // Guardrail check: ZERO disconnected 42/80, 52.5%, 33.3%, 0%, 100%, or stale joint-run phrasing in live UI
       const pageBodyText = await page.locator('main').textContent();
@@ -825,19 +857,25 @@ try {
       await page.locator('#toggle-all-milestones').click();
       assert.equal(await page.locator('#product-milestones details.milestone-block[open]').count(), 4);
 
-      // Band 3 (#timeline): 12 milestones, filters, and sort toggle
-      assert.equal(await page.locator('#timeline-list .tl-item').count(), 12);
-      assert.equal(await page.locator('#timeline-list .tl-item').first().getAttribute('data-date'), '2026-12-28');
-      assert.equal(await page.locator('#timeline-list .tl-item').last().getAttribute('data-date'), '2026-11-09');
-      assert.equal(await page.locator('#timeline-count').textContent(), 'Showing 12 of 12 milestones');
-      for (const [cat, expected] of [['durability', 3], ['scale', 4], ['promql', 3], ['governance', 2], ['all', 12]]) {
+      // Band 3 (#timeline): verified milestones, filters, and sort toggle
+      const tlTotal = source.timeline.length;
+      assert.ok(tlTotal >= 12, `Expected at least 12 timeline items, got ${tlTotal}`);
+      assert.equal(await page.locator('#timeline-list .tl-item').count(), tlTotal);
+      assert.equal(await page.locator('#timeline-list .tl-item').first().getAttribute('data-date'), source.timeline[0].date);
+      assert.equal(await page.locator('#timeline-list .tl-item').last().getAttribute('data-date'), source.timeline[tlTotal - 1].date);
+      assert.equal(await page.locator('#timeline-count').textContent(), `Showing ${tlTotal} of ${tlTotal} milestones`);
+      const catCounts = ['durability', 'scale', 'promql', 'governance'].map(cat => [
+        cat,
+        source.timeline.filter(item => item.category === cat).length,
+      ]);
+      for (const [cat, expected] of [...catCounts, ['all', tlTotal]]) {
         await page.locator(`#timeline-filters button[data-category="${cat}"]`).click();
         assert.equal(await page.locator('#timeline-list .tl-item').count(), expected);
-        assert.equal(await page.locator('#timeline-count').textContent(), `Showing ${expected} of 12 milestones`);
+        assert.equal(await page.locator('#timeline-count').textContent(), `Showing ${expected} of ${tlTotal} milestones`);
       }
       await page.locator('#timeline-sort-btn').click();
       assert.equal(await page.locator('#timeline-sort-btn').getAttribute('aria-pressed'), 'true');
-      assert.equal(await page.locator('#timeline-list .tl-item').first().getAttribute('data-date'), '2026-11-09');
+      assert.equal(await page.locator('#timeline-list .tl-item').first().getAttribute('data-date'), source.timeline[tlTotal - 1].date);
 
       // Language toggle updates ALL 3 bands cleanly & persists preference
       await page.locator('#lang-toggle').click();
@@ -860,14 +898,19 @@ try {
       for (const emptyWs of ['tenant-isolation', 'cold-storage', 'entities-events', 'multi-signal']) {
         assert.ok((await page.locator(`#ws-${emptyWs}`).textContent()).includes('暂无本期任务'));
       }
-      assert.equal(await page.locator('#timeline-count').textContent(), '显示 12 / 12 个里程碑');
+      assert.equal(await page.locator('#timeline-count').textContent(), `显示 ${tlTotal} / ${tlTotal} 个里程碑`);
+      assert.equal(await page.locator('#cluster-comparison .cc-cross-link').getAttribute('href'), '/?lang=zh#cluster-comparison');
+      const rmCcZh = await page.locator('#cluster-comparison').textContent();
+      for (const expected of ['共享 Linux Kubernetes 集群对照（2026-12-30）', 'H P50 较低', 'V P50、P99 较低', '均受波动覆盖', '未做全量读回']) {
+        assert.ok(rmCcZh.includes(expected), 'Roadmap ZH cluster comparison missing: ' + expected);
+      }
       assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicZhNavPaths);
       assert.equal(await page.locator('.rm-crosslinks a[data-blog-link]').getAttribute('href'), '/blog/zh/');
       await page.locator('#lang-toggle').click();
       assert.equal(await page.locator('html').getAttribute('lang'), 'en');
       assert.equal(await page.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'en');
       await page.locator('#timeline-sort-btn').click();
-      assert.equal(await page.locator('#timeline-list .tl-item').first().getAttribute('data-date'), '2026-12-28');
+      assert.equal(await page.locator('#timeline-list .tl-item').first().getAttribute('data-date'), source.timeline[0].date);
     } else if (spec.kind === 'index') {
       assert.equal(await page.locator('aside.blog-sidebar .sidebar-post').count(), 0,
         'Blog index sidebar must not duplicate article list on ' + spec.path);
@@ -1196,6 +1239,44 @@ try {
     await zhPage.waitForURL(origin + '/');
     await zhPage.locator('#modes').waitFor();
     assert.equal(await zhPage.locator('html').getAttribute('lang'), 'en');
+
+    // 7. Explicit ?lang=en overrides stored zh preference on / and /roadmap/,
+    //    and direct #cluster-comparison-details hash opens and scrolls summary below sticky header.
+    await zhPage.evaluate(() => localStorage.setItem('hourwing_lang_pref', 'zh'));
+    await zhPage.goto(origin + '/?lang=en');
+    await zhPage.locator('#cluster-comparison-root[data-cc-ready="true"]').waitFor();
+    assert.equal(await zhPage.locator('html').getAttribute('lang'), 'en');
+    assert.equal(await zhPage.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'en');
+    assert.equal(await zhPage.locator('#cluster-comparison .cc-cross-link').getAttribute('href'), '/roadmap/?lang=en#cluster-comparison');
+
+    await zhPage.evaluate(() => localStorage.setItem('hourwing_lang_pref', 'zh'));
+    await zhPage.goto(origin + '/roadmap/?lang=en');
+    await zhPage.locator('#cluster-comparison-root[data-cc-ready="true"]').waitFor();
+    assert.equal(await zhPage.locator('html').getAttribute('lang'), 'en');
+    assert.equal(await zhPage.evaluate(() => localStorage.getItem('hourwing_lang_pref')), 'en');
+    assert.equal(await zhPage.locator('#cluster-comparison .cc-cross-link').getAttribute('href'), '/?lang=en#cluster-comparison');
+
+    for (const hashUrl of [
+      origin + '/?lang=zh#cluster-comparison-details',
+      origin + '/roadmap/?lang=zh#cluster-comparison-details',
+    ]) {
+      await zhPage.goto(hashUrl);
+      await zhPage.locator('#cluster-comparison-root[data-cc-ready="true"]').waitFor();
+      if (hashUrl.includes('/roadmap/')) {
+        await zhPage.locator('body[data-roadmap-ready="true"]').waitFor();
+      }
+      await zhPage.waitForFunction(() => {
+        const d = document.getElementById('cluster-comparison-details');
+        const s = d && d.querySelector('.cc-review-summary');
+        const h = document.querySelector('.site-header');
+        if (!d || !d.open || !s || !h) return false;
+        const sr = s.getBoundingClientRect();
+        const hr = h.getBoundingClientRect();
+        return sr.top >= hr.bottom - 1 && sr.top <= hr.bottom + 32;
+      });
+      assert.equal(await zhPage.locator('html').getAttribute('lang'), 'zh-CN');
+      assert.equal(await zhPage.locator('#cluster-comparison-details').evaluate(el => el.open), true);
+    }
   } finally {
     await zhContext.close();
   }

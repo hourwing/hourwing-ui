@@ -1,0 +1,625 @@
+{
+  "schemaVersion": 1,
+  "id": "shared-k8s-cluster-2026-12-30",
+  "date": "2026-12-30",
+  "meta": {
+    "eyebrow": {
+      "en": "VERIFIED MEASUREMENT · SHARED LINUX KUBERNETES CLUSTER · 2026-12-30",
+      "zh": "已独立核验实测 · 共享 Linux Kubernetes 集群对照 · 2026-12-30"
+    },
+    "title": {
+      "en": "Shared Linux Kubernetes Cluster Comparison (2026-12-30)",
+      "zh": "共享 Linux Kubernetes 集群对照（2026-12-30）"
+    },
+    "lead": {
+      "en": "In this shared-cluster test, Hourwing used less resident memory after queries and had lower median latency for range sums. VictoriaMetrics had lower median latency for regex filters and label-value lookups.",
+      "zh": "在这次共享集群测试中，Hourwing 查询后占用的常驻内存更少，范围求和的中位耗时更短。VictoriaMetrics 的正则筛选和标签值查询中位耗时更短。"
+    },
+    "badges": [
+      {
+        "en": "Shared Linux Kubernetes cluster · Burstable · RF=2",
+        "zh": "共享 Linux Kubernetes 集群 · Burstable · 双副本"
+      },
+      {
+        "en": "200,000 active series · 20,000 samples/s paced",
+        "zh": "20 万活跃序列 · 限速 2 万点/秒"
+      },
+      {
+        "en": "3 pairs / 6 rounds (H-V, V-H, H-V)",
+        "zh": "三对六轮交替（H-V / V-H / H-V）"
+      },
+      {
+        "en": "No overall ranking",
+        "zh": "不做总榜"
+      }
+    ],
+    "roadmapContrastNote": {
+      "en": "Summary and expandable audit details for the 2026-12-30 shared-cluster test; the timeline below links this run with earlier single-host, simulation, and build milestones by date.",
+      "zh": "上方为 2026-12-30 共享集群测试的结论对比与可展开复查层；下方时间轴按日期串联本次测试与早期单机、仿真及构建归档。"
+    }
+  },
+  "visualComparisons": [
+    {
+      "id": "rss-post-query",
+      "tone": "h",
+      "title": {
+        "en": "Post-query process RSS",
+        "zh": "查询后进程常驻内存（RSS）"
+      },
+      "unit": "MiB",
+      "direction": {
+        "en": "MiB · lower uses less memory",
+        "zh": "单位 MiB · 越低越省内存"
+      },
+      "callout": {
+        "en": "3 storage pods + frontend · post-quiescence H 244.76 vs V 424.18 MiB",
+        "zh": "三存储端 + 前端合计 · 静默后 H 244.76 vs V 424.18 MiB"
+      },
+      "caption": {
+        "en": "3-round median (min–max: H 245.30–245.73, V 629.68–638.59 MiB). Affected by caching and persistence; separate from container working set.",
+        "zh": "三轮中位数（最小至最大：H 245.30–245.73，V 629.68–638.59 MiB）。受缓存、持久化方式影响，与容器工作集分开。"
+      },
+      "scaleMax": 700,
+      "groups": [
+        {
+          "label": null,
+          "h": 245.54,
+          "hText": "245.54 MiB",
+          "v": 635.56,
+          "vText": "635.56 MiB"
+        }
+      ]
+    },
+    {
+      "id": "disk-net-growth",
+      "tone": "v",
+      "title": {
+        "en": "Net 3-volume disk growth (post-quiescence)",
+        "zh": "静默后三卷磁盘净增"
+      },
+      "unit": "MiB",
+      "direction": {
+        "en": "MiB · lower uses less space",
+        "zh": "单位 MiB · 越低越省空间"
+      },
+      "callout": {
+        "en": "H includes active WAL; V has no equivalent WAL",
+        "zh": "H 含活动 WAL 差异（V 无同类 WAL）"
+      },
+      "caption": {
+        "en": "3-round median (min–max: H 172.34–175.24, V 92.62–95.32 MiB). Actual disk I/O was not collected; write amplification cannot be inferred.",
+        "zh": "三轮中位数（最小至最大：H 172.34–175.24，V 92.62–95.32 MiB）。未采集实际磁盘 I/O，不能从空间净增推算写放大。"
+      },
+      "scaleMax": 200,
+      "groups": [
+        {
+          "label": null,
+          "h": 174.57,
+          "hText": "174.57 MiB",
+          "v": 94.32,
+          "vText": "94.32 MiB"
+        }
+      ]
+    },
+    {
+      "id": "query-range-sum",
+      "tone": "h",
+      "title": {
+        "en": "Range sum (range_sum) typical latency",
+        "zh": "范围求和（range_sum）典型耗时"
+      },
+      "unit": "ms",
+      "direction": {
+        "en": "ms · lower is faster",
+        "zh": "单位 ms · 越低越快"
+      },
+      "callout": {
+        "en": "P50 only (P99 covered by variance)",
+        "zh": "仅限 P50（P99 受波动覆盖）"
+      },
+      "caption": {
+        "en": "3-round median P50 (range: H 5.579, V 13.455 ms). metric_sum P50 & P99 are covered by variance.",
+        "zh": "三轮 P50 中位数（极差：H 5.579，V 13.455 ms）；metric_sum P50 与 P99 均受波动覆盖。"
+      },
+      "scaleMax": 90,
+      "groups": [
+        {
+          "label": null,
+          "h": 28.045,
+          "hText": "28.045 ms",
+          "v": 81.355,
+          "vText": "81.355 ms"
+        }
+      ]
+    },
+    {
+      "id": "query-regex-label",
+      "tone": "v",
+      "title": {
+        "en": "Regex filter & label lookup typical latency (P50)",
+        "zh": "正则筛选与标签检索典型耗时（P50）"
+      },
+      "unit": "ms",
+      "direction": {
+        "en": "ms · lower is faster (shared 0–60 ms scale)",
+        "zh": "单位 ms · 越低越快（同用 0–60 ms 标尺）"
+      },
+      "callout": {
+        "en": "V lower on P50 & P99 here, plus one_series & series_api P50",
+        "zh": "V 在此两类 P50/P99 及 one_series、series_api P50 均更快"
+      },
+      "caption": {
+        "en": "3-round median P50. series_api and label_values apply only to the full fixed set, with different time-boundary granularities.",
+        "zh": "三轮 P50 中位数。series_api 与 label_values 仅限完整固定集合，两侧时间边界检查粒度不同。"
+      },
+      "scaleMax": 60,
+      "groups": [
+        {
+          "label": "regex_set",
+          "h": 52.579,
+          "hText": "52.579 ms",
+          "v": 2.722,
+          "vText": "2.722 ms"
+        },
+        {
+          "label": "label_values",
+          "h": 26.259,
+          "hText": "26.259 ms",
+          "v": 2.289,
+          "vText": "2.289 ms"
+        }
+      ]
+    }
+  ],
+  "neutralSummary": {
+    "title": {
+      "en": "Unranked Side-by-Side Notes: Paced Writes & Native Rate Queries",
+      "zh": "中性并列说明：限速写入与原生速率查询（均不排名）"
+    },
+    "items": [
+      {
+        "heading": {
+          "en": "Paced writes at 20,000 samples/s (not a throughput ceiling · unranked)",
+          "zh": "限速 20,000 点/秒写入观测（不代表吞吐上限 · 不排名）"
+        },
+        "body": {
+          "en": "Both sides met the 20,000 samples/s client pacing target across all 7,200 timed batches per side with zero errors, so this test cannot establish peak throughput. Write acknowledgement and transport differ (Hourwing syncs fdatasync on both replicas over mTLS; VictoriaMetrics acknowledges in memory with asynchronous persistence over plaintext TCP), so write latency is not ranked. Full three-round latency numbers are in the verification layer below.",
+          "zh": "双方均达到了每秒 2 万点的限速目标（每侧 7,200 批计时零错误），无法判断吞吐上限。双方确认写入与链路时机不同（Hourwing 双副本同步 fdatasync 与 mTLS，VictoriaMetrics 内存接收异步持久化与明文 TCP），写入延迟不排名；三轮完整写入耗时见下方复查层。"
+        }
+      },
+      {
+        "heading": {
+          "en": "Three native rate queries (inconsistent results · unranked)",
+          "zh": "三类原生速率查询（结果不一致 · 不排名）"
+        },
+        "body": {
+          "en": "Results differed on rate_by_instance, rate_pushdown, and range_rate across the pairs. They remain under review and are not ranked.",
+          "zh": "rate_by_instance、rate_pushdown、range_rate 三类原生速率查询结果不一致，仍在核查，不排名。"
+        }
+      }
+    ]
+  },
+  "versions": [
+    {
+      "subject": {
+        "en": "H / Hourwing",
+        "zh": "H / Hourwing"
+      },
+      "detail": {
+        "en": "Dev build 6ac49a7cdde01aa49496d6aee3eba6795b63a5da, image sha256:f6aa758fa1888e21da4172a17394896196a39ae343478f5aa9d49e6aefd1d018",
+        "zh": "开发版 6ac49a7cdde01aa49496d6aee3eba6795b63a5da，镜像 sha256:f6aa758fa1888e21da4172a17394896196a39ae343478f5aa9d49e6aefd1d018"
+      }
+    },
+    {
+      "subject": {
+        "en": "V / VictoriaMetrics",
+        "zh": "V / VictoriaMetrics"
+      },
+      "detail": {
+        "en": "Latest stable on run date v1.159.0-cluster; upstream Linux amd64 manifest SHA-256 short IDs (vmstorage, vminsert, vmselect): f822a140…8c39f3f, 6998872d…b4d66c, 13cee54d…3de9fc",
+        "zh": "开跑日最新稳定版 v1.159.0-cluster，Linux amd64 上游清单 SHA-256 短标识按 vmstorage、vminsert、vmselect 顺序为 f822a140…8c39f3f、6998872d…b4d66c、13cee54d…3de9fc"
+      }
+    },
+    {
+      "subject": {
+        "en": "Client",
+        "zh": "客户端"
+      },
+      "detail": {
+        "en": "Independent image f15d6b13 from 677429f0; load-generation and query source matches 6ac49a7c; identical outer command-block digest injected across all six rounds",
+        "zh": "独立镜像 f15d6b13 来自 677429f0，压测和查询相关源码与 6ac49a7c 一致，六轮注入的外层命令块摘要相同"
+      }
+    }
+  ],
+  "provenanceBoundary": {
+    "en": "All 1,487 tracked service build input files and running image IDs matched. No full archive digest was saved after extraction on the build host, base images were referenced by tag, and binaries were not rebuilt for byte-for-byte reproducibility.",
+    "zh": "服务构建输入的 1,487 个受控文件和运行镜像标识核对一致。构建机解包后未另存完整包摘要，基础镜像以标签引用，未重构二进制作逐字节复现。"
+  },
+  "environment": {
+    "topology": {
+      "en": "Both sides ran on shared TKE, Burstable QoS, replication factor 2. Three fixed worker nodes each hosted one storage Pod (requests 500m CPU / 500M memory, limits 1 core / 2 GiB, fresh 10 GiB cloud disk per Pod each round). Frontend ran on a 4th node (combined requests 500m / 500M, limits 1 core / 1 GiB; V's two frontend containers split resources evenly, with an additional 512 MiB ephemeral cache volume on vmselect). The load generator ran on a 5th node (requests 500m / 500M, limits 2 cores / 2 GiB).",
+      "zh": "双方均为共享 TKE、Burstable、双副本。三台固定工作节点各放一个存储 Pod，每个申请 500m CPU 和 500M 内存，上限 1 核、2 GiB，每轮新建各 10 GiB 云盘。前端在第四台，合计申请 500m、500M，上限 1 核、1 GiB。V 的两个前端容器均分资源，查询端另挂 512 MiB 临时缓存卷。压测端在第五台，申请 500m、500M，上限 2 核、2 GiB。"
+    },
+    "workload": {
+      "en": "Alternating order: H-V, V-H, H-V (3 pairs / 6 rounds). Fixed 200,000 active series per round, client-paced at 20,000 samples/s, concurrency 16, 2,000 samples/batch; 400 warmup batches and 2,400 timed batches (5,600,000 total samples, 4,800,000 timed).",
+      "zh": "按 H-V、V-H、H-V 交替（三对六轮）。每轮固定 20 万活跃序列，限速每秒 2 万点，并发 16，每批 2,000 点。400 批预热、2,400 批计时，共 560 万点，其中计时 480 万点。"
+    },
+    "readback": {
+      "en": "All 7,200 timed batches per side returned HTTP 204 with zero retries and zero write or query errors. Each round deterministically spot-checked 200 series (0.10%), 28 points each, with all 5,600 points matching expected values. Full readback was not performed.",
+      "zh": "每侧计时 7,200 批全部返回 HTTP 204，零重试，写入和查询请求零错误。每轮确定性抽查 200 条序列（0.10%），每条 28 点，5,600 点均符合预期。未做全量读回。"
+    }
+  },
+  "writes": {
+    "title": {
+      "en": "Write Observations (Side-by-Side Only, Unranked)",
+      "zh": "写入观测（仅并列展示，不排名）"
+    },
+    "rows": [
+      {
+        "metric": {
+          "en": "Acknowledged throughput (samples/s)",
+          "zh": "确认吞吐（点/秒）"
+        },
+        "h": "20006.50 / 20006.42 / 20005.67",
+        "v": "20007.92 / 20007.92 / 20007.92"
+      },
+      {
+        "metric": {
+          "en": "P50 latency (ms)",
+          "zh": "P50（毫秒）"
+        },
+        "h": "26.528 / 25.596 / 30.553",
+        "v": "4.846 / 4.843 / 4.777"
+      },
+      {
+        "metric": {
+          "en": "P99 latency (ms)",
+          "zh": "P99（毫秒）"
+        },
+        "h": "45.817 / 47.345 / 59.258",
+        "v": "7.210 / 7.159 / 6.761"
+      }
+    ],
+    "note": {
+      "en": "Client pacing keeps both sides near the target throughput and cannot infer peak capacity. H acknowledges after synchronous fdatasync on both replicas and uses mTLS between nodes. V acknowledges after in-memory receipt with asynchronous persistence over plaintext TCP between components, with a flush triggered separately after writes finish. The cause of H's round-3 write P99 increase is undetermined. Quiescence criteria differ; natural write-to-visibility latency was not measured.",
+      "zh": "客户端限速令双方吞吐接近目标，无法推断极限容量。H 双副本同步 fdatasync 后确认，节点间使用 mTLS。V 内存接收后确认，异步持久化，组件间为明文 TCP，测试写完后另行触发刷盘。H 第三轮写 P99 上升原因未定。静默判据不同，未测自然写后可见延迟。"
+    }
+  },
+  "queries": {
+    "title": {
+      "en": "Fixed-Result Queries (ms · 3-Round Median & Range)",
+      "zh": "固定结果查询（毫秒 · 三轮中位数及极差）"
+    },
+    "intro": {
+      "en": "Six query classes, 60 executions per class per round, with matching result digests across all three pairs. Values in ms show the 3-round median of per-round percentiles with range in parentheses. A lower side is marked only when intervals do not overlap and the median gap exceeds the sum of both ranges. Three pairs do not support a general performance ranking.",
+      "zh": "六类查询每轮每类 60 次，三对结果摘要一致。单位为毫秒，列出每轮分位数的三轮中位数，括号内为极差。仅在区间不重叠且中位差超过两侧极差之和时注明较低方。三轮对照不支持一般性性能排名。"
+    },
+    "rows": [
+      {
+        "query": "range_sum",
+        "hP50": "28.045 (5.579)",
+        "vP50": "81.355 (13.455)",
+        "hP99": "64.226 (16.966)",
+        "vP99": "103.267 (57.260)",
+        "tone": "h",
+        "distinguishable": {
+          "en": "H lower on P50",
+          "zh": "H P50 较低"
+        }
+      },
+      {
+        "query": "one_series",
+        "hP50": "11.385 (2.215)",
+        "vP50": "2.434 (0.175)",
+        "hP99": "18.986 (8.081)",
+        "vP99": "3.950 (23.981)",
+        "tone": "v",
+        "distinguishable": {
+          "en": "V lower on P50",
+          "zh": "V P50 较低"
+        }
+      },
+      {
+        "query": "regex_set",
+        "hP50": "52.579 (14.088)",
+        "vP50": "2.722 (0.105)",
+        "hP99": "88.623 (14.288)",
+        "vP99": "35.680 (10.576)",
+        "tone": "v",
+        "distinguishable": {
+          "en": "V lower on P50 & P99",
+          "zh": "V P50、P99 较低"
+        }
+      },
+      {
+        "query": "series_api",
+        "hP50": "9.024 (1.136)",
+        "vP50": "2.645 (0.272)",
+        "hP99": "32.462 (8.892)",
+        "vP99": "29.991 (37.725)",
+        "tone": "v",
+        "distinguishable": {
+          "en": "V lower on P50",
+          "zh": "V P50 较低"
+        }
+      },
+      {
+        "query": "label_values",
+        "hP50": "26.259 (9.190)",
+        "vP50": "2.289 (0.507)",
+        "hP99": "57.892 (3.951)",
+        "vP99": "33.261 (12.275)",
+        "tone": "v",
+        "distinguishable": {
+          "en": "V lower on P50 & P99",
+          "zh": "V P50、P99 较低"
+        }
+      },
+      {
+        "query": "metric_sum",
+        "hP50": "36.638 (8.388)",
+        "vP50": "71.767 (32.436)",
+        "hP99": "80.859 (19.969)",
+        "vP99": "100.545 (5.031)",
+        "tone": "neutral",
+        "distinguishable": {
+          "en": "Covered by variance",
+          "zh": "均受波动覆盖"
+        }
+      }
+    ],
+    "note": {
+      "en": "series_api and label_values apply only to the full fixed set, and the two sides check time-window boundaries at different granularities. Three additional native rate queries — rate_by_instance, rate_pushdown, and range_rate — returned differing result digests across all three pairs (V also varied across rounds on the first and third); exact causes are unproven, and all three are unranked.",
+      "zh": "series_api 和 label_values 仅限完整固定集合，两侧时间边界检查粒度不同。另三类原生速率查询 rate_by_instance、rate_pushdown、range_rate 在三对中结果摘要均不一致，V 在第一和第三类也有跨轮变化。未证明具体成因，均不排名。"
+    }
+  },
+  "resources": {
+    "title": {
+      "en": "Resource Observations (MiB · 3-Round Median & Min–Max)",
+      "zh": "资源观测（MiB · 三轮中位数及最小至最大值）"
+    },
+    "intro": {
+      "en": "3-round median with min–max range, in MiB. Process RSS is the sum of the three storage pods and frontend, affected by caching and persistence mode, and separate from container working set.",
+      "zh": "以下为三轮中位数及最小至最大值，单位 MiB。进程常驻内存为三个存储端和前端合计，受缓存、持久化方式影响，与容器工作集分开。"
+    },
+    "rows": [
+      {
+        "metric": {
+          "en": "Post-write process RSS",
+          "zh": "写完时进程 RSS"
+        },
+        "h": "364.29 (353.71–365.86)",
+        "v": "427.01 (425.91–431.01)"
+      },
+      {
+        "metric": {
+          "en": "Post-quiescence process RSS",
+          "zh": "静默后进程 RSS"
+        },
+        "h": "244.76 (231.87–246.30)",
+        "v": "424.18 (418.60–424.70)"
+      },
+      {
+        "metric": {
+          "en": "Post-query process RSS",
+          "zh": "查询后进程 RSS"
+        },
+        "h": "245.54 (245.30–245.73)",
+        "v": "635.56 (629.68–638.59)"
+      },
+      {
+        "metric": {
+          "en": "Net 3-volume disk growth after quiescence",
+          "zh": "静默后三卷空间净增"
+        },
+        "h": "174.57 (172.34–175.24)",
+        "v": "94.32 (92.62–95.32)"
+      }
+    ],
+    "note": {
+      "en": "H disk space includes active WAL; V has no equivalent WAL. Actual disk I/O was not collected, so write amplification cannot be inferred from net disk growth.",
+      "zh": "H 空间含活动 WAL，V 无同类 WAL。未采集实际磁盘 I/O，不能从空间净增推算写放大。"
+    }
+  },
+  "limits": {
+    "title": {
+      "en": "Core Scope & Unmeasured Limits",
+      "zh": "核心边界与未测限制"
+    },
+    "items": [
+      {
+        "en": "Shared cluster 200,000 active series paced at 20,000 samples/s; readback covered a deterministic 200-series (0.10%, 5,600-point) spot check per round with no full readback.",
+        "zh": "限共享集群 20 万活跃序列、限速 2 万点/秒条件；每轮仅确定性抽查 200 条序列（0.10%，5,600 点），未做全量读回。"
+      },
+      {
+        "en": "CPU unranked: H lacks process CPU-seconds, and all six rounds lacked container CPU sampling during the query phase.",
+        "zh": "CPU 不排名：H 缺进程 CPU 秒，六轮查询阶段均无容器 CPU 采样。"
+      },
+      {
+        "en": "Non-zero merge reset was not verified; quiescence criteria differed, natural write-to-visibility latency was not measured, and H's round-3 write P99 increase remains unexplained.",
+        "zh": "未验证非零合并重置；静默判据不同，未测自然写后可见延迟；H 第三轮写 P99 上升原因未定。"
+      },
+      {
+        "en": "Do not extrapolate to dedicated hosts, power-loss recovery, high-cardinality soak runs, 6-node scaling, or production capacity.",
+        "zh": "不外推到独立主机、断电恢复、高基数长测、六节点扩容或生产容量。"
+      }
+    ]
+  },
+  "historicalArchive": {
+    "eyebrow": {
+      "en": "HISTORICAL ARCHIVE · SINGLE-HOST & HISTORICAL BUILDS",
+      "zh": "历史实测归档 · 单机与历史构建"
+    },
+    "title": {
+      "en": "Earlier Single-Host Measurements (Archived by Date)",
+      "zh": "早期单机与历史构建实测（按日期归档）"
+    },
+    "lead": {
+      "en": "These five dated summaries record earlier single-host or historical-build measurements run before the 2026-12-30 shared Kubernetes cluster comparison above. They are archived by date with their original pinned GitHub reports and single-host boundaries, and are not mixed with the current shared-cluster results.",
+      "zh": "以下五组按日期归档的早期单机或历史构建实测均完成于 2026-12-30 共享 Kubernetes 集群对照之前，保留原始固定 GitHub 证据链接与单机边界，不与当前共享集群对照混排；完整历史时间轴见路线页。"
+    },
+    "items": [
+      {
+        "date": "2026-12-20",
+        "scope": {
+          "en": "Single-host · 3 local processes · RF=2",
+          "zh": "单机 · 三进程 · 双副本"
+        },
+        "title": {
+          "en": "Alert Pushdown, Churn Freshness & Cardinality Attribution",
+          "zh": "告警聚合下推、换代新鲜度与基数归因"
+        },
+        "summary": {
+          "en": "Peer response bytes dropped 99.07% across 60 strong-reduction instant queries; 60/60 cycles reached visibility under 1 s (3.37 ms P50) at 20% series churn; 2,500 / 2,500 new series attributed in a separate governance run.",
+          "zh": "60 次强归约瞬时查询的节点间响应字节下降 99.07%；20% 序列换代下 60/60 轮在 1 秒内可见（P50 3.37 ms）；独立治理测试命中 2,500 / 2,500 条新增序列归因。"
+        },
+        "limit": {
+          "en": "Single host only; peer body reduction is not total network traffic reduction, and ACK-to-visibility is not end-to-end alert delivery latency.",
+          "zh": "仅限单主机三进程；节点间响应体降幅不等同于总网络流量降幅，ACK 到可见耗时也不等同于端到端告警送达延迟。"
+        },
+        "links": [
+          {
+            "label": {
+              "en": "Churn alerts report",
+              "zh": "换代告警与下推报告"
+            },
+            "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-20-w3-churn-alerts.md"
+          },
+          {
+            "label": {
+              "en": "Churn governance report",
+              "zh": "基数治理归因报告"
+            },
+            "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-20-w8-churn-governance.md"
+          }
+        ]
+      },
+      {
+        "date": "2026-12-18",
+        "scope": {
+          "en": "Single 48 GiB host · 3 local processes · Historical build",
+          "zh": "单台 48 GiB 主机 · 三进程 · 历史构建"
+        },
+        "title": {
+          "en": "10 Million Active Series Readback Audit",
+          "zh": "千万活跃序列写入与重启逐点核对"
+        },
+        "summary": {
+          "en": "Wrote 10,000,000 active series (two points each; 20,000,000 / 20,000,000 points matched before and after restart) on one 48 GiB host with three RF=2 processes at 2.10 GiB steady RSS (4.21 GiB sum of individual process peaks).",
+          "zh": "在单台 48 GiB 开发机上以三进程双副本写入 1,000 万条活跃序列（每条 2 个点，重启前后 20,000,000 / 20,000,000 点逐点核对一致），三进程稳态 RSS 2.10 GiB（单进程各自峰值之和 4.21 GiB）。"
+        },
+        "limit": {
+          "en": "Single 48 GiB development host and historical build; sum of individual process peaks is not a simultaneous cluster peak or production capacity claim. The separate 2026-12-19 10× retired-history single-host comparison is archived by date on the Roadmap timeline.",
+          "zh": "单台 48 GiB 开发机历史构建实测；单进程峰值之和不等于集群同时峰值，不构成生产容量承诺。2026-12-19 的 10 倍退役历史单机对照按日期单独归档于路线页时间轴。"
+        },
+        "links": [
+          {
+            "label": {
+              "en": "10M-series baseline report",
+              "zh": "千万序列基线报告"
+            },
+            "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-18-w1-churn-baseline.md"
+          }
+        ]
+      },
+      {
+        "date": "2026-12-15",
+        "scope": {
+          "en": "Single-node & local cluster · Historical build",
+          "zh": "单机与本地集群 · 历史构建"
+        },
+        "title": {
+          "en": "Dual-Mode PromQL Compliance & Linux Shared-WAL Benchmark",
+          "zh": "双模式 PromQL 合规与 Linux 共享 WAL 基准"
+        },
+        "summary": {
+          "en": "Passed 539/539 PromQL Compliance cases in both single-node and local-cluster modes; Linux shared-WAL benchmark passed 11/12 checks with 32-tablet single-writer throughput at 0.948× vs the 0.95× target.",
+          "zh": "单机与本地集群双模式均通过 539/539 项 PromQL Compliance；同日 Linux 共享 WAL 基准通过 11/12 项检查，32 分片单写入器吞吐 0.948×（低于 0.95× 目标）。"
+        },
+        "limit": {
+          "en": "Historical single-host / local-cluster runs; shared-WAL single-writer target remained open at the time.",
+          "zh": "历史单机 / 本地集群实测；共享 WAL 单写入器目标当时未达线。"
+        },
+        "links": [
+          {
+            "label": {
+              "en": "PromQL compliance report",
+              "zh": "PromQL 合规报告"
+            },
+            "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-15-promql-p0.md"
+          },
+          {
+            "label": {
+              "en": "Shared-WAL & catalog report",
+              "zh": "共享 WAL 与目录基准报告"
+            },
+            "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-15-engine-performance-and-catalog.md"
+          }
+        ]
+      },
+      {
+        "date": "2026-12-12",
+        "scope": {
+          "en": "Single host · Loopback 3 → 6 process expansion",
+          "zh": "单主机 · 环回 3 → 6 进程在线扩容"
+        },
+        "title": {
+          "en": "Online 3 → 6 Process Expansion Under Live Load",
+          "zh": "持续读写下的单机 3 → 6 在线扩容"
+        },
+        "summary": {
+          "en": "Three optimized runs met all 18/18 transition wave deadlines with 16,800,000/16,800,000 points verified on readback. A separate single-run record (evolution.json, 5,600,000 points, revision 0aa1d76) is preserved unmodified.",
+          "zh": "连续 3 轮优化实测 18/18 个切换窗口全部按时，16,800,000 / 16,800,000 样本逐点核对一致；另存的单轮原始记录（evolution.json，560 万点，提交 0aa1d76）原样保留。"
+        },
+        "limit": {
+          "en": "Single host with local disks and loopback networking only; does not establish 6-host scaling.",
+          "zh": "仅限单主机本地磁盘与环回网络，不等同于六台独立主机扩容实测。"
+        },
+        "links": [
+          {
+            "label": {
+              "en": "Online expansion report",
+              "zh": "在线扩容延迟报告"
+            },
+            "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-12-online-scale-latency.md"
+          },
+          {
+            "label": {
+              "en": "Single-run evolution.json",
+              "zh": "单轮 evolution.json 原始数据"
+            },
+            "href": "https://github.com/hourwing/hourwing-ui/blob/b255ed356d7c79c803cd6795a9179beeede13981/evolution.json"
+          }
+        ]
+      },
+      {
+        "date": "2026-12-08",
+        "scope": {
+          "en": "Single Linux host · 3 local processes · RF=2",
+          "zh": "单台 Linux 主机 · 三进程 · 双副本"
+        },
+        "title": {
+          "en": "30-Minute Linux Mixed-Load Soak with Fault Windows",
+          "zh": "Linux 单机 30 分钟混合负载与故障窗口稳态实测"
+        },
+        "summary": {
+          "en": "Acknowledged 12,000,000 samples with 0 write errors while exercising retention TTL and planned fault windows (43,723 / 44,011 queries succeeded across fault windows).",
+          "zh": "连续 30 分钟混合读写并叠加保留期 TTL 与计划故障窗口，确认 1,200 万条样本且写入零报错（含故障窗口共 43,723 / 44,011 次查询成功）。"
+        },
+        "limit": {
+          "en": "Single Linux host with three local processes; query denominator includes planned fault injection windows.",
+          "zh": "仅限单台 Linux 主机三进程；查询分母包含计划内的故障注入窗口。"
+        },
+        "links": [
+          {
+            "label": {
+              "en": "30-minute soak & TTL report",
+              "zh": "30 分钟稳态与 TTL 报告"
+            },
+            "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-08-m1-g7-v9-retention-ttl-and-30m-soak.md"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -26,7 +26,8 @@ ROADMAP = {"roadmap/index.html", "roadmap/roadmap.css", "roadmap/roadmap.js", "r
 RUNTIME = {
     "server.py", "remote_write.py", "live_benchmark.py", "benchmark_workload.py",
     "benchmark_queries.py", "benchmark_observability.py", "portal.html", "portal.css",
-    "portal.js", "index.html", "live.css", "evolution.js", "evolution.json",
+    "portal.js", "cluster-comparison.json", "cluster-comparison.js", "cluster-comparison.css",
+    "index.html", "live.css", "evolution.js", "evolution.json",
 }
 
 

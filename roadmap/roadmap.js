@@ -1715,6 +1715,10 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
       }
     }
 
+    if (typeof window !== "undefined" && window.HourwingClusterComparison) {
+      window.HourwingClusterComparison.setLanguage(lang);
+    }
+
     if (roadmapData) {
       renderAllBands();
     } else if (byId("roadmap-load-error") && !byId("roadmap-load-error").hidden) {
@@ -1738,6 +1742,9 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
       activeHistoryGranularity = activeProgressHistory.hourly.length ? "hourly" : "daily";
       document.body.dataset.roadmapReady = "true";
       renderAllBands();
+      if (typeof window !== "undefined" && window.HourwingClusterComparison && typeof window.HourwingClusterComparison.syncHashLocation === "function") {
+        window.HourwingClusterComparison.syncHashLocation();
+      }
     } catch {
       renderLoadError(true);
     }
@@ -1795,6 +1802,13 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
 
   applyLanguage(false);
   loadRoadmapData();
+  if (typeof window !== "undefined" && window.HourwingClusterComparison) {
+    window.HourwingClusterComparison.init({
+      lang,
+      surface: "roadmap",
+      comparisonEl: byId("cluster-comparison-root"),
+    });
+  }
 
   // Clean read/preview handle for offline automated verification (multi-point 1h/1d history & idle state)
   if (typeof window !== "undefined") {

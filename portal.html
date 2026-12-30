@@ -14,6 +14,8 @@
   <meta property="og:image" content="/brand/hourwing-og.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="/portal.css">
+  <link rel="stylesheet" href="/cluster-comparison.css">
+  <script defer src="/cluster-comparison.js"></script>
   <script defer src="/portal.js"></script>
 </head>
 <body>
@@ -64,6 +66,12 @@
       <p data-zh="通过 Prometheus Remote Write 或 OpenTelemetry 写入，在 Grafana 中用 PromQL 查询。单机版与集群版使用同一个程序。">Write through Prometheus remote write or OpenTelemetry and query with PromQL from Grafana. Single node and cluster run the same binary.</p>
       <a class="text-link" href="#faq-compat"><span data-zh="兼容性验证情况">How compatibility is verified</span><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-7-7 7 7 7-7"/></svg></a>
     </article>
+  </section>
+  <section id="cluster-comparison" class="cc-section cc-home-section" aria-labelledby="cc-heading">
+    <div class="wrap" id="cluster-comparison-root"></div>
+  </section>
+  <section id="historical-archive" class="cc-archive-section" aria-label="Historical single-host measurements">
+    <div class="wrap" id="historical-archive-root"></div>
   </section>
   <section class="wrap deployments" aria-labelledby="deployment-title">
     <h2 id="deployment-title" class="sr-only" data-zh="部署方式">Deployment options</h2>
@@ -236,7 +244,7 @@ docker compose up -d --build --wait</code></pre>
         <a href="/roadmap/" data-zh="查看完整进展与时间轴 →">Inspect verified progress &amp; timeline →</a>
       </details>
       <details><summary data-zh="现在能做到多大规模？">How far does it scale?</summary>
-        <p data-zh="暂不公布规模数据。在线扩容与高基数基准测试正在 Linux 裸金属上重新运行，面向 v0.1.0 发布。">We aren’t publishing scale numbers yet. Online scaling and high-cardinality benchmarks are being re-run on Linux bare metal ahead of v0.1.0.</p>
+        <p data-zh="上方已公布 2026-12-30 共享 Linux Kubernetes 集群对照（20 万活跃序列、限速 2 万点/秒），早期单机实测按日期归档。共享集群结果不外推到独立主机、六节点扩容或生产容量。">A 2026-12-30 shared Linux Kubernetes cluster comparison (200,000 active series paced at 20,000 samples/s) is published above, with earlier single-host tests archived by date. Those shared-cluster numbers do not extrapolate to dedicated hosts, 6-node scaling, or production capacity.</p>
         <a href="/roadmap/" data-zh="查看完整进展与时间轴 →">Inspect verified progress &amp; timeline →</a>
       </details>
     </div>

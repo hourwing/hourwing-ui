@@ -124,6 +124,17 @@ def verify_static(http):
     for pfile in ("portal.css", "portal.js"):
         asset, _ = http.request("/" + pfile)
         require(asset == (SOURCE / pfile).read_bytes(), f"Portal asset does not match this release: {pfile}")
+    if (SOURCE / "cluster-comparison.json").is_file():
+        for ccfile in ("cluster-comparison.css", "cluster-comparison.js"):
+            asset, _ = http.request("/" + ccfile)
+            require(asset == (SOURCE / ccfile).read_bytes(), f"Cluster comparison asset differs: {ccfile}")
+        cc_bytes, cc_headers = http.request("/cluster-comparison.json")
+        require(cc_bytes == (SOURCE / "cluster-comparison.json").read_bytes(), "Cluster comparison JSON differs")
+        require(cc_headers.get_content_type() == "application/json", "Wrong cluster-comparison.json MIME")
+        require(cc_headers.get("Content-Security-Policy") == STRICT_CSP, "Cluster comparison JSON CSP mismatch")
+        cc_data = json.loads(cc_bytes.decode("utf-8"))
+        require(cc_data.get("schemaVersion") == 1 and cc_data.get("date") == "2026-12-30",
+                "Unexpected cluster-comparison.json schema or date")
     redirect(http, "/console", "/console/", 308)
     for route, name in CONSOLE_ROUTES.items():
         content, headers = http.request(route)
@@ -418,6 +429,12 @@ def verify_rollback_routes(release, http, legacy_proxy, has_bench=True):
         files.update({"/bench/": "index.html", "/bench/live.css": "live.css"})
     if (release / "portal.html").is_file():
         files.update({"/": "portal.html", "/portal.css": "portal.css", "/portal.js": "portal.js"})
+        if (release / "cluster-comparison.json").is_file():
+            files.update({
+                "/cluster-comparison.css": "cluster-comparison.css",
+                "/cluster-comparison.js": "cluster-comparison.js",
+                "/cluster-comparison.json": "cluster-comparison.json",
+            })
     else:
         redirect(http, "/", "/query", 302)
     if has_bench:

@@ -30,6 +30,7 @@ jobs:
       - name: Check JS syntax
         run: |
           node --check portal.js
+          node --check cluster-comparison.js
           node --check evolution.js
           node --check console.js
           node --check blog/blog.js
@@ -44,6 +45,7 @@ jobs:
       - name: Validate JSON projections
         run: |
           python3 -m json.tool evolution.json >/dev/null
+          python3 -m json.tool cluster-comparison.json >/dev/null
           python3 -m json.tool roadmap/data.json >/dev/null
       - name: Run Python unit tests
         run: python3 -m unittest test_ui_release.py test_http_rollback.py test_live_benchmark.py -v

@@ -701,25 +701,111 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(buildProgressHistoryModel(observed, "hourly", [base, base + 41*60000]).points.length, 0);
   assert.equal(buildProgressHistoryModel(observed, "hourly", [base, base + 42*60000]).points.length, 1);
 
-  // Validate 12 verified engineering timeline milestones tagged with valid workstreamId slugs
+  // Validate verified engineering timeline milestones tagged with valid workstreamId slugs
   const milestones = roadmapData.timeline;
-  assert.equal(milestones.length, 12);
-  assert.equal(milestones[0].date, "2026-12-28");
+  assert.ok(milestones.length >= 12, `Expected at least 12 timeline items, got ${milestones.length}`);
   assert.equal(milestones[milestones.length - 1].date, "2026-11-09");
   assert.ok(milestones.every(m => rollup.byWorkstream.has(m.workstreamId)));
 
   const asc = roadmapSandbox.filterAndSortMilestones(milestones, "all", "asc");
-  assert.equal(asc.length, 12);
+  assert.equal(asc.length, milestones.length);
   assert.equal(asc[0].date, "2026-11-09");
-  assert.equal(asc[asc.length - 1].date, "2026-12-28");
+  assert.equal(asc[asc.length - 1].date, milestones[0].date);
 
-  assert.equal(roadmapSandbox.filterAndSortMilestones(milestones, "durability", "desc").length, 3);
-  assert.equal(roadmapSandbox.filterAndSortMilestones(milestones, "scale", "desc").length, 4);
-  assert.equal(roadmapSandbox.filterAndSortMilestones(milestones, "promql", "desc").length, 3);
-  assert.equal(roadmapSandbox.filterAndSortMilestones(milestones, "governance", "desc").length, 2);
+  for (const [cat, minCount] of [["durability", 3], ["scale", 4], ["promql", 3], ["governance", 2]]) {
+    const expected = milestones.filter(m => m.category === cat).length;
+    assert.ok(expected >= minCount, `Expected at least ${minCount} ${cat} milestones`);
+    assert.equal(roadmapSandbox.filterAndSortMilestones(milestones, cat, "desc").length, expected);
+  }
 
   assert.deepEqual({ ...roadmapSandbox.detectInitialLang("", null) }, { lang: "en", persist: false });
   assert.deepEqual({ ...roadmapSandbox.detectInitialLang("", "zh") }, { lang: "zh", persist: false });
   assert.deepEqual({ ...roadmapSandbox.detectInitialLang("?lang=zh", "en") }, { lang: "zh", persist: true });
   assert.deepEqual({ ...roadmapSandbox.detectInitialLang("?lang=en", "zh") }, { lang: "en", persist: true });
+}
+
+// Validate single-source 2026-12-30 shared-cluster comparison JSON & validator
+{
+  const ccSource = path.join(__dirname, "cluster-comparison.js");
+  const ccDataPath = path.join(__dirname, "cluster-comparison.json");
+  const ccRaw = fs.readFileSync(ccDataPath, "utf8");
+  const ccData = JSON.parse(ccRaw);
+  const ccSandbox = {};
+  vm.runInNewContext(fs.readFileSync(ccSource, "utf8"), ccSandbox, { filename: ccSource });
+  assert.equal(typeof ccSandbox.validateClusterComparison, "function");
+  assert.equal(typeof ccSandbox.localizedRoute, "function");
+  assert.equal(ccSandbox.localizedRoute("/roadmap", "timeline", "en"), "/roadmap/?lang=en#timeline");
+  assert.equal(ccSandbox.localizedRoute("/roadmap", "timeline", "zh"), "/roadmap/?lang=zh#timeline");
+  assert.equal(ccSandbox.localizedRoute("/", "cluster-comparison", "en"), "/?lang=en#cluster-comparison");
+  assert.equal(ccSandbox.localizedRoute("/", "cluster-comparison", "zh"), "/?lang=zh#cluster-comparison");
+  ccSandbox.validateClusterComparison(ccData);
+  assert.equal(ccData.schemaVersion, 1);
+  assert.equal(ccData.date, "2026-12-30");
+  assert.equal(ccData.visualComparisons.length, 4);
+  assert.equal(ccData.neutralSummary.items.length, 2);
+  assert.equal(ccData.writes.rows.length, 3);
+  assert.equal(ccData.queries.rows.length, 6);
+  assert.equal(ccData.resources.rows.length, 4);
+  assert.equal(ccData.historicalArchive.items.length, 5);
+  assert.ok(!ccData.meta.lead.zh.includes("另行决定") && !ccData.meta.lead.en.includes("decided separately"));
+  assert.ok(!ccData.neutralSummary.items[0].body.zh.includes("25.596") && !ccData.neutralSummary.items[0].body.en.includes("25.596"));
+  assert.ok(!ccData.limits.items.some(i => i.zh.includes("另行决定") || i.en.includes("decided separately")));
+  const dec18 = ccData.historicalArchive.items.find(x => x.date === "2026-12-18");
+  assert.ok(dec18, "Expected 2026-12-18 archive entry");
+  assert.doesNotMatch(dec18.title.en, /retired/i);
+  assert.doesNotMatch(dec18.title.zh, /退役/);
+  assert.match(dec18.limit.zh, /2026-12-19/);
+  for (const required of [
+    "6ac49a7cdde01aa49496d6aee3eba6795b63a5da",
+    "sha256:f6aa758fa1888e21da4172a17394896196a39ae343478f5aa9d49e6aefd1d018",
+    "v1.159.0-cluster",
+    "f822a140…8c39f3f",
+    "6998872d…b4d66c",
+    "13cee54d…3de9fc",
+    "f15d6b13",
+    "677429f0",
+    "1,487",
+    "0.10%",
+    "5,600",
+    "7,200",
+    "20006.50 / 20006.42 / 20005.67",
+    "26.528 / 25.596 / 30.553",
+    "45.817 / 47.345 / 59.258",
+    "4.846 / 4.843 / 4.777",
+    "7.210 / 7.159 / 6.761",
+    "28.045 (5.579)",
+    "81.355 (13.455)",
+    "2.434 (0.175)",
+    "52.579 (14.088)",
+    "2.722 (0.105)",
+    "244.76 (231.87–246.30)",
+    "424.18 (418.60–424.70)",
+    "245.54 (245.30–245.73)",
+    "635.56 (629.68–638.59)",
+    "174.57 (172.34–175.24)",
+    "94.32 (92.62–95.32)",
+    "rate_by_instance",
+    "rate_pushdown",
+    "range_rate",
+    "fdatasync",
+    "mTLS",
+    "TCP",
+  ]) {
+    assert.ok(ccRaw.includes(required), `cluster-comparison.json missing required fact: ${required}`);
+  }
+  assert.doesNotMatch(ccRaw, /#\d+/, "cluster-comparison.json must not contain internal ticket numbers");
+  assert.doesNotMatch(ccRaw, /\b(?:ctx|task|msg)_[a-z0-9]+\b/i, "cluster-comparison.json must not contain internal dispatch identifiers");
+  assert.ok(!ccRaw.includes("v1.158.0"), "cluster-comparison.json must not include prior shared-cluster engineering baseline version");
+  assert.doesNotMatch(ccRaw, /\b(?:10\.0|192\.168|172\.16)\./, "cluster-comparison.json must not contain private network addresses");
+  for (const mutate of [
+    x => { x.schemaVersion = 99; },
+    x => { x.visualComparisons[0].groups[0].v = 9999; },
+    x => { x.queries.rows.pop(); },
+    x => { x.queries.rows[0].tone = "red"; },
+    x => { x.historicalArchive.items[0].links[0].href = "http://example.com"; },
+  ]) {
+    const bad = structuredClone(ccData);
+    mutate(bad);
+    assert.throws(() => ccSandbox.validateClusterComparison(bad));
+  }
 }

@@ -34,8 +34,10 @@ class RollbackTest(unittest.TestCase):
         self.new.mkdir()
         for name in ("server.py", "index.html", "live.css", "live.js", "benchmarks.json"):
             (self.old / name).write_text("old " + name)
-        for name in ("server.py", "portal.html", "portal.js", "portal.css", "index.html", "evolution.js",
-                     "evolution.json", "live.css", "console.html", "console.css", "console.js"):
+        for name in ("server.py", "portal.html", "portal.js", "portal.css",
+                     "cluster-comparison.json", "cluster-comparison.js", "cluster-comparison.css",
+                     "index.html", "evolution.js", "evolution.json", "live.css",
+                     "console.html", "console.css", "console.js"):
             (self.new / name).write_text("new " + name)
         shutil.copytree(ROOT / "deploy/prometheus-ui", self.new / "prometheus-ui")
         (self.base / "live.conf").write_text(LEGACY)
@@ -222,3 +224,29 @@ publish_http "$@"
         failure = self.publish("rollback", ok=False)
         self.assertIn("returned HTTP 200, expected 302", failure.stderr)
         self.assert_release(self.new)
+
+    def test_cluster_comparison_upgrade_and_rollback_between_portal_releases(self):
+        prev_sha = "c" * 40
+        prev_dir = self.old.parent / prev_sha
+        prev_dir.mkdir()
+        for name in ("server.py", "portal.html", "portal.js", "portal.css", "index.html", "evolution.js",
+                     "evolution.json", "live.css", "console.html", "console.css", "console.js"):
+            (prev_dir / name).write_text("prev " + name)
+        shutil.copytree(ROOT / "deploy/prometheus-ui", prev_dir / "prometheus-ui")
+        # Step 1: activate previous portal release (without cluster-comparison.{json,js,css})
+        self.publish("activate", "10.0.0.2", VHOST, prev_sha)
+        self.assert_release(prev_dir)
+        for cc in ("/cluster-comparison.json", "/cluster-comparison.js", "/cluster-comparison.css"):
+            self.assertEqual(self.response(VHOST, cc)[0], 404, f"prev release should not serve {cc}")
+        # Step 2: upgrade forward to new release WITH cluster-comparison.{json,js,css}
+        self.publish("activate", "10.0.0.2", VHOST, NEW)
+        self.assert_release(self.new)
+        for cc in ("cluster-comparison.json", "cluster-comparison.js", "cluster-comparison.css"):
+            status, _, body = self.response(VHOST, "/" + cc)
+            self.assertEqual(status, 200, f"upgraded release must serve /{cc}")
+            self.assertEqual(body, (self.new / cc).read_bytes())
+        # Step 3: rollback backward to previous release WITHOUT cluster-comparison.{json,js,css}
+        self.publish("rollback")
+        self.assert_release(prev_dir)
+        for cc in ("/cluster-comparison.json", "/cluster-comparison.js", "/cluster-comparison.css"):
+            self.assertEqual(self.response(VHOST, cc)[0], 404, f"rolled-back release must return 404 for {cc}")

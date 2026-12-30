@@ -72,8 +72,11 @@ function renderSiteFilings(container, hostname, config = SITE_FILINGS) {
 
 renderSiteFilings(byId("site-filings"), location.hostname);
 const languageKey = "hourwing_lang_pref";
-let lang = new URLSearchParams(location.search).get("lang");
-if (lang !== "en" && lang !== "zh") {
+const explicitLang = new URLSearchParams(location.search).get("lang");
+let lang = explicitLang;
+if (lang === "en" || lang === "zh") {
+  try { localStorage.setItem(languageKey, lang); } catch {}
+} else {
   try { lang = localStorage.getItem(languageKey); } catch {}
   if (lang !== "en" && lang !== "zh") lang = "en";
 }
@@ -102,6 +105,9 @@ function translate(persist = false) {
       url.searchParams.set("lang", lang);
       history.replaceState(null, "", url);
     }
+  }
+  if (typeof window !== "undefined" && window.HourwingClusterComparison) {
+    window.HourwingClusterComparison.setLanguage(lang);
   }
   render();
 }
@@ -171,6 +177,14 @@ document.querySelector(".copy-btn").addEventListener("click", event => {
   copyCommand(event.currentTarget, document.querySelector("[data-command]:not([hidden]) code"), byId("copy-note"));
 });
 translate();
+if (typeof window !== "undefined" && window.HourwingClusterComparison) {
+  window.HourwingClusterComparison.init({
+    lang,
+    surface: "home",
+    comparisonEl: byId("cluster-comparison-root"),
+    archiveEl: byId("historical-archive-root"),
+  });
+}
 
 // A decorative landscape of stacked signals. Draw once per size, with no
 // continuous animation loop or dependency on the benchmark data.

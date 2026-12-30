@@ -15,6 +15,8 @@
   <meta property="og:image" content="/brand/hourwing-og.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="/roadmap/roadmap.css">
+  <link rel="stylesheet" href="/cluster-comparison.css">
+  <script defer src="/cluster-comparison.js"></script>
   <script defer src="/roadmap/roadmap.js"></script>
 </head>
 <body class="roadmap-page">
@@ -165,12 +167,16 @@
     </div>
   </section>
 
+  <section id="cluster-comparison" class="cc-section cc-roadmap-section" aria-labelledby="cc-heading">
+    <div class="rm-wrap" id="cluster-comparison-root"></div>
+  </section>
+
   <section id="timeline" class="rm-section rm-section-tinted" aria-labelledby="timeline-heading">
     <div class="rm-wrap">
       <header class="rm-section-head">
-        <p class="rm-kicker" data-zh="演进时间轴 · 实测证据">EVOLUTION TIMELINE · MEASURED EVIDENCE</p>
-        <h2 id="timeline-heading" data-zh="按时间演进的功能节点与实测数据">Milestones &amp; measured evidence</h2>
-        <p class="rm-section-desc" data-zh="日期对应证据发布日、公开提交日或测试执行日，不将测试日期等同于功能首次实现日期；所有数据均附带环境、分母、适用边界与公开证据链接。">Dates record evidence publication, public source commits, or test run dates—never claiming a test date as the first implementation date. Every figure carries its workload, environment, denominator, limit, and public link.</p>
+        <p class="rm-kicker" data-zh="演进与证据时间轴 · 集群对照与历史归档">EVOLUTION &amp; EVIDENCE TIMELINE · CLUSTER &amp; HISTORICAL ARCHIVE</p>
+        <h2 id="timeline-heading" data-zh="按日期归档的实测节点与历史证据">Dated milestones &amp; measured evidence</h2>
+        <p class="rm-section-desc" data-zh="置顶收录 2026-12-30 共享集群对照（按实测日注明），下方按日期归档早期单机、仿真与构建证据。日期对应证据发布日、公开提交日或测试执行日，不将测试日期等同于功能首次实现日期；所有数据均附带环境、分母、适用边界与公开证据链接。">Starts with the 2026-12-30 shared-cluster comparison (dated by test run) and archives earlier single-host, simulation, and build milestones chronologically. Dates record evidence publication, public source commits, or test run dates—never claiming a test date as the first implementation date. Every figure carries its workload, environment, denominator, limit, and public link.</p>
       </header>
 
       <div class="timeline-toolbar">

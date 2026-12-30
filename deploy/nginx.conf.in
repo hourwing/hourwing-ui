@@ -64,6 +64,32 @@ server {
         alias "@REPORT_ROOT@/portal.js";
     }
 
+    location = /cluster-comparison.css {
+        if ($request_method !~ ^(GET|HEAD)$) { return 405; }
+        types { text/css css; }
+        add_header Cache-Control no-cache;
+        add_header X-Content-Type-Options nosniff;
+        alias "@REPORT_ROOT@/cluster-comparison.css";
+    }
+
+    location = /cluster-comparison.js {
+        if ($request_method !~ ^(GET|HEAD)$) { return 405; }
+        types { text/javascript js; }
+        add_header Cache-Control no-cache;
+        add_header X-Content-Type-Options nosniff;
+        alias "@REPORT_ROOT@/cluster-comparison.js";
+    }
+
+    location = /cluster-comparison.json {
+        if ($request_method !~ ^(GET|HEAD)$) { return 405; }
+        types { application/json json; }
+        add_header Cache-Control no-cache;
+        add_header X-Content-Type-Options nosniff;
+        add_header Referrer-Policy no-referrer;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+        alias "@REPORT_ROOT@/cluster-comparison.json";
+    }
+
     location = /console { return 308 /console/; }
     location = /console/ {
         if ($request_method !~ ^(GET|HEAD)$) { return 405; }
