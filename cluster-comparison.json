@@ -36,6 +36,10 @@
     "roadmapContrastNote": {
       "en": "Summary and expandable audit details for the 2026-12-30 shared-cluster test; the timeline below links this run with earlier single-host, simulation, and build milestones by date.",
       "zh": "上方为 2026-12-30 共享集群测试的结论对比与可展开复查层；下方时间轴按日期串联本次测试与早期单机、仿真及构建归档。"
+    },
+    "evolutionNote": {
+      "en": "This is a public starting baseline during active development; future optimizations on regex filtering, label lookups, and other paths will be re-measured under the same setup and logged here.",
+      "zh": "这是一组开发期的公开起跑线基线；后续在正则筛选、标签检索等路径上的优化会按同规格复测并记录在这里。"
     }
   },
   "visualComparisons": [

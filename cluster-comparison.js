@@ -136,6 +136,9 @@ function validateClusterComparison(payload) {
   if (!payload.meta || !ccText(payload.meta.title, "en") || !ccText(payload.meta.title, "zh")) {
     throw new Error("Missing bilingual meta title");
   }
+  if (!ccText(payload.meta.evolutionNote, "en") || !ccText(payload.meta.evolutionNote, "zh")) {
+    throw new Error("Missing bilingual meta evolutionNote");
+  }
   if (!Array.isArray(payload.visualComparisons) || payload.visualComparisons.length !== 4) {
     throw new Error("Expected 4 same-scale visualComparisons");
   }
@@ -355,6 +358,12 @@ if (typeof document !== "undefined") {
       vizGrid.append(card);
     }
     frag.append(vizGrid);
+
+    // Layer 1: Transparent starting-baseline & ongoing re-measurement note
+    const evolutionText = ccText(data.meta.evolutionNote, lang);
+    if (evolutionText) {
+      frag.append(ccEl("p", "cc-evolution-note", evolutionText));
+    }
 
     // Layer 1: Completely neutral write & native-rate summary card (zero H/V bias, unranked)
     const neutralPanel = ccEl("section", "cc-neutral-panel");

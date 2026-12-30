@@ -161,9 +161,26 @@ try {
   assert.equal(await page.locator('.faq a[href="/roadmap/"]').count(), 2);
   assert.equal(await page.locator('#ack-code').textContent(), 'HTTP 204');
   assert.equal(await page.locator('.pillars .pillar').count(), 3, 'Homepage must explain Hourwing in three pillars');
+  {
+    const order = await page.evaluate(() => {
+      const ids = ['.pillars', '#durability', '#cluster-comparison', '#historical-archive', '#modes', '#quickstart', '.inside-section'];
+      return ids.map(sel => {
+        const el = document.querySelector(sel);
+        return el ? el.getBoundingClientRect().top : -1;
+      });
+    });
+    for (let i = 1; i < order.length; i++) {
+      assert.ok(order[i - 1] >= 0 && order[i] > order[i - 1],
+        'Feature-first homepage section order violated: ' + JSON.stringify(order));
+    }
+  }
   await page.locator('#cluster-comparison-root[data-cc-ready="true"]').waitFor();
   await page.locator('#historical-archive-root[data-cc-archive-ready="true"]').waitFor();
   assert.equal(await page.locator('#cluster-comparison .cc-viz-card').count(), 4);
+  assert.equal(
+    await page.locator('#cluster-comparison .cc-evolution-note').textContent(),
+    'This is a public starting baseline during active development; future optimizations on regex filtering, label lookups, and other paths will be re-measured under the same setup and logged here.'
+  );
   assert.equal(await page.locator('#cluster-comparison-details').evaluate(el => el.open), false, 'Review layer defaults to collapsed');
   assert.equal(await page.locator('#historical-archive .cc-archive-timeline-link').getAttribute('href'), '/roadmap/?lang=en#timeline');
   assert.equal(await page.locator('#cluster-comparison .cc-cross-link').getAttribute('href'), '/roadmap/?lang=en#cluster-comparison');
@@ -176,11 +193,26 @@ try {
   assert.equal(await page.locator('#cluster-comparison .cc-table-queries tbody tr').count(), 6);
   assert.equal(await page.locator('#historical-archive .cc-archive-card').count(), 5);
   assert.equal(await page.locator('a[data-blog-post="churn-memory"]').getAttribute('href'), '/blog/churn-memory/');
+  assert.equal(await page.locator('.featured-reading .reading-card').count(), 2);
+  assert.deepEqual(
+    await page.locator('.featured-reading .reading-card').evaluateAll(links => links.map(link => link.getAttribute('href'))),
+    ['/blog/building-hourwing-with-ai/', '/blog/storage-engines-comparison/']
+  );
+  assert.equal(await page.locator('.featured-reading a[data-blog-link]').getAttribute('href'), '/blog/');
   await page.locator('#simulate').click();
   assert.equal(await page.locator('#ack-code').textContent(), 'HTTP 503');
   assert.equal(await page.locator('#architecture').getAttribute('data-state'), 'refused');
   await page.locator('#lang-toggle').click();
   assert.equal(await page.locator('a[data-blog-post="churn-memory"]').getAttribute('href'), '/blog/zh/churn-memory/');
+  assert.deepEqual(
+    await page.locator('.featured-reading .reading-card').evaluateAll(links => links.map(link => link.getAttribute('href'))),
+    ['/blog/zh/building-hourwing-with-ai/', '/blog/zh/storage-engines-comparison/']
+  );
+  assert.equal(await page.locator('.featured-reading a[data-blog-link]').getAttribute('href'), '/blog/zh/');
+  assert.equal(
+    await page.locator('#cluster-comparison .cc-evolution-note').textContent(),
+    '这是一组开发期的公开起跑线基线；后续在正则筛选、标签检索等路径上的优化会按同规格复测并记录在这里。'
+  );
   assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicZhNavPaths);
   assert.equal(await heroBlogCta.getAttribute('href'), '/blog/zh/');
   assert.equal(await heroBlogCta.textContent(), '阅读博客');
@@ -595,6 +627,10 @@ try {
       assert.deepEqual(await nav.locator('a').evaluateAll(links => links.map(link => link.pathname)), publicNavPaths);
       await page.locator('#cluster-comparison-root[data-cc-ready="true"]').waitFor();
       assert.equal(await page.locator('#cluster-comparison .cc-viz-card').count(), 4);
+      assert.equal(
+        await page.locator('#cluster-comparison .cc-evolution-note').textContent(),
+        'This is a public starting baseline during active development; future optimizations on regex filtering, label lookups, and other paths will be re-measured under the same setup and logged here.'
+      );
       assert.equal(await page.locator('#cluster-comparison-details').evaluate(el => el.open), false);
       await page.locator('#cluster-comparison a[data-cc-open-details]').click();
       assert.equal(await page.locator('#cluster-comparison-details').evaluate(el => el.open), true);
@@ -900,6 +936,10 @@ try {
       }
       assert.equal(await page.locator('#timeline-count').textContent(), `显示 ${tlTotal} / ${tlTotal} 个里程碑`);
       assert.equal(await page.locator('#cluster-comparison .cc-cross-link').getAttribute('href'), '/?lang=zh#cluster-comparison');
+      assert.equal(
+        await page.locator('#cluster-comparison .cc-evolution-note').textContent(),
+        '这是一组开发期的公开起跑线基线；后续在正则筛选、标签检索等路径上的优化会按同规格复测并记录在这里。'
+      );
       const rmCcZh = await page.locator('#cluster-comparison').textContent();
       for (const expected of ['共享 Linux Kubernetes 集群对照（2026-12-30）', 'H P50 较低', 'V P50、P99 较低', '均受波动覆盖', '未做全量读回']) {
         assert.ok(rmCcZh.includes(expected), 'Roadmap ZH cluster comparison missing: ' + expected);

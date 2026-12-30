@@ -284,6 +284,18 @@
   color: var(--cc-muted);
 }
 
+.cc-evolution-note {
+  margin: -2px 0 16px;
+  padding: 11px 16px;
+  border-radius: 10px;
+  border: 1px solid #cfe0d7;
+  border-left: 3px solid var(--cc-h-accent);
+  background: #edf5f0;
+  color: #214036;
+  font-size: 13.6px;
+  line-height: 1.62;
+}
+
 /* Completely Neutral Write & Native Rate Summary Block (no H/V bias, unranked) */
 .cc-neutral-panel {
   padding: 18px 22px;

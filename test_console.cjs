@@ -747,6 +747,14 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(ccData.queries.rows.length, 6);
   assert.equal(ccData.resources.rows.length, 4);
   assert.equal(ccData.historicalArchive.items.length, 5);
+  assert.equal(
+    ccData.meta.evolutionNote.en,
+    "This is a public starting baseline during active development; future optimizations on regex filtering, label lookups, and other paths will be re-measured under the same setup and logged here."
+  );
+  assert.equal(
+    ccData.meta.evolutionNote.zh,
+    "这是一组开发期的公开起跑线基线；后续在正则筛选、标签检索等路径上的优化会按同规格复测并记录在这里。"
+  );
   assert.ok(!ccData.meta.lead.zh.includes("另行决定") && !ccData.meta.lead.en.includes("decided separately"));
   assert.ok(!ccData.neutralSummary.items[0].body.zh.includes("25.596") && !ccData.neutralSummary.items[0].body.en.includes("25.596"));
   assert.ok(!ccData.limits.items.some(i => i.zh.includes("另行决定") || i.en.includes("decided separately")));
