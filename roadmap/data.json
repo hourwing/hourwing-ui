@@ -564,15 +564,13 @@
       "updatedAt": "2027-01-01",
       "titleZh": "预览版独立验收与发布审批",
       "titleEn": "Preview independent review & release approval",
-      "noteZh": "正在核验预览版各项功能，并对发现的问题进行修复和复验。",
-      "noteEn": "We’re verifying preview features item by item, fixing issues found, and retesting them.",
+      "noteZh": "将逐项核对同版证据、写入确认语义、故障时的客户端行为及已知限制，通过独立验收后再提交发布审批。",
+      "noteEn": "Will audit same-build evidence, write-ack semantics, client failure behavior, and known limits item by item before requesting release approval.",
       "verifiedScopeZh": "通过独立验收并获批后方可正式发布 v0.1.0 开发者预览版。",
       "verifiedScopeEn": "Requires independent item-by-item audit and formal approval before publishing v0.1.0.",
       "evidenceLinks": [],
       "kind": "delivery",
-      "status": "in_progress",
-      "statusLabelZh": "验收中",
-      "statusLabelEn": "Verifying"
+      "status": "up_next"
     },
     {
       "id": "tenant-isolation-check",
@@ -2610,6 +2608,15 @@
         "sampledAt": "2027-01-01T22:07:02+08:00",
         "ts": "2027-01-01T22:00+08:00",
         "label": "01-01 22:00"
+      },
+      {
+        "done": 20,
+        "inProgress": 1,
+        "upNext": 11,
+        "total": 32,
+        "sampledAt": "2027-01-01T23:04:50+08:00",
+        "ts": "2027-01-01T23:00+08:00",
+        "label": "01-01 23:00"
       }
     ],
     "daily": [
@@ -2651,10 +2658,10 @@
       },
       {
         "done": 20,
-        "inProgress": 2,
-        "upNext": 10,
+        "inProgress": 1,
+        "upNext": 11,
         "total": 32,
-        "sampledAt": "2027-01-01T22:07:02+08:00",
+        "sampledAt": "2027-01-01T23:04:50+08:00",
         "date": "2027-01-01",
         "label": "01-01"
       }
@@ -2668,8 +2675,14 @@
     }
   },
   "observation": {
-    "at": "2027-01-01T22:07:02+08:00",
-    "previousAt": "2027-01-01T21:32:41+08:00",
-    "changes": []
+    "at": "2027-01-01T23:04:50+08:00",
+    "previousAt": "2027-01-01T22:07:02+08:00",
+    "changes": [
+      {
+        "id": "preview-signoff",
+        "from": "in_progress",
+        "to": "up_next"
+      }
+    ]
   }
 }
