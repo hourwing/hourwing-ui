@@ -34,13 +34,13 @@
           "count": 2
         }
       ],
-      "causeZh": "12 月 28 日早期整合回归两轮失败（8 项→4 项）；12 月 30 日 6ac49a7c 单机回归通过后，同日后继版本 132e9fa2 全检在导出阶段遇到 503 中止，整版仍待验证。12 月 31 日已启动基数治理跨分钟计数与接口兼容回归（单列记录，不计入 15 项完成数）。",
-      "causeEn": "Early Dec 28 integration runs had 8 and 4 failures. After build 6ac49a7c passed standalone single-host regression on Dec 30, follow-up build 132e9fa2 halted during full checks on an export 503 error and remains unverified. On Dec 31, cardinality-governance cross-minute count and API compatibility regression started (listed separately; not counted toward the 15-item tally).",
+      "causeZh": "12 月 28 日早期整合回归两轮失败（8 项→4 项）；12 月 30 日 6ac49a7c 单机回归通过后，同日后继版本 132e9fa2 全检在导出阶段遇到 503 中止，整版仍待验证。12 月 31 日已启动基数治理跨分钟计数与接口兼容回归（单列记录，不计入完成数）。",
+      "causeEn": "Early Dec 28 integration runs had 8 and 4 failures. After build 6ac49a7c passed standalone single-host regression on Dec 30, follow-up build 132e9fa2 halted during full checks on an export 503 error and remains unverified. On Dec 31, cardinality-governance cross-minute count and API compatibility regression started (listed separately; not counted toward completion totals).",
       "targetedAt": "2026-12-30T10:24+08:00",
       "fixZh": "版本 6ac49a7c 单机回归独验通过（2,783 过、0 败、5 忽略，仅限该旧版单机范围）",
       "fixEn": "Build 6ac49a7c passed standalone single-host regression (2,783 passed, 0 failed, 5 ignored; historical single-host scope only)",
-      "correctionZh": "12 月 28 日曾因撤回序列键压缩将已验收项由 5 项调为 4 项；12 月 31 日按已核准范围计入 6ac49a7c 的共享写前日志与共享集群 3→6 扩容两项单卡完成（均限原版与原场景，不外推新版本），其余专项与后继版全检仍待验证。",
-      "correctionEn": "On Dec 28 the accepted count moved from 5 to 4 after reverting series-key compression; on Dec 31, build 6ac49a7c shared-WAL validation and shared-cluster 3→6 expansion were recorded complete within their tested scopes (not carried over to later builds), while remaining checks and follow-up full checks stay pending.",
+      "correctionZh": "12 月 28 日曾因撤回序列键压缩将旧口径已验收项由 5 项调为 4 项；12 月 31 日按已核准范围计入 6ac49a7c 的共享写前日志与共享集群 3→6 扩容两项单卡完成（均限原版与原场景）。2027 年 1 月 1 日起按统一 M→W→I 目录改以 32 项预览版（全产品 47 项，另 1 项延期）计项，既往已验 13 项按原范围入表，不计作当日新增完成；历史 1h/1d 旧点保留不重算。",
+      "correctionEn": "On Dec 28 the legacy accepted count moved from 5 to 4 after reverting series-key compression; on Dec 31 build 6ac49a7c shared-WAL validation and shared-cluster 3→6 expansion were recorded complete within their tested scopes. Starting Jan 1, 2027, counts use the unified M→W→I catalog (32 preview / 47 full-product items, 1 deferred): 13 previously verified items were onboarded within their original scopes and are not counted as same-day completions; prior 1h/1d points remain unchanged.",
       "runningZh": "正在复验扩容写入与新节点接管",
       "runningEn": "Retesting writes and node takeover during scale-out",
       "pendingZh": "12 月 30 日后继版本 132e9fa2 全检遇导出 503 中止，整版仍待验证",
@@ -296,6 +296,7 @@
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-20-w3-churn-alerts.md"
         }
       ],
+      "kind": "feature",
       "status": "done"
     },
     {
@@ -318,6 +319,7 @@
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-15-promql-p0.md"
         }
       ],
+      "kind": "feature",
       "status": "done"
     },
     {
@@ -345,6 +347,7 @@
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/ROADMAP.md"
         }
       ],
+      "kind": "feature",
       "status": "done"
     },
     {
@@ -361,6 +364,7 @@
       "verifiedScopeZh": "历史单机专项仅覆盖临时索引占盘、序列换代和同版重启读回，其他负载的性能影响尚未充分验证。当前整合版已撤回这项优化。",
       "verifiedScopeEn": "The earlier single-machine check covered temporary index disk usage, series churn and readback after a same-version restart. The performance impact on other workloads has not been fully verified. The optimization was reverted in the current integration build.",
       "evidenceLinks": [],
+      "kind": "performance",
       "status": "up_next"
     },
     {
@@ -377,6 +381,7 @@
       "verifiedScopeZh": "仅限受测场景。备份期间并发写入的归属、扩容全程持续写入及跨版本升级仍待核验。",
       "verifiedScopeEn": "Concurrent writes at the backup boundary, uninterrupted writes during expansion and cross-version upgrades remain unverified.",
       "evidenceLinks": [],
+      "kind": "feature",
       "status": "done"
     },
     {
@@ -393,6 +398,7 @@
       "verifiedScopeZh": "本项仍待独立核验。",
       "verifiedScopeEn": "Independent verification is pending.",
       "evidenceLinks": [],
+      "kind": "feature",
       "status": "up_next"
     },
     {
@@ -409,6 +415,7 @@
       "verifiedScopeZh": "本项仍待独立核验。",
       "verifiedScopeEn": "Independent verification is pending.",
       "evidenceLinks": [],
+      "kind": "delivery",
       "status": "up_next"
     },
     {
@@ -431,6 +438,7 @@
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-18-w1-churn-baseline.md"
         }
       ],
+      "kind": "performance",
       "status": "up_next"
     },
     {
@@ -447,6 +455,7 @@
       "verifiedScopeZh": "仅限 2026-12-30 的版本 6ac49a7c 四核 Linux 前台共享写前日志，不随后续候选继承。保留单份指标 7/60 越界、部分系统读写数据与亚秒云盘干扰采集缺失，不包含后续大批量写入及整版发布准入。",
       "verifiedScopeEn": "Covers only build 6ac49a7c foreground shared-WAL writes on a 4-core Linux host from Dec 30, 2026, and does not carry over to later candidates. Retains 7/60 single-run metric excursions and missing partial system I/O and sub-second disk telemetry; excludes later bulk-write checks and release approval.",
       "evidenceLinks": [],
+      "kind": "performance",
       "status": "done"
     },
     {
@@ -463,6 +472,7 @@
       "verifiedScopeZh": "仅限 2026-12-30 的版本 6ac49a7c 共享集群逐步增员期间的持续写入与逐点读回，不随后续候选继承，不包含备份切点或基数治理整项，也不外推至任意拓扑变更或计划重启拒写时长。",
       "verifiedScopeEn": "Covers only sustained writes and point-for-point readback during stepwise 3→4→5→6 expansion on build 6ac49a7c from Dec 30, 2026; does not carry over to later builds, does not cover backup cut consistency or cardinality governance, and does not extrapolate to arbitrary topology changes or planned-restart write-refusal duration.",
       "evidenceLinks": [],
+      "kind": "feature",
       "status": "done"
     },
     {
@@ -479,6 +489,7 @@
       "verifiedScopeZh": "本项仍待独立核验。",
       "verifiedScopeEn": "Independent verification is pending.",
       "evidenceLinks": [],
+      "kind": "feature",
       "status": "up_next"
     },
     {
@@ -501,6 +512,7 @@
           "href": "https://github.com/hourwing/hourwing/blob/e90f052f54c3fa921ec3cf4d96657c6023fe95df/docs/evidence/2026-12-20-w8-churn-governance.md"
         }
       ],
+      "kind": "feature",
       "status": "up_next"
     },
     {
@@ -523,6 +535,7 @@
           "href": "https://hourwing.com/cluster-comparison.json"
         }
       ],
+      "kind": "performance",
       "status": "done"
     },
     {
@@ -539,6 +552,7 @@
       "verifiedScopeZh": "依赖全量回归通过后冻结候选并完成构建与发布演练。",
       "verifiedScopeEn": "Follows full regression pass to freeze the candidate and verify builds, docs, and upgrade checks.",
       "evidenceLinks": [],
+      "kind": "delivery",
       "status": "up_next"
     },
     {
@@ -555,6 +569,7 @@
       "verifiedScopeZh": "通过独立验收并获批后方可正式发布 v0.1.0 开发者预览版。",
       "verifiedScopeEn": "Requires independent item-by-item audit and formal approval before publishing v0.1.0.",
       "evidenceLinks": [],
+      "kind": "delivery",
       "status": "in_progress",
       "statusLabelZh": "验收中",
       "statusLabelEn": "Verifying"
@@ -570,10 +585,555 @@
       "titleEn": "Noisy-neighbor tail-latency isolation",
       "noteZh": "隔离效果留待下一阶段在低噪环境核验，预览版实验开关默认关闭。",
       "noteEn": "Deferred to the next phase in a low-noise environment; experimental isolation scheduling remains off by default in the developer preview.",
-      "verifiedScopeZh": "当前预览版延期，不计入 15 项分母；实验开关默认关闭。",
-      "verifiedScopeEn": "Deferred from v0.1.0 and excluded from the 15-item denominator; experimental scheduling stays off by default.",
+      "verifiedScopeZh": "当前预览版延期，不计入 32 项预览版与 47 项全产品分母；实验开关默认关闭。",
+      "verifiedScopeEn": "Deferred from v0.1.0 and excluded from the 32-item preview and 47-item full-product denominators; experimental scheduling stays off by default.",
       "evidenceLinks": [],
+      "kind": "feature",
       "status": "deferred"
+    },
+    {
+      "id": "active-series-restart",
+      "milestoneId": "m1",
+      "workstreamId": "high-cardinality",
+      "targetRelease": "v0.1.0",
+      "type": "feature",
+      "kind": "feature",
+      "updatedAt": "2026-12-28",
+      "titleZh": "千万活跃序列写入与重启读回",
+      "titleEn": "10M active-series ingestion & restart readback",
+      "noteZh": "单机核对写入、查询、重启读回及内存记录。已有执行记录，整项独验待核。",
+      "noteEn": "Single-host verification of writes, queries, post-restart readback, and memory records. Execution records exist; full independent verification is pending.",
+      "verifiedScopeZh": "单机核对写入、查询、重启读回及内存记录。已有执行记录，整项独验待核。",
+      "verifiedScopeEn": "Single-host verification of writes, queries, post-restart readback, and memory records. Execution records exist; full independent verification is pending.",
+      "evidenceLinks": [],
+      "status": "up_next"
+    },
+    {
+      "id": "churn-restart",
+      "milestoneId": "m1",
+      "workstreamId": "high-cardinality",
+      "targetRelease": "v0.1.0",
+      "type": "test",
+      "kind": "performance",
+      "updatedAt": "2026-12-28",
+      "titleZh": "固定与轮换序列长测",
+      "titleEn": "Fixed & rotating series soak",
+      "noteZh": "限单机固定与轮换负载及各两次重启的已验范围，不代表后继版复测。",
+      "noteEn": "Covers only the verified single-host fixed and rotating workloads with two restarts each; does not represent re-testing on later builds.",
+      "verifiedScopeZh": "限单机固定与轮换负载及各两次重启的已验范围，不代表后继版复测。",
+      "verifiedScopeEn": "Covers only the verified single-host fixed and rotating workloads with two restarts each; does not represent re-testing on later builds.",
+      "evidenceLinks": [],
+      "status": "done"
+    },
+    {
+      "id": "index-page-pruning",
+      "milestoneId": "m1",
+      "workstreamId": "high-cardinality",
+      "targetRelease": "v0.1.0",
+      "type": "feature",
+      "kind": "feature",
+      "updatedAt": "2026-12-28",
+      "titleZh": "索引分页与时间区段裁剪",
+      "titleEn": "Paged index & time-range pruning",
+      "noteZh": "已验证固定窗口内的结果及跳过窗外区段。长历史开销另验。",
+      "noteEn": "Verified fixed-window results and skipping out-of-window segments. Long-history overhead is verified separately.",
+      "verifiedScopeZh": "已验证固定窗口内的结果及跳过窗外区段。长历史开销另验。",
+      "verifiedScopeEn": "Verified fixed-window results and skipping out-of-window segments. Long-history overhead is verified separately.",
+      "evidenceLinks": [],
+      "status": "done"
+    },
+    {
+      "id": "paged-retry-ledger",
+      "milestoneId": "m1",
+      "workstreamId": "high-cardinality",
+      "targetRelease": "v0.1.0",
+      "type": "feature",
+      "kind": "feature",
+      "updatedAt": "2026-12-28",
+      "titleZh": "可分页重试账本",
+      "titleEn": "Paginated retry ledger",
+      "noteZh": "验证分页、原卷重开与重复提交去重。",
+      "noteEn": "Verified pagination, reopening on the original volume, and duplicate-submission deduplication.",
+      "verifiedScopeZh": "验证分页、原卷重开与重复提交去重。",
+      "verifiedScopeEn": "Verified pagination, reopening on the original volume, and duplicate-submission deduplication.",
+      "evidenceLinks": [],
+      "status": "done"
+    },
+    {
+      "id": "new-series-deadline",
+      "milestoneId": "m1",
+      "workstreamId": "high-cardinality",
+      "targetRelease": "v0.1.0",
+      "type": "test",
+      "kind": "performance",
+      "updatedAt": "2026-12-28",
+      "titleZh": "新序列持续写入能力",
+      "titleEn": "Sustained new-series ingestion",
+      "noteZh": "按写入期限核定持续写入档位，保留未完成的对照。",
+      "noteEn": "Evaluates sustained new-series ingestion against write deadlines; incomplete comparisons remain open.",
+      "verifiedScopeZh": "按写入期限核定持续写入档位，保留未完成的对照。",
+      "verifiedScopeEn": "Evaluates sustained new-series ingestion against write deadlines; incomplete comparisons remain open.",
+      "evidenceLinks": [],
+      "status": "up_next"
+    },
+    {
+      "id": "active-wal-integrity",
+      "milestoneId": "m1",
+      "workstreamId": "write-path",
+      "targetRelease": "v0.1.0",
+      "type": "feature",
+      "kind": "feature",
+      "updatedAt": "2026-12-28",
+      "titleZh": "活动写前日志损坏保护",
+      "titleEn": "Active WAL corruption protection",
+      "noteZh": "限单机坏位拒开及后续数据保全。",
+      "noteEn": "Covers only single-host rejection of corrupted active WAL segments and preservation of subsequent data.",
+      "verifiedScopeZh": "限单机坏位拒开及后续数据保全。",
+      "verifiedScopeEn": "Covers only single-host rejection of corrupted active WAL segments and preservation of subsequent data.",
+      "evidenceLinks": [],
+      "status": "done"
+    },
+    {
+      "id": "manifest-limits",
+      "milestoneId": "m1",
+      "workstreamId": "write-path",
+      "targetRelease": "v0.1.0",
+      "type": "feature",
+      "kind": "feature",
+      "updatedAt": "2026-12-28",
+      "titleZh": "存储清单边界与重开",
+      "titleEn": "Storage manifest bounds & reopen",
+      "noteZh": "合法上限可用，超限拒绝，旧数据可重开。仅限已测拒绝路径。",
+      "noteEn": "Valid limits succeed, over-limit entries are rejected, and existing data reopens cleanly. Limited to tested rejection paths.",
+      "verifiedScopeZh": "合法上限可用，超限拒绝，旧数据可重开。仅限已测拒绝路径。",
+      "verifiedScopeEn": "Valid limits succeed, over-limit entries are rejected, and existing data reopens cleanly. Limited to tested rejection paths.",
+      "evidenceLinks": [],
+      "status": "done"
+    },
+    {
+      "id": "legacy-wal-read",
+      "milestoneId": "m1",
+      "workstreamId": "write-path",
+      "targetRelease": "v0.1.0",
+      "type": "feature",
+      "kind": "feature",
+      "updatedAt": "2026-12-28",
+      "titleZh": "旧版写前日志读取兼容",
+      "titleEn": "Legacy WAL read compatibility",
+      "noteZh": "验证旧记录恢复，新写入不再生成旧格式。",
+      "noteEn": "Verified recovery of legacy WAL records while new writes no longer emit the legacy format.",
+      "verifiedScopeZh": "验证旧记录恢复，新写入不再生成旧格式。",
+      "verifiedScopeEn": "Verified recovery of legacy WAL records while new writes no longer emit the legacy format.",
+      "evidenceLinks": [],
+      "status": "done"
+    },
+    {
+      "id": "two-wave-ingestion",
+      "milestoneId": "m1",
+      "workstreamId": "write-path",
+      "targetRelease": "v0.1.0",
+      "type": "test",
+      "kind": "performance",
+      "updatedAt": "2026-12-28",
+      "titleZh": "两百万序列两轮定时写入",
+      "titleEn": "Two-wave 2M-series timed ingestion",
+      "noteZh": "限受测单机，三轮中两轮按时通过，保留另一轮超时。",
+      "noteEn": "Limited to the tested single host; two of three rounds met the deadline while one timeout round is retained.",
+      "verifiedScopeZh": "限受测单机，三轮中两轮按时通过，保留另一轮超时。",
+      "verifiedScopeEn": "Limited to the tested single host; two of three rounds met the deadline while one timeout round is retained.",
+      "evidenceLinks": [],
+      "status": "done"
+    },
+    {
+      "id": "storage-growth",
+      "milestoneId": "m1",
+      "workstreamId": "write-path",
+      "targetRelease": "v0.1.0",
+      "type": "test",
+      "kind": "performance",
+      "updatedAt": "2026-12-28",
+      "titleZh": "固定序列四小时存储占用",
+      "titleEn": "4-hour fixed-series storage growth",
+      "noteZh": "检查目录增长与容量倍率。容量达标不能代替增长检查。",
+      "noteEn": "Checks directory growth and capacity ratio; meeting a size cap does not substitute for the growth check.",
+      "verifiedScopeZh": "检查目录增长与容量倍率。容量达标不能代替增长检查。",
+      "verifiedScopeEn": "Checks directory growth and capacity ratio; meeting a size cap does not substitute for the growth check.",
+      "evidenceLinks": [],
+      "status": "up_next"
+    },
+    {
+      "id": "alert-resource-bounds",
+      "milestoneId": "m1",
+      "workstreamId": "distributed-alerts",
+      "targetRelease": "v0.1.0",
+      "type": "feature",
+      "kind": "feature",
+      "updatedAt": "2026-12-28",
+      "titleZh": "告警查询资源约束与取消",
+      "titleEn": "Alert query resource bounds & cancellation",
+      "noteZh": "限流与取消已有验证，在途数据总量约束仍待确认。",
+      "noteEn": "Rate limiting and cancellation are verified; total in-flight byte bounds remain under confirmation.",
+      "verifiedScopeZh": "限流与取消已有验证，在途数据总量约束仍待确认。",
+      "verifiedScopeEn": "Rate limiting and cancellation are verified; total in-flight byte bounds remain under confirmation.",
+      "evidenceLinks": [],
+      "status": "in_progress"
+    },
+    {
+      "id": "protocol-roundtrip",
+      "milestoneId": "m1",
+      "workstreamId": "promql-query",
+      "targetRelease": "v0.1.0",
+      "type": "feature",
+      "kind": "feature",
+      "updatedAt": "2026-12-28",
+      "titleZh": "数据协议写入与重启读回",
+      "titleEn": "Data protocol writes & restart readback",
+      "noteZh": "限已验 OTLP、Exemplar、远程写入样本及重启读回。",
+      "noteEn": "Covers only verified OTLP, Exemplar, and remote-write samples with post-restart readback.",
+      "verifiedScopeZh": "限已验 OTLP、Exemplar、远程写入样本及重启读回。",
+      "verifiedScopeEn": "Covers only verified OTLP, Exemplar, and remote-write samples with post-restart readback.",
+      "evidenceLinks": [],
+      "status": "done"
+    },
+    {
+      "id": "planned-maintenance",
+      "milestoneId": "m1",
+      "workstreamId": "cluster-resilience",
+      "targetRelease": "v0.1.0",
+      "type": "feature",
+      "kind": "feature",
+      "updatedAt": "2026-12-28",
+      "titleZh": "计划停机期间读写",
+      "titleEn": "Reads & writes during planned maintenance",
+      "noteZh": "限已验证的计划停机写入确认与查询结果。",
+      "noteEn": "Covers only verified write acknowledgements and query results during planned maintenance.",
+      "verifiedScopeZh": "限已验证的计划停机写入确认与查询结果。",
+      "verifiedScopeEn": "Covers only verified write acknowledgements and query results during planned maintenance.",
+      "evidenceLinks": [],
+      "status": "done"
+    },
+    {
+      "id": "slow-disk-transfer",
+      "milestoneId": "m1",
+      "workstreamId": "cluster-resilience",
+      "targetRelease": "v0.1.0",
+      "type": "feature",
+      "kind": "feature",
+      "updatedAt": "2026-12-28",
+      "titleZh": "慢盘迁主与恢复均衡",
+      "titleEn": "Slow-disk leader transfer & recovery balance",
+      "noteZh": "限已验的迁主、稳定保持、恢复与逐点读回。",
+      "noteEn": "Covers only verified leader transfer, stability hold, recovery, and point-for-point readback.",
+      "verifiedScopeZh": "限已验的迁主、稳定保持、恢复与逐点读回。",
+      "verifiedScopeEn": "Covers only verified leader transfer, stability hold, recovery, and point-for-point readback.",
+      "evidenceLinks": [],
+      "status": "done"
+    },
+    {
+      "id": "long-stop-backfill",
+      "milestoneId": "m1",
+      "workstreamId": "cluster-resilience",
+      "targetRelease": "v0.1.0",
+      "type": "feature",
+      "kind": "feature",
+      "updatedAt": "2026-12-28",
+      "titleZh": "节点长停后的历史回填",
+      "titleEn": "Historical backfill after extended node outage",
+      "noteZh": "限单机多进程、没有后续业务写入时的自动回填与读回。未独立测准等待起点。",
+      "noteEn": "Covers only single-host multi-process automatic backfill and readback without subsequent writes; wait-start timing was not independently benchmarked.",
+      "verifiedScopeZh": "限单机多进程、没有后续业务写入时的自动回填与读回。未独立测准等待起点。",
+      "verifiedScopeEn": "Covers only single-host multi-process automatic backfill and readback without subsequent writes; wait-start timing was not independently benchmarked.",
+      "evidenceLinks": [],
+      "status": "done"
+    },
+    {
+      "id": "peer-certificate-reload",
+      "milestoneId": "m1",
+      "workstreamId": "release-delivery",
+      "targetRelease": "v0.1.0",
+      "type": "feature",
+      "kind": "feature",
+      "updatedAt": "2026-12-28",
+      "titleZh": "节点证书吊销与换证重入",
+      "titleEn": "Peer certificate revocation & rejoin",
+      "noteZh": "限已验的证书重载、吊销、断连与换证重入。",
+      "noteEn": "Covers only verified certificate reload, revocation, disconnection, and rejoin with renewed certificates.",
+      "verifiedScopeZh": "限已验的证书重载、吊销、断连与换证重入。",
+      "verifiedScopeEn": "Covers only verified certificate reload, revocation, disconnection, and rejoin with renewed certificates.",
+      "evidenceLinks": [],
+      "status": "done"
+    },
+    {
+      "id": "container-helm-install",
+      "milestoneId": "m1",
+      "workstreamId": "release-delivery",
+      "targetRelease": "v0.1.0",
+      "type": "feature",
+      "kind": "feature",
+      "updatedAt": "2026-12-28",
+      "titleZh": "容器和 Helm 集群部署",
+      "titleEn": "Container & Helm cluster deployment",
+      "noteZh": "容器重启、共享集群安装和地址范围按各自已验组合计，不外推其他配置。",
+      "noteEn": "Container restarts, shared-cluster installs, and address ranges apply strictly to their tested combinations and do not extrapolate to other configurations.",
+      "verifiedScopeZh": "容器重启、共享集群安装和地址范围按各自已验组合计，不外推其他配置。",
+      "verifiedScopeEn": "Container restarts, shared-cluster installs, and address ranges apply strictly to their tested combinations and do not extrapolate to other configurations.",
+      "evidenceLinks": [],
+      "status": "done"
+    },
+    {
+      "id": "dedicated-series-validation",
+      "milestoneId": "m1",
+      "workstreamId": "high-cardinality",
+      "targetRelease": "v1.0.0",
+      "type": "feature",
+      "kind": "planned",
+      "updatedAt": "2026-12-28",
+      "titleZh": "独立三机千万序列长测",
+      "titleEn": "Dedicated 3-host 10M-series soak",
+      "noteZh": "独立主机上核对高基数写入、稳态内存和对照结果。",
+      "noteEn": "Verify high-cardinality ingestion, steady-state memory, and comparison baselines on dedicated hosts.",
+      "verifiedScopeZh": "独立主机上核对高基数写入、稳态内存和对照结果。",
+      "verifiedScopeEn": "Verify high-cardinality ingestion, steady-state memory, and comparison baselines on dedicated hosts.",
+      "evidenceLinks": [],
+      "status": "planned"
+    },
+    {
+      "id": "upgrade-protocols",
+      "milestoneId": "m1",
+      "workstreamId": "promql-query",
+      "targetRelease": "v1.0.0",
+      "type": "feature",
+      "kind": "planned",
+      "updatedAt": "2026-12-28",
+      "titleZh": "双构建滚动升级协议兼容",
+      "titleEn": "Dual-build rolling upgrade protocol compatibility",
+      "noteZh": "按五阶段检查查询、样本和元数据互通。",
+      "noteEn": "Verify query, sample, and metadata interoperability across five rolling-upgrade stages.",
+      "verifiedScopeZh": "按五阶段检查查询、样本和元数据互通。",
+      "verifiedScopeEn": "Verify query, sample, and metadata interoperability across five rolling-upgrade stages.",
+      "evidenceLinks": [],
+      "status": "planned"
+    },
+    {
+      "id": "power-recovery",
+      "milestoneId": "m1",
+      "workstreamId": "cluster-resilience",
+      "targetRelease": "v1.0.0",
+      "type": "feature",
+      "kind": "planned",
+      "updatedAt": "2026-12-28",
+      "titleZh": "独立主机断电与恢复首读",
+      "titleEn": "Dedicated-host power loss & cold-recovery readback",
+      "noteZh": "核对真实断电前的确认记录和冷恢复首读。",
+      "noteEn": "Verify pre-outage acknowledged writes and first read after cold recovery from real power loss.",
+      "verifiedScopeZh": "核对真实断电前的确认记录和冷恢复首读。",
+      "verifiedScopeEn": "Verify pre-outage acknowledged writes and first read after cold recovery from real power loss.",
+      "evidenceLinks": [],
+      "status": "planned"
+    },
+    {
+      "id": "dedicated-scale",
+      "milestoneId": "m1",
+      "workstreamId": "cluster-resilience",
+      "targetRelease": "v1.0.0",
+      "type": "feature",
+      "kind": "planned",
+      "updatedAt": "2026-12-28",
+      "titleZh": "独立六机在线扩容与均衡",
+      "titleEn": "Dedicated 6-host online scale-out & balance",
+      "noteZh": "独立环境核对三至六节点扩容、拒写、均衡和吞吐。",
+      "noteEn": "Verify 3-to-6-node online expansion, write-refusal bounds, balance, and throughput on dedicated hosts.",
+      "verifiedScopeZh": "独立环境核对三至六节点扩容、拒写、均衡和吞吐。",
+      "verifiedScopeEn": "Verify 3-to-6-node online expansion, write-refusal bounds, balance, and throughput on dedicated hosts.",
+      "evidenceLinks": [],
+      "status": "planned"
+    },
+    {
+      "id": "voter-relocation",
+      "milestoneId": "m1",
+      "workstreamId": "cluster-resilience",
+      "targetRelease": "v1.0.0",
+      "type": "feature",
+      "kind": "planned",
+      "updatedAt": "2026-12-28",
+      "titleZh": "跨主机迁移投票节点",
+      "titleEn": "Cross-host voter relocation",
+      "noteZh": "核对迁移预检、追平和投票节点迁移。",
+      "noteEn": "Verify relocation prechecks, catch-up, and voting member migration across hosts.",
+      "verifiedScopeZh": "核对迁移预检、追平和投票节点迁移。",
+      "verifiedScopeEn": "Verify relocation prechecks, catch-up, and voting member migration across hosts.",
+      "evidenceLinks": [],
+      "status": "planned"
+    },
+    {
+      "id": "gateway-upgrade",
+      "milestoneId": "m1",
+      "workstreamId": "cluster-resilience",
+      "targetRelease": "v1.0.0",
+      "type": "feature",
+      "kind": "planned",
+      "updatedAt": "2026-12-28",
+      "titleZh": "网关滚动升级兼容",
+      "titleEn": "Gateway rolling upgrade compatibility",
+      "noteZh": "核对升级顺序与旧网关拒绝边界。",
+      "noteEn": "Verify upgrade ordering and refusal boundaries for older gateways.",
+      "verifiedScopeZh": "核对升级顺序与旧网关拒绝边界。",
+      "verifiedScopeEn": "Verify upgrade ordering and refusal boundaries for older gateways.",
+      "evidenceLinks": [],
+      "status": "planned"
+    },
+    {
+      "id": "cross-host-restore",
+      "milestoneId": "m1",
+      "workstreamId": "cluster-resilience",
+      "targetRelease": "v1.0.0",
+      "type": "feature",
+      "kind": "planned",
+      "updatedAt": "2026-12-28",
+      "titleZh": "跨主机在线备份与跨版本恢复",
+      "titleEn": "Cross-host online backup & cross-version restore",
+      "noteZh": "检查多机在线备份、跨版本恢复和不兼容包拒收。",
+      "noteEn": "Verify multi-host online backup, cross-version restore, and rejection of incompatible archives.",
+      "verifiedScopeZh": "检查多机在线备份、跨版本恢复和不兼容包拒收。",
+      "verifiedScopeEn": "Verify multi-host online backup, cross-version restore, and rejection of incompatible archives.",
+      "evidenceLinks": [],
+      "status": "planned"
+    },
+    {
+      "id": "mixed-version-quota",
+      "milestoneId": "m1",
+      "workstreamId": "cardinality-governance",
+      "targetRelease": "v1.0.0",
+      "type": "feature",
+      "kind": "planned",
+      "updatedAt": "2026-12-28",
+      "titleZh": "混合版本配额验证",
+      "titleEn": "Mixed-version quota enforcement",
+      "noteZh": "核对升级前后的动态配额及集群硬上限。",
+      "noteEn": "Verify dynamic quotas and cluster hard caps before and after mixed-version upgrades.",
+      "verifiedScopeZh": "核对升级前后的动态配额及集群硬上限。",
+      "verifiedScopeEn": "Verify dynamic quotas and cluster hard caps before and after mixed-version upgrades.",
+      "evidenceLinks": [],
+      "status": "planned"
+    },
+    {
+      "id": "runtime-tracing",
+      "milestoneId": "m1",
+      "workstreamId": "multi-signal",
+      "targetRelease": "v1.0.0",
+      "type": "feature",
+      "kind": "carryover",
+      "updatedAt": "2026-12-28",
+      "titleZh": "跨进程运行诊断",
+      "titleEn": "Cross-process runtime diagnostics",
+      "noteZh": "规划跨进程运行追踪。与原生链路存储分开。",
+      "noteEn": "Planned cross-process runtime tracing, separate from native trace storage.",
+      "verifiedScopeZh": "规划跨进程运行追踪。与原生链路存储分开。",
+      "verifiedScopeEn": "Planned cross-process runtime tracing, separate from native trace storage.",
+      "evidenceLinks": [],
+      "status": "planned"
+    },
+    {
+      "id": "archive-hot-cache",
+      "milestoneId": "m2",
+      "workstreamId": "cold-storage",
+      "targetRelease": null,
+      "type": "feature",
+      "kind": "planned",
+      "updatedAt": "2026-12-28",
+      "titleZh": "对象存储归档、恢复与冷热读取",
+      "titleEn": "Object-store archival, restore & hot/cold reads",
+      "noteZh": "验证真实对象后端、热缓存与归档恢复。已有本地验证，未签生产环境。",
+      "noteEn": "Verify real object-store backends, hot cache, and archive restore. Local checks exist; production environment is not signed off.",
+      "verifiedScopeZh": "验证真实对象后端、热缓存与归档恢复。已有本地验证，未签生产环境。",
+      "verifiedScopeEn": "Verify real object-store backends, hot cache, and archive restore. Local checks exist; production environment is not signed off.",
+      "evidenceLinks": [],
+      "status": "planned"
+    },
+    {
+      "id": "time-placement-index",
+      "milestoneId": "m2",
+      "workstreamId": "cold-storage",
+      "targetRelease": null,
+      "type": "feature",
+      "kind": "planned",
+      "updatedAt": "2026-12-28",
+      "titleZh": "按时间放置与冷序列分级索引",
+      "titleEn": "Time-based placement & tiered cold-series indexing",
+      "noteZh": "验证按时间放置和大规模索引。已有局部实现，未签目标规模。",
+      "noteEn": "Verify time-based placement and large-scale indexing. Partial implementation exists; target scale is not signed off.",
+      "verifiedScopeZh": "验证按时间放置和大规模索引。已有局部实现，未签目标规模。",
+      "verifiedScopeEn": "Verify time-based placement and large-scale indexing. Partial implementation exists; target scale is not signed off.",
+      "evidenceLinks": [],
+      "status": "planned"
+    },
+    {
+      "id": "entity-history",
+      "milestoneId": "m3",
+      "workstreamId": "entities-events",
+      "targetRelease": null,
+      "type": "feature",
+      "kind": "planned",
+      "updatedAt": "2026-12-28",
+      "titleZh": "实体身份与时态关系",
+      "titleEn": "Entity identity & temporal relationships",
+      "noteZh": "核对实体历史、有效期与身份复用。现有验证限离线场景。",
+      "noteEn": "Verify entity history, validity intervals, and identity reuse. Current checks are limited to offline scenarios.",
+      "verifiedScopeZh": "核对实体历史、有效期与身份复用。现有验证限离线场景。",
+      "verifiedScopeEn": "Verify entity history, validity intervals, and identity reuse. Current checks are limited to offline scenarios.",
+      "evidenceLinks": [],
+      "status": "planned"
+    },
+    {
+      "id": "event-metric-query",
+      "milestoneId": "m3",
+      "workstreamId": "entities-events",
+      "targetRelease": null,
+      "type": "feature",
+      "kind": "planned",
+      "updatedAt": "2026-12-28",
+      "titleZh": "事件与历史指标联查",
+      "titleEn": "Event & historical metric joined queries",
+      "noteZh": "核对事件与历史指标的在线联查。",
+      "noteEn": "Verify online joined queries across events and historical metrics.",
+      "verifiedScopeZh": "核对事件与历史指标的在线联查。",
+      "verifiedScopeEn": "Verify online joined queries across events and historical metrics.",
+      "evidenceLinks": [],
+      "status": "planned"
+    },
+    {
+      "id": "external-datalink",
+      "milestoneId": "m3",
+      "workstreamId": "entities-events",
+      "targetRelease": null,
+      "type": "feature",
+      "kind": "planned",
+      "updatedAt": "2026-12-28",
+      "titleZh": "外部日志与链路关联",
+      "titleEn": "External log & trace correlation",
+      "noteZh": "核对外部日志与链路检索条件和在线入口。",
+      "noteEn": "Verify external log and trace query selectors and online entry points.",
+      "verifiedScopeZh": "核对外部日志与链路检索条件和在线入口。",
+      "verifiedScopeEn": "Verify external log and trace query selectors and online entry points.",
+      "evidenceLinks": [],
+      "status": "planned"
+    },
+    {
+      "id": "native-multisignal",
+      "milestoneId": "m4",
+      "workstreamId": "multi-signal",
+      "targetRelease": null,
+      "type": "feature",
+      "kind": "carryover",
+      "updatedAt": "2026-12-28",
+      "titleZh": "原生日志、链路存查与跨信号联合查询",
+      "titleEn": "Native log/trace storage & cross-signal queries",
+      "noteZh": "仅设计，沿用本阶段工作流范围。尚未拆分实施任务。",
+      "noteEn": "Design only, carrying over this milestone workstream scope 1:1. Implementation tasks have not been split yet.",
+      "verifiedScopeZh": "仅设计，沿用本阶段工作流范围。尚未拆分实施任务。",
+      "verifiedScopeEn": "Design only, carrying over this milestone workstream scope 1:1. Implementation tasks have not been split yet.",
+      "evidenceLinks": [],
+      "status": "planned"
     }
   ],
   "timeline": [
@@ -2023,6 +2583,24 @@
         "sampledAt": "2027-01-01T19:00:55+08:00",
         "ts": "2027-01-01T19:00+08:00",
         "label": "01-01 19:00"
+      },
+      {
+        "done": 7,
+        "inProgress": 1,
+        "upNext": 7,
+        "total": 15,
+        "sampledAt": "2027-01-01T20:00:55+08:00",
+        "ts": "2027-01-01T20:00+08:00",
+        "label": "01-01 20:00"
+      },
+      {
+        "done": 20,
+        "inProgress": 2,
+        "upNext": 10,
+        "total": 32,
+        "sampledAt": "2027-01-01T21:32:41+08:00",
+        "ts": "2027-01-01T21:00+08:00",
+        "label": "01-01 21:00"
       }
     ],
     "daily": [
@@ -2063,25 +2641,26 @@
         "label": "12-31"
       },
       {
-        "done": 7,
-        "inProgress": 1,
-        "upNext": 7,
-        "total": 15,
-        "sampledAt": "2027-01-01T19:00:55+08:00",
+        "done": 20,
+        "inProgress": 2,
+        "upNext": 10,
+        "total": 32,
+        "sampledAt": "2027-01-01T21:32:41+08:00",
         "date": "2027-01-01",
         "label": "01-01"
       }
-    ]
+    ],
+    "basisChange": {
+      "at": "2027-01-01",
+      "previousTotal": 15,
+      "currentTotal": 32,
+      "noteZh": "口径切换（2027-01-01）：v0.1.0 预览版目录由旧 15 项扩展为统一 M→W→I 口径 32 项（全产品 47 项，另 1 项延期）；历史 1h/1d 旧点保留原值不重算、不补造，既有已验 13 项按原范围入表，不计作当日新增完成。",
+      "noteEn": "Catalog transition (2027-01-01): v0.1.0 preview scope expanded from the legacy 15-item tracker to the unified 32-item M→W→I catalog (47 full-product items, 1 deferred). Earlier 1h/1d points remain unchanged without recalculation or backfill; onboarding 13 previously verified items within their original scopes is not counted as same-day completions."
+    }
   },
   "observation": {
-    "at": "2027-01-01T19:00:55+08:00",
-    "previousAt": "2027-01-01T18:06:32+08:00",
-    "changes": [
-      {
-        "id": "preview-signoff",
-        "from": "up_next",
-        "to": "in_progress"
-      }
-    ]
+    "at": "2027-01-01T21:32:41+08:00",
+    "previousAt": null,
+    "changes": []
   }
 }
