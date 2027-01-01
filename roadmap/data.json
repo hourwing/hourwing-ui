@@ -550,12 +550,14 @@
       "updatedAt": "2027-01-01",
       "titleZh": "预览版独立验收与发布审批",
       "titleEn": "Preview independent review & release approval",
-      "noteZh": "将逐项核对同版证据、写入确认语义、故障时的客户端行为及已知限制，通过独立验收后再提交发布审批。",
-      "noteEn": "Will audit same-build evidence, write-ack semantics, client failure behavior, and known limits item by item before requesting release approval.",
+      "noteZh": "正在核验预览版各项功能，并对发现的问题进行修复和复验。",
+      "noteEn": "We’re verifying preview features item by item, fixing issues found, and retesting them.",
       "verifiedScopeZh": "通过独立验收并获批后方可正式发布 v0.1.0 开发者预览版。",
       "verifiedScopeEn": "Requires independent item-by-item audit and formal approval before publishing v0.1.0.",
       "evidenceLinks": [],
-      "status": "up_next"
+      "status": "in_progress",
+      "statusLabelZh": "验收中",
+      "statusLabelEn": "Verifying"
     },
     {
       "id": "tenant-isolation-check",
@@ -2012,6 +2014,15 @@
         "sampledAt": "2027-01-01T18:06:32+08:00",
         "ts": "2027-01-01T18:00+08:00",
         "label": "01-01 18:00"
+      },
+      {
+        "done": 7,
+        "inProgress": 1,
+        "upNext": 7,
+        "total": 15,
+        "sampledAt": "2027-01-01T19:00:55+08:00",
+        "ts": "2027-01-01T19:00+08:00",
+        "label": "01-01 19:00"
       }
     ],
     "daily": [
@@ -2053,23 +2064,23 @@
       },
       {
         "done": 7,
-        "inProgress": 0,
-        "upNext": 8,
+        "inProgress": 1,
+        "upNext": 7,
         "total": 15,
-        "sampledAt": "2027-01-01T18:06:32+08:00",
+        "sampledAt": "2027-01-01T19:00:55+08:00",
         "date": "2027-01-01",
         "label": "01-01"
       }
     ]
   },
   "observation": {
-    "at": "2027-01-01T18:06:32+08:00",
-    "previousAt": "2027-01-01T17:00:55+08:00",
+    "at": "2027-01-01T19:00:55+08:00",
+    "previousAt": "2027-01-01T18:06:32+08:00",
     "changes": [
       {
         "id": "preview-signoff",
-        "from": "in_progress",
-        "to": "up_next"
+        "from": "up_next",
+        "to": "in_progress"
       }
     ]
   }
