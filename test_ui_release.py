@@ -8,6 +8,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from unittest.mock import Mock
 
 ROOT = Path(__file__).resolve().parent
@@ -57,11 +58,18 @@ class ReleaseTest(unittest.TestCase):
             for name in ("console.css", "console.html", "console.js"):
                 self.assertEqual((self.stage / name).read_bytes(), (root / name).read_bytes())
         if b'href="/blog/"' in (root / "portal.html").read_bytes():
-            for name in ("blog/index.html", "blog/zh/index.html",
+            sitemap = ET.parse(self.stage / "sitemap.xml")
+            links = [node.text for node in sitemap.findall(".//{http://www.sitemaps.org/schemas/sitemap/0.9}loc")]
+            expected = {"https://hourwing.com/", "https://hourwing.com/roadmap/"}
+            expected.update("https://hourwing.com/" + page.parent.relative_to(root).as_posix() + "/"
+                            for page in (root / "blog").rglob("index.html"))
+            self.assertCountEqual(links, expected)
+            for name in ("sitemap.xml", "blog/index.html", "blog/zh/index.html",
                          "blog/building-hourwing-with-ai/index.html", "blog/zh/building-hourwing-with-ai/index.html",
                          "blog/churn-memory/index.html", "blog/zh/churn-memory/index.html",
                          "blog/storage-engines-comparison/index.html", "blog/zh/storage-engines-comparison/index.html",
                          "blog/pod-rollout-new-series/index.html", "blog/zh/pod-rollout-new-series/index.html",
+                         "blog/when-ai-manages-ai/index.html", "blog/zh/when-ai-manages-ai/index.html",
                          "blog/blog.css", "blog/blog.js"):
                 self.assertEqual((self.stage / name).read_bytes(), (root / name).read_bytes())
         if b'href="/roadmap/"' in (root / "portal.html").read_bytes():
@@ -183,9 +191,13 @@ class HttpScopeTest(unittest.TestCase):
             ("/blog/zh/storage-engines-comparison", "/blog/zh/storage-engines-comparison/index.html"),
             ("/blog/pod-rollout-new-series", "/blog/pod-rollout-new-series/index.html"),
             ("/blog/zh/pod-rollout-new-series", "/blog/zh/pod-rollout-new-series/index.html"),
+            ("/blog/when-ai-manages-ai", "/blog/when-ai-manages-ai/index.html"),
+            ("/blog/zh/when-ai-manages-ai", "/blog/zh/when-ai-manages-ai/index.html"),
         ):
             self.assertIn(f"location = {route} {{ return 308 {route}/$is_args$args; }}", preview)
             self.assertIn(f'root "{ROOT}";\n        try_files {rel} =404;', preview)
+        self.assertIn('location = /sitemap.xml {', preview)
+        self.assertIn(f'alias "{ROOT}/sitemap.xml";', preview)
         for asset in ("blog.css", "blog.js"):
             self.assertIn(f"location = /blog/{asset} {{", preview)
             self.assertIn(f'alias "{ROOT}/blog/{asset}";', preview)

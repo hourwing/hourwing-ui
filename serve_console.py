@@ -26,6 +26,7 @@ CSP = (
 )
 
 STATIC_ROUTES = {
+    "/sitemap.xml": ("sitemap.xml", "application/xml; charset=utf-8"),
     "/": ("portal.html", "text/html; charset=utf-8"),
     "/portal.js": ("portal.js", "text/javascript; charset=utf-8"),
     "/portal.css": ("portal.css", "text/css; charset=utf-8"),
@@ -49,6 +50,8 @@ STATIC_ROUTES = {
     "/blog/zh/storage-engines-comparison/": ("blog/zh/storage-engines-comparison/index.html", "text/html; charset=utf-8"),
     "/blog/pod-rollout-new-series/": ("blog/pod-rollout-new-series/index.html", "text/html; charset=utf-8"),
     "/blog/zh/pod-rollout-new-series/": ("blog/zh/pod-rollout-new-series/index.html", "text/html; charset=utf-8"),
+    "/blog/when-ai-manages-ai/": ("blog/when-ai-manages-ai/index.html", "text/html; charset=utf-8"),
+    "/blog/zh/when-ai-manages-ai/": ("blog/zh/when-ai-manages-ai/index.html", "text/html; charset=utf-8"),
     "/blog/blog.css": ("blog/blog.css", "text/css; charset=utf-8"),
     "/blog/blog.js": ("blog/blog.js", "text/javascript; charset=utf-8"),
     "/roadmap/": ("roadmap/index.html", "text/html; charset=utf-8"),
@@ -127,6 +130,7 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             "/blog/churn-memory", "/blog/zh/churn-memory",
             "/blog/storage-engines-comparison", "/blog/zh/storage-engines-comparison",
             "/blog/pod-rollout-new-series", "/blog/zh/pod-rollout-new-series",
+            "/blog/when-ai-manages-ai", "/blog/zh/when-ai-manages-ai",
         ):
             target = f"{path}/?{parsed.query}" if parsed.query else f"{path}/"
             return self._redirect(target, 308)

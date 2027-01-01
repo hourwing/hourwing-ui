@@ -180,6 +180,13 @@ const BLOG_CATALOG = {
             status: "published",
           },
           {
+            slug: "when-ai-manages-ai",
+            num: "Special",
+            navTitle: "When AI Manages AI",
+            href: "/blog/when-ai-manages-ai/",
+            status: "published",
+          },
+          {
             slug: null,
             num: "02",
             navTitle: "Shipping v0.1.0",
@@ -249,6 +256,13 @@ const BLOG_CATALOG = {
             num: "01",
             navTitle: "用 49 天和多代 AI 造时序库",
             href: "/blog/zh/building-hourwing-with-ai/",
+            status: "published",
+          },
+          {
+            slug: "when-ai-manages-ai",
+            num: "番外",
+            navTitle: "当 AI 开始管理 AI",
+            href: "/blog/zh/when-ai-manages-ai/",
             status: "published",
           },
           {

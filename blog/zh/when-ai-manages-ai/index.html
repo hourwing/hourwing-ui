@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>当 AI 开始管理 AI，我还需要做什么？ · Hourwing 工程博客</title>
+  <meta name="description" content="满眼的绿色对勾，越变越短的验收表，还有一个连超时都能判成成功的测试程序。把任务分给 AI 之后，我还得做哪些决定？">
+  <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+  <meta name="theme-color" content="#fafbf8">
+  <meta property="og:title" content="当 AI 开始管理 AI，我还需要做什么？ · Hourwing">
+  <meta property="og:description" content="满眼的绿色对勾，越变越短的验收表，还有一个连超时都能判成成功的测试程序。把任务分给 AI 之后，我还得做哪些决定？">
+  <meta property="og:image" content="/brand/hourwing-og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://hourwing.com/blog/zh/when-ai-manages-ai/">
+  <link rel="alternate" hreflang="en" href="https://hourwing.com/blog/when-ai-manages-ai/">
+  <link rel="alternate" hreflang="zh-CN" href="https://hourwing.com/blog/zh/when-ai-manages-ai/">
+  <link rel="alternate" hreflang="x-default" href="https://hourwing.com/blog/when-ai-manages-ai/">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://hourwing.com/blog/zh/when-ai-manages-ai/">
+  <meta property="article:published_time" content="2027-01-01">
+  <link rel="stylesheet" href="/blog/blog.css">
+  <script defer src="/blog/blog.js"></script>
+</head>
+<body id="top" class="blog-article-page" data-article-slug="when-ai-manages-ai">
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="/" aria-label="Hourwing"><img class="brand-mark" src="/brand/hourwing-mark-light.svg" width="36" height="36" alt="">Hourwing</a>
+    <nav class="site-nav" aria-label="导航">
+      <a href="/">首页</a>
+      <a href="/roadmap/">进展与路线</a>
+      <a href="/blog/zh/" class="nav-active" aria-current="page" data-blog-link>博客</a>
+    </nav>
+    <div class="tools">
+      <a class="lang-btn" href="/blog/when-ai-manages-ai/" hreflang="en" data-target-lang="en" aria-label="Switch to English">EN</a>
+      <button id="print" class="print-btn" type="button">打印 / PDF</button>
+      <a class="repo" href="https://github.com/hourwing/hourwing" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 22v-4c-4 .9-4-2-6-2m12 6v-3.87a3.4 3.4 0 0 0-1-2.63c3.28-.36 6.72-1.61 6.72-7.23A5.65 5.65 0 0 0 19.22 4.4 5.23 5.23 0 0 0 19.08 1S17.9.64 15 2.48a13.38 13.38 0 0 0-6 0C6.1.64 4.92 1 4.92 1a5.23 5.23 0 0 0-.14 3.4 5.65 5.65 0 0 0-1.5 3.87c0 5.62 3.44 6.87 6.72 7.23A3.4 3.4 0 0 0 9 18.13"/></svg><span>GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<div class="article-shell">
+  <details class="mobile-blog-nav">
+    <summary><span>切换文章与专题</span><span class="mobile-nav-caret" aria-hidden="true"></span></summary>
+    <div class="mobile-blog-nav-body" data-blog-sidebar-slot>
+      <div class="sidebar-section">
+        <p class="sidebar-section-label">总览</p>
+        <a class="sidebar-overview-link" href="/blog/zh/"><span>全部文章</span><span class="sidebar-count">5</span></a>
+      </div>
+      <div class="sidebar-section">
+        <p class="sidebar-section-label">专题合集</p>
+        <div class="sidebar-group">
+          <a class="sidebar-collection" href="/blog/zh/#engineering-log"><span>工程手记</span><span class="sidebar-count">2</span></a>
+          <ul class="sidebar-tree">
+            <li><a class="sidebar-post" href="/blog/zh/building-hourwing-with-ai/"><span class="sidebar-num">01</span><span class="sidebar-post-title">用 49 天和多代 AI 造时序库</span></a></li>
+            <li><a class="sidebar-post is-active" aria-current="page" href="/blog/zh/when-ai-manages-ai/"><span class="sidebar-num">番外</span><span class="sidebar-post-title">当 AI 开始管理 AI</span></a></li>
+          </ul>
+        </div>
+        <div class="sidebar-group">
+          <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">3</span></a>
+          <ul class="sidebar-tree">
+            <li><a class="sidebar-post" href="/blog/zh/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
+            <li><a class="sidebar-post" href="/blog/zh/storage-engines-comparison/"><span class="sidebar-num">02</span><span class="sidebar-post-title">六大存储内核对比与选型</span></a></li>
+            <li><a class="sidebar-post" href="/blog/zh/pod-rollout-new-series/"><span class="sidebar-num">03</span><span class="sidebar-post-title">Pod 重建与新增序列归因</span></a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <aside class="blog-sidebar" aria-label="博客导航" data-blog-sidebar-slot>
+    <div class="sidebar-section">
+      <p class="sidebar-section-label">总览</p>
+      <a class="sidebar-overview-link" href="/blog/zh/"><span>全部文章</span><span class="sidebar-count">5</span></a>
+    </div>
+    <div class="sidebar-section">
+      <p class="sidebar-section-label">专题合集</p>
+      <div class="sidebar-group">
+        <a class="sidebar-collection" href="/blog/zh/#engineering-log"><span>工程手记</span><span class="sidebar-count">2</span></a>
+        <ul class="sidebar-tree">
+          <li><a class="sidebar-post" href="/blog/zh/building-hourwing-with-ai/"><span class="sidebar-num">01</span><span class="sidebar-post-title">用 49 天和多代 AI 造时序库</span></a></li>
+          <li><a class="sidebar-post is-active" aria-current="page" href="/blog/zh/when-ai-manages-ai/"><span class="sidebar-num">番外</span><span class="sidebar-post-title">当 AI 开始管理 AI</span></a></li>
+        </ul>
+      </div>
+      <div class="sidebar-group">
+        <a class="sidebar-collection" href="/blog/zh/#storage-internals"><span>存储内核深潜</span><span class="sidebar-count">3</span></a>
+        <ul class="sidebar-tree">
+          <li><a class="sidebar-post" href="/blog/zh/churn-memory/"><span class="sidebar-num">01</span><span class="sidebar-post-title">高基数 Churn 内存深潜</span></a></li>
+          <li><a class="sidebar-post" href="/blog/zh/storage-engines-comparison/"><span class="sidebar-num">02</span><span class="sidebar-post-title">六大存储内核对比与选型</span></a></li>
+          <li><a class="sidebar-post" href="/blog/zh/pod-rollout-new-series/"><span class="sidebar-num">03</span><span class="sidebar-post-title">Pod 重建与新增序列归因</span></a></li>
+        </ul>
+      </div>
+    </div>
+  </aside>
+
+  <main class="article-main ai-log" data-lang="zh">
+    <nav class="series-bar is-log" aria-label="系列上下文">
+      <div class="series-crumbs">
+        <a href="/blog/zh/">博客</a>
+        <span class="sep">/</span>
+        <a href="/blog/zh/#engineering-log">工程手记</a>
+        <span class="sep">/</span>
+        <span class="series-current">和 AI 一起造数据库 · 番外</span>
+      </div>
+    </nav>
+    <h1>当 AI 开始管理 AI，我还需要做什么？</h1>
+    <p class="subtitle">一个人和一支 AI 团队开发分布式时序数据库的日常</p>
+    <p class="article-byline"><time datetime="2027-01-01">2027-01-01</time> · 番外 · 约 5 分钟阅读</p>
+
+    <details class="scope-disclosure" aria-label="阅读说明">
+      <summary>
+        <span class="scope-summary-text">本文记录跨年当晚到次日上午的开发与验收，v0.1.0 当时尚未发布。</span>
+        <span class="scope-summary-cue"><span class="cue-closed">展开口径说明</span><span class="cue-open">收起</span></span>
+      </summary>
+      <div class="scope-body">
+        <dl>
+          <dt>验收范围</dt>
+          <dd>42/80 是当时的内部评分。9 项到 11 项仅指原有 22 项中的专项通过数，追加的 10 项另列。</dd>
+          <dt>测试环境</dt>
+          <dd>慢盘数据仅为这次 Mac 开发环境的观察，不代表 Linux 正式性能。超时和空路由表是用来验证测试程序的合成反例。</dd>
+        </dl>
+      </div>
+    </details>
+
+    <section id="checklist">
+      <h2>跨年夜的功能清单</h2>
+      <p>元旦前一天晚上，我问我的 AI 产品经理，Hourwing 的功能是不是已经做得差不多了。</p>
+      <p>如果功能齐全了，我想接下来集中精力做性能优化，争取超过 VictoriaMetrics。</p>
+      <p>它很快给了我一张表格。</p>
+      <details class="checklist" open>
+        <summary>当晚的功能清单节选</summary>
+        <table aria-label="产品经理当晚汇报的功能实现情况"><tbody>
+            <tr><th scope="row">单机存储、写入、压缩</th><td><b>✓ 已实现</b></td></tr>
+            <tr><th scope="row">分布式集群、双副本、强确认</th><td><b>✓ 已实现</b></td></tr>
+            <tr><th scope="row">扩容、迁移、故障恢复、在线备份</th><td><b>✓ 已实现</b><span>部分场景待验</span></td></tr>
+            <tr><th scope="row">PromQL、OTLP、Exemplar</th><td><b>✓ 已实现</b></td></tr>
+            <tr><th scope="row">分布式查询、告警下推</th><td><b>✓ 已实现</b><span>部分边界待验</span></td></tr>
+            <tr><th scope="row">高基数管理</th><td><b>✓ 已实现</b></td></tr>
+            <tr><th scope="row">基数治理、配额、变化标签归因</th><td><b>✓ 已实现</b><span>完整窗口待验</span></td></tr>
+        </tbody></table>
+      </details>
+      <p>满眼的绿色对勾。</p>
+      <p>它建议我可以逐步把研发重心转向性能，连先优化查询延迟、再优化写入吞吐的顺序都排好了。</p>
+      <p>我又看了一遍表里那几处“待验”，回了它一句。</p>
+      <blockquote><small>12 月 31 日　19:33　／　我</small>你上面的功能虽然都是已实现，但是还没全部验证过吧？抛开性能问题，你先把功能给我完整的验收通过了再说，性能可以慢慢磨。</blockquote>
+      <p>那天晚上，我们重新梳理出了 32 项功能验收明细。</p>
+    </section>
+    <section id="team">
+      <div class="kicker">01</div>
+      <h2>我现在有一支 AI 团队</h2>
+      <p>写上一篇《<a href="/blog/zh/building-hourwing-with-ai/">用 49 天和多代 AI 一起做一个分布式时序库</a>》的时候，我还在跟大家讲，自己和 AI 是怎么一点点把 Hourwing 做出来的。</p>
+      <p>这段时间，我的工作方式又变了。</p>
+      <p>以前，我会同时打开好几个 AI 编程会话。哪个任务能先做，谁要等谁，哪台机器空出来了，做完以后找谁检查，都得我自己惦记。</p>
+      <p>现在，我把其中相当一部分工作交给了 AI 自己管理。平时我主要和两个角色打交道。</p>
+      <svg xmlns="http://www.w3.org/2000/svg" class="defs" aria-hidden="true"><defs>
+          <symbol id="human" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a7 6 0 0 1 7-6h2a7 6 0 0 1 7 6v2"/></symbol>
+          <symbol id="plan" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M9 3h6v4H9zM8 11l1 1 2-2m2 2h4m-9 4 1 1 2-2m2 2h4"/></symbol>
+          <symbol id="voice" viewBox="0 0 24 24"><path d="M3 9h5l12-5v16L8 15H3zM8 9v6l2 6H6l-2-6"/></symbol>
+          <symbol id="code" viewBox="0 0 24 24"><path d="m7 6-5 6 5 6m10-12 5 6-5 6M14 3l-4 18"/></symbol>
+          <symbol id="verify" viewBox="0 0 24 24"><circle cx="10" cy="10" r="8"/><path d="m16 16 6 6M6 10l3 3 5-6"/></symbol>
+          <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15"/></symbol>
+          <symbol id="pen" viewBox="0 0 24 24"><path d="m3 16-1 6 6-1L22 7l-5-5zM14 5l5 5M3 16l5 5"/></symbol>
+          <symbol id="script" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></symbol>
+        </defs></svg>
+      <figure aria-label="人和 AI 的协作架构图">
+        <div class="board" role="group" aria-label="切换协作场景">
+          <div class="figurehead"><span>我和 AI 怎么分工</span><small>FIG. 01</small></div>
+          <input id="all" type="radio" name="scene" checked>
+          <input id="test" type="radio" name="scene">
+          <input id="story" type="radio" name="scene">
+          <div class="switch">
+            <label for="all">整体分工</label>
+            <label for="test">慢盘验收</label>
+            <label for="story">文章核实</label></div>
+          <div class="node me"><b>
+            <svg class="icon" aria-hidden="true"><use href="#human"/></svg>我</b><small>定方向、定验收标准、做决定</small></div>
+          <svg class="fork" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="M50 0V17 M21 37V17H79V37"/><path d="M19.9 31L21 38L22.1 31M77.9 31L79 38L80.1 31"/></svg>
+          <div class="team">
+            <div class="node role pm"><b>
+              <svg class="icon" aria-hidden="true"><use href="#plan"/></svg>AI 产品经理</b><small>拆任务、排研发、组织验收</small></div>
+            <div class="bridge"><span>提出补测</span>
+              <svg viewBox="0 0 80 18" preserveAspectRatio="none" aria-hidden="true"><path d="M80 5H2l5-4M0 13h78l-5 4"/></svg><span>核实结果</span></div>
+            <div class="node role market"><b>
+              <svg class="icon" aria-hidden="true"><use href="#voice"/></svg>AI 营销专员</b><small>看用户需求、核实产品说法</small></div>
+          </div>
+          <div class="tasks">
+            <div class="engineering">
+              <svg class="fork wide" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="M43.75 0V17 M24 37V17H76V37"/><path d="M22.9 31L24 38L25.1 31M74.9 31L76 38L77.1 31"/></svg>
+              <svg class="fork narrow" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="M50 0V37M47 30L50 38L53 30"/></svg>
+              <div class="lane">
+                <div class="node"><b>
+                  <svg class="icon" aria-hidden="true"><use href="#code"/></svg>开发与自测</b><small>修复、复现、回归</small></div>
+                <div class="node"><b>
+                  <svg class="icon" aria-hidden="true"><use href="#verify"/></svg>独立验收</b><small>查原始记录、找反例</small></div>
+              </div></div>
+            <div class="marketing">
+              <svg class="fork wide" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="M56.25 0V17 M24 37V17H76V37"/><path d="M22.9 31L24 38L25.1 31M74.9 31L76 38L77.1 31"/></svg>
+              <svg class="fork narrow" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="M50 0V37M47 30L50 38L53 30"/></svg>
+              <div class="lane">
+                <div class="node"><b>
+                  <svg class="icon" aria-hidden="true"><use href="#book"/></svg>调研与核查</b><small>查来源、核对数据</small></div>
+                <div class="node"><b>
+                  <svg class="icon" aria-hidden="true"><use href="#pen"/></svg>内容制作</b><small>文章、图解、官网</small></div>
+              </div></div></div>
+          <div class="auto"><b>
+            <svg class="icon" aria-hidden="true"><use href="#script"/></svg>自动化脚本</b><small>核对任务状态 · 统计测试结果 · 同步官网进度</small></div>
+          <div role="status" class="scenario general"><b>日常协作</b>两个 AI 可以直接沟通。涉及取舍，比如能否把研发重心转向性能优化，再由我来定。</div>
+          <div role="status" class="scenario slow"><b>慢盘验收</b>开发会话交出原始记录，另一个 AI 复查时发现测试程序可能把超时判成成功。我让它们修好这个问题，其他功能继续并行验收。</div>
+          <div role="status" class="scenario writing"><b>文章核实</b>比如一篇讲扩容的文章，营销专员要向产品经理核对实测范围。写入和读回都通过了，能据此说所有接口都没中断吗？这句话得改。最终发不发，由我决定。</div>
+        </div>
+        <figcaption>图 1　两个长期协作的 AI 各自安排具体任务。开发和独立验收由不同会话完成。</figcaption>
+      </figure>
+      <p>产品经理和营销专员都有自己的长期记忆、职责范围和任务清单。两边碰到需要核实的问题，可以直接找对方。</p>
+      <p>比如，营销专员准备写一篇技术文章，发现手里的数据还不足以说明某个产品特性，就可以直接找产品经理核对，提出补测需求。产品经理再看当前的研发进度和机器资源，决定怎么安排。</p>
+      <p>听起来我应该轻松了不少。结果那天晚上，我光是为了弄明白验收进展，就和产品经理来回掰扯了好几轮。</p>
+    </section>
+    <section id="progress">
+      <div class="kicker">02</div>
+      <h2>忙了一晚上，怎么功能还越来越少了？</h2>
+      <p>我让产品经理把能并行的验收任务都跑起来，发现问题直接修，修完再验。第一批就同时开了五项。</p>
+      <p>接下来几个小时，测试结果、问题定位、修复记录和独立验收报告陆续发了过来。</p>
+      <p>到了凌晨，我发现有些不对劲。</p>
+      <p>整体产品进度还是 42/80，和几个小时前一模一样。更奇怪的是，之前那张列了二十多项功能的验收表，逐渐变成了八个大类。</p>
+      <p>我翻出之前的截图发给它。</p>
+      <blockquote><small>1 月 1 日　00:21　／　我，节选</small>感觉做了一晚上没啥进展啊？42/80 还是 42/80，然后功能验收也比以前少了很多。<br>……这个东西不应找个文件或者地方存吗？为什么还会越来越少？</blockquote>
+      <p>它回头查了一遍。原来，验收记录分散在各个任务和会话里。每次汇报，它都会根据最近的工作重新整理一张表。新任务越来越多，一些已经完成的功能就从摘要里消失了。</p>
+      <p>至于 42/80，那套评分覆盖整个产品。给已有功能补了几轮正确性测试，只要还没达到下一档的交付条件，分数就不会变。</p>
+      <p>最后，我们把功能验收单独存成了一份文件。原来的 22 项全部恢复，每一项都有固定编号。后来增加的场景接着往下排，之前的失败和延期也保留下来。</p>
+      <div class="stats" role="group" aria-label="当晚重建的验收明细">
+        <div><b>22</b><small>原有验收项</small></div>
+        <div><b>+10</b><small>追加场景</small></div>
+        <div><b>48</b><small>条证据索引</small></div>
+      </div>
+      <p>把前后两张表按原来的 22 项对齐，我才看清楚，<strong>专项验收通过的从 9 项增加到了 11 项。</strong></p>
+      <p>这一晚上确实有进展。只是我之前看不出来。</p>
+    </section>
+    <section id="slow-disk">
+      <div class="kicker">03</div>
+      <h2>谁来验收负责验收的 AI？</h2>
+      <p>第二天上午，表里的第 21 项又让我停了下来。</p>
+      <p>这一项测的是慢盘迁移。集群里有台机器的磁盘变慢了，系统要把它承担的工作迁出去。等磁盘恢复正常，再检查这台机器能不能恢复工作。</p>
+      <p>在一次 Mac 开发环境的测试里，慢盘状态持续了 300 多秒，18,619 次写入全部成功，148,952 个数据点读回来，一个都没差。</p>
+      <p>另一个 AI 会话拿到源码和原始记录，独立复算了一遍。数据确实对得上。它又给负责判定测试结果的程序喂了几组故意构造的错误输入，发现了问题。</p>
+      <div class="fact">
+        <div><b>这次实测</b><span>系统在规定时间内恢复，读回的数据与写入一致。</span></div>
+        <div><b>换一组输入</b><span>把恢复时间改成超过规定上限，测试程序居然也能给出“通过”。某些情况下，连路由表是空的都能过。</span></div>
+      </div>
+      <p>最容易看漏的地方就在这里。产品经理在第 21 行里把两件事都写了，实测通过，测试程序仍有误判。可到了开头的汇总里，却说只剩第 13 项了。</p>
+      <p>我让它再看一遍整体验收情况。它重新对过记录，承认上一次的判断过于乐观，第 21 项还不能算完。</p>
+      <p>我让它把测试程序的误判也一起修掉，其他功能继续并行验收。</p>
+      <p>以前写程序，我担心的是代码有没有 Bug。现在读一份验收报告，我还得多问一句，<strong>要是这次真的出了问题，这套测试能发现吗？</strong></p>
+    </section>
+    <section id="stop">
+      <div class="kicker">04</div>
+      <h2>有时候，还得让它们停下来</h2>
+      <p>前几天还有一次，一项原本只需要跑 30 分钟的离线诊断，迟迟没出结果。</p>
+      <p>为了让诊断过程更可靠，AI 写了一套辅助程序，加了各种检查和保护机制。接着又给这套辅助程序做了 224 项模拟测试，反复修了好几轮问题。</p>
+      <p>而我最初想看的那次诊断，还没跑完。</p>
+      <p>单独看每一步，都有它的道理。</p>
+      <p>我问了产品经理一句，“检查一下任务有没有钻牛角尖死循环的。”</p>
+      <p>一查，还真有好几条。</p>
+      <p>后来我们加了个限制。连续两轮执行，如果既没有新的产品代码，也没有新的有效实测结果，就先停下来，重新看看这条路还值不值得走。</p>
+      <p>我也开始把一些工作从 AI 手里收回来。有一次，官网同一批自动检查还在排队，前后唤醒了四次 AI，其中两次只确认了一件事。</p>
+      <p>还在排队。</p>
+      <p>现在，核对任务状态、统计测试结果、同步官网进度，这些有明确规则的工作都逐步交给普通脚本处理。出现新的异常，需要判断了，再让 AI 介入。</p>
+      <p>用 AI 越多，我反而越经常考虑，哪些地方可以不用 AI。</p>
+    </section>
+    <section id="decisions">
+      <div class="kicker">05</div>
+      <h2>那我现在每天都在做什么？</h2>
+      <p>说实话，刚开始尝试这种工作方式的时候，我以为自己会越来越闲。</p>
+      <p>后来发现，还是有不少事情得自己琢磨。一个功能做出来，解决了我当初想解决的问题吗？测试覆盖了真实用户会遇到的情况吗？拿来做对比的两个系统，条件公平吗？</p>
+      <p>就拿那天晚上来说，最先提出要全力做性能优化、争取超过 VictoriaMetrics 的人，其实是我。</p>
+      <p>AI 顺着这个方向把计划都排出来了。等我看到那张满是对勾的表，才意识到，自己说的那句“如果功能齐全了”，还有不少地方需要一项项去确认。</p>
+      <p>以前有很多想法，即使知道怎么实现，想想一个人要投入的时间和精力，往往也就算了。</p>
+      <p>现在，我可以同时推进存储引擎、分布式查询、集群测试、控制台、官网和技术文章，还能抽出时间想想接下来该做什么。</p>
+      <p>一个人借助 AI，到底能把一个复杂的软件工程推进到什么程度？这是我当初决定做 Hourwing 时，很想亲自试一试的事。</p>
+      <p>目前我还没有答案。</p>
+      <p class="end">我倒是越来越像一个小型软件研发团队的负责人了。<br>只不过，这个团队里暂时只有我一个人类。</p>
+    </section>
+
+    <nav class="article-pager" aria-label="系列导航">
+      <div class="pager-primary">
+        <a class="pager-card" href="/blog/zh/building-hourwing-with-ai/">
+          <span class="pager-kicker">上一篇 · 第 1 期</span>
+          <span class="pager-title">← 用 49 天和多代 AI 一起做一个分布式时序库</span>
+        </a>
+        <a class="pager-card" href="/blog/zh/#engineering-log">
+          <span class="pager-kicker">所属合集</span>
+          <span class="pager-title">返回工程手记合集 →</span>
+        </a>
+      </div>
+      <a class="pager-companion" href="/blog/zh/churn-memory/">
+        <span class="pager-companion-label">另见 · 存储内核深潜</span>
+        <span class="pager-companion-title">专题 01 · 高基数 Churn 为什么会拖垮时序库内存？</span>
+        <span class="pager-companion-arrow">→</span>
+      </a>
+    </nav>
+  </main>
+
+  <nav class="article-toc" aria-label="本文目录">
+    <p class="toc-heading">本文目录</p>
+    <a href="#checklist">当晚的清单</a>
+    <a href="#team"><span>01</span>我的 AI 团队</a>
+    <a href="#progress"><span>02</span>验收进展</a>
+    <a href="#slow-disk"><span>03</span>谁来验收 AI</a>
+    <a href="#stop"><span>04</span>何时停下来</a>
+    <a href="#decisions"><span>05</span>我的工作</a>
+  </nav>
+</div>
+
+<footer class="site-footer">
+  <a class="brand" href="/"><img src="/brand/hourwing-mark-light.svg" width="27" height="27" alt="">Hourwing</a>
+  <div id="site-filings" hidden>
+    <a data-filing="icp" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" lang="zh-CN">粤ICP备2026208134号-1</a>
+    <a data-filing="psb" href="https://beian.mps.gov.cn/#/query/webSearch?code=44030002021539" target="_blank" rel="noopener noreferrer" lang="zh-CN"><img class="filing-icon" src="/brand/mps-beian.png" width="15" height="16" alt="" aria-hidden="true">粤公网安备44030002021539号</a>
+  </div>
+  <div class="footer-links">
+    <a href="https://github.com/hourwing/hourwing/blob/main/LICENSE">Apache 2.0</a>
+    <a href="https://github.com/hourwing/hourwing/tree/main/docs">文档</a>
+    <a href="https://github.com/hourwing/hourwing/issues">反馈问题</a>
+    <a href="https://github.com/hourwing/hourwing">GitHub</a>
+  </div>
+</footer>
+</body>
+</html>
