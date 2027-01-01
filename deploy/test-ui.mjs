@@ -794,10 +794,11 @@ try {
       assert.equal(await page.locator('#board-filtered-band').isHidden(), true);
       assert.equal(await page.locator('#board-split-band').isVisible(), true);
 
-      // Count connected sequences, excluding isolated samples.
+      // Count connected sequences, excluding isolated samples and denominator basis breaks.
       const lines = (series, step) => {
-        const gap = i => Date.parse(series[i].ts || series[i].date) - Date.parse(series[i - 1].ts || series[i - 1].date);
-        return series.filter((_, i) => i && gap(i) === step && (i === 1 || gap(i - 1) !== step)).length;
+        const same = i => (Date.parse(series[i].ts || series[i].date) - Date.parse(series[i - 1].ts || series[i - 1].date)) === step
+          && series[i].total === series[i - 1].total;
+        return series.filter((_, i) => i && same(i) && (i === 1 || !same(i - 1))).length;
       };
       assert.equal(await page.locator('#history-chart').getAttribute('data-granularity'), 'hourly');
       await page.locator('[data-history-granularity="daily"]').click();
@@ -889,6 +890,7 @@ try {
       assert.equal(await page.locator('#history-chart svg.history-svg polyline').count(), lines(hourly, 3600000) * 2);
 
       // Band 2 (#product-view): 4 fixed Milestones (NO duplicate M1) -> 11 Global Workstreams
+      const hasFuture = source.taskItems.some(i => i.targetRelease !== source.currentRelease);
       assert.equal(await page.locator('#product-milestones details.milestone-block').count(), 4);
       assert.deepEqual(
         await page.locator('#product-milestones details.milestone-block').evaluateAll(els => els.map(el => el.dataset.milestone)),
@@ -897,19 +899,27 @@ try {
       assert.equal(await page.locator('#product-milestones details[data-milestone="m1"]').evaluate(el => el.open), true);
       assert.equal(await page.locator('#product-milestones li.ws-row[data-cross-milestone="false"]').count(), 11);
       assert.equal(await page.locator('#product-milestones li.ws-row[data-cross-milestone="true"]').count(), 1);
-      assert.equal(await m1Summary.textContent(),
-        running ? `${done} / ${total} completed · ${running} in progress` : `${done} / ${total} completed`);
-      // Empty workstreams show "No active items in v0.1.0" and NEVER "0%" or "100%"
-      for (const emptyWs of ['tenant-isolation', 'cold-storage', 'entities-events', 'multi-signal']) {
-        const wsText = await page.locator(`#ws-${emptyWs}`).textContent();
-        assert.ok(wsText.includes('No active items in v0.1.0'), `Empty workstream ${emptyWs} must show honest empty label`);
-        assert.ok(!/\b(?:0|100)%/.test(wsText), `Empty workstream ${emptyWs} must never show 0% or 100%`);
+      if (hasFuture) {
+        assert.equal(await page.locator('#product-breakdown-strip .product-breakdown-cell').count(), 7);
+        assert.equal(await page.locator('#product-view [data-item-id]').count(), source.taskItems.length - cards.length);
+        assert.ok((await page.locator('#product-rollup-summary').textContent()).includes('20 / 47'));
+        assert.ok((await m1Summary.textContent()).includes('20 / 41'));
+      } else {
+        assert.equal(await m1Summary.textContent(),
+          running ? `${done} / ${total} completed · ${running} in progress` : `${done} / ${total} completed`);
+        // Empty workstreams show "No active items in v0.1.0" and NEVER "0%" or "100%"
+        for (const emptyWs of ['tenant-isolation', 'cold-storage', 'entities-events', 'multi-signal']) {
+          const wsText = await page.locator(`#ws-${emptyWs}`).textContent();
+          assert.ok(wsText.includes('No active items in v0.1.0'), `Empty workstream ${emptyWs} must show honest empty label`);
+          assert.ok(!/\b(?:0|100)%/.test(wsText), `Empty workstream ${emptyWs} must never show 0% or 100%`);
+        }
       }
 
       // Bidirectional navigation: Band 2 View items ↑ -> filters Band 1 to that workstream; Band 1 workstream link -> highlights Band 2
+      const expectedClusterCount = cards.filter(i => i.workstreamId === 'cluster-resilience' && i.status !== 'deferred').length;
       await page.locator('#ws-cluster-resilience button.ws-view-btn').click();
       assert.equal(await page.locator('#delivery-workstream-select').inputValue(), 'cluster-resilience');
-      assert.equal(await page.locator('#board-filtered-band [data-item-id]').count(), 4);
+      assert.equal(await page.locator('#board-filtered-band [data-item-id]').count(), expectedClusterCount);
       await page.locator('#board-filtered-band [data-item-id="rolling-restore"] a.board-card-ws-link').click();
       assert.equal(await page.locator('#ws-cluster-resilience.is-highlighted').count(), 1);
       await page.locator('#delivery-clear-filter').click();
@@ -959,10 +969,15 @@ try {
       }
       await page.locator('[data-history-granularity="daily"]').click();
       if (daily.length === 1) assert.ok((await page.locator('#history-note').textContent()).includes(anchor));
-      assert.equal(await m1Summary.textContent(),
-        running ? `已完成 ${done} / ${total} · 进行中 ${running}` : `已完成 ${done} / ${total}`);
-      for (const emptyWs of ['tenant-isolation', 'cold-storage', 'entities-events', 'multi-signal']) {
-        assert.ok((await page.locator(`#ws-${emptyWs}`).textContent()).includes('暂无本期任务'));
+      if (hasFuture) {
+        assert.ok((await page.locator('#product-rollup-summary').textContent()).includes('全产品 20 / 47'));
+        assert.ok((await m1Summary.textContent()).includes('20 / 41'));
+      } else {
+        assert.equal(await m1Summary.textContent(),
+          running ? `已完成 ${done} / ${total} · 进行中 ${running}` : `已完成 ${done} / ${total}`);
+        for (const emptyWs of ['tenant-isolation', 'cold-storage', 'entities-events', 'multi-signal']) {
+          assert.ok((await page.locator(`#ws-${emptyWs}`).textContent()).includes('暂无本期任务'));
+        }
       }
       assert.equal(await page.locator('#timeline-count').textContent(), `显示 ${tlTotal} / ${tlTotal} 个里程碑`);
       assert.equal(await page.locator('#cluster-comparison .cc-cross-link').getAttribute('href'), '/?lang=zh#cluster-comparison');

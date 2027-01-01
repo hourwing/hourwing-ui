@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>Hourwing · Product Progress &amp; Roadmap</title>
-  <meta name="description" content="Unified Milestone, Global Workstream, and TaskItem progress view for Hourwing: v0.1.0 Developer Preview delivery board, M1–M4 product roadmap across 11 global workstreams, and dated measured evidence timeline.">
+  <meta name="description" content="Unified Milestone, Global Workstream, and Delivery Item progress view for Hourwing: v0.1.0 Developer Preview delivery board, M1–M4 full product roadmap across 11 global workstreams, and dated measured evidence timeline.">
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
@@ -71,6 +71,7 @@
                 <span id="board-tally" class="board-tally"></span>
                 <span id="board-deferred-tally" class="board-deferred-tally"></span>
               </div>
+              <div id="board-kind-breakdown" class="board-kind-breakdown" hidden></div>
             </div>
             <div id="board-legend" class="board-legend" aria-hidden="true"></div>
           </div>
@@ -130,6 +131,7 @@
             <button type="button" id="point-next" data-zh="下一点 ›">Next ›</button>
           </div>
           <p id="history-note" class="history-note" role="status"></p>
+          <p id="history-basis-note" class="history-basis-note" hidden></p>
         </div>
 
         <footer class="board-footer">
@@ -146,7 +148,7 @@
       <header class="rm-section-head rm-section-head-compact">
         <p class="rm-kicker" data-zh="全产品视角 · M1–M4 里程碑与 11 条工作流">PRODUCT ROADMAP · M1–M4 · 11 GLOBAL WORKSTREAMS</p>
         <h2 id="product-view-heading" data-zh="全产品路线图（M1–M4）">Full Product Roadmap</h2>
-        <p class="rm-section-desc" data-zh="固定 4 个里程碑与 11 条全局工作流。当前 v0.1.0 执行计数直接汇总自上方交付看板；未来版本（v1.0.0 与 M2–M4）在拆分为已验证任务前仅展示阶段说明，不虚标百分比。">Four fixed milestones and eleven global workstreams. Current v0.1.0 execution counts roll up directly from Band 1 above; future releases (v1.0.0, M2–M4) show stage summaries until split into verified items.</p>
+        <p class="rm-section-desc" data-zh="固定 4 个里程碑与 11 条全局工作流，按版本与「里程碑 + 主工作流 + 唯一交付项」汇总计数，不平均比例，跨里程碑引用与合测不重复计项。">Four fixed milestones and eleven global workstreams aggregated by release and primary workstream across unique delivery items—never averaging percentages or double-counting cross-milestone references.</p>
       </header>
 
       <div class="product-panel" aria-labelledby="product-view-heading">
@@ -158,10 +160,12 @@
           <button id="toggle-all-milestones" type="button" class="expand-all-btn" aria-expanded="true">Collapse all</button>
         </div>
 
+        <div id="product-breakdown-strip" class="product-breakdown-strip" hidden></div>
+
         <div id="product-milestones" class="product-milestones"></div>
 
         <footer class="product-footer">
-          <p class="product-footer-note" data-zh="推进顺序：先收口 v0.1.0 开发者预览版，再在独立多机环境推进 v1.0.0 生产化验证与兼容策略，随后按依赖依次推进 M2 / M3 / M4。跨里程碑引用（如 M1 v1.0.0 跨进程运行诊断规划）与任务内排查子项均不计入当前 15 项分母。">Sequence: close v0.1.0 Developer Preview first, then advance v1.0.0 dedicated multi-host validation and compatibility policy, followed by M2 / M3 / M4 by dependency. Cross-milestone references (such as the M1 v1.0.0 runtime diagnostics plan) and per-item checklists never inflate the 15-item denominator.</p>
+          <p class="product-footer-note" data-zh="推进顺序：先收口 v0.1.0 开发者预览版，再在独立多机环境推进 v1.0.0 生产化验证与兼容策略，随后按依赖依次推进 M2 / M3 / M4。计数按版本与「里程碑 + 主工作流 + 唯一交付项」汇总，不平均比例；跨里程碑引用、合测、排查子项与延期项不重复计入分母，单项独立验证不跨项、不跨版本继承。">Sequence: close v0.1.0 Developer Preview first, then advance v1.0.0 dedicated multi-host validation and compatibility policy, followed by M2 / M3 / M4 by dependency. Counts aggregate unique delivery items by release and primary workstream without averaging ratios; cross-milestone references, joint runs, per-item checklists, and deferred items never inflate denominators, and single-item verifications do not carry over across items or later builds.</p>
         </footer>
       </div>
     </div>

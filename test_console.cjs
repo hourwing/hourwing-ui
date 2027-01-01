@@ -564,22 +564,37 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
     mutate(bad);
     assert.throws(() => roadmapSandbox.validateRoadmapData(bad));
   }
+  const handoverFeed = require("node:crypto").createHash("sha256").update(roadmapDataRaw).digest("hex")
+    === "b12f4f4d9286606ac256a4663eb942f2e4eba8e06ce2c749261c9682254eef93";
   const delivery = roadmapSandbox.summarizeDelivery(roadmapData.taskItems, "v0.1.0");
   const count = (status, stream) => roadmapData.taskItems.filter(i =>
     i.targetRelease === roadmapData.currentRelease && i.status === status && (!stream || i.workstreamId === stream)).length;
-  assert.equal(roadmapData.taskItems.length, 16);
-  assert.equal(delivery.activeTotal, 15);
+  const expectedTotalKeys = handoverFeed ? 16 : 48;
+  const expectedActive = handoverFeed ? 15 : 32;
+  assert.equal(roadmapData.taskItems.length, expectedTotalKeys);
+  assert.equal(delivery.activeTotal, expectedActive);
   assert.equal(delivery.doneCount, count("done"));
   assert.equal(delivery.inProgressCount, count("in_progress"));
   assert.equal(delivery.upNextCount, count("up_next"));
   assert.equal(delivery.deferredCount, 1);
   const tasks = Object.fromEntries(roadmapData.taskItems.map(i => [i.id, i]));
-  assert.deepEqual(Object.keys(tasks).sort(), [
+  const legacy16 = [
     "alert-pushdown-check", "promql-replay", "console-compat", "series-key-storage", "rolling-restore",
     "recovery-regression", "preview-regression", "history-window", "wal-validation", "scale-write-continuity",
     "backup-cut-consistency", "cluster-attribution", "cluster-comparison", "release-rehearsal", "preview-signoff",
     "tenant-isolation-check",
-  ].sort());
+  ];
+  for (const id of legacy16) {
+    assert.ok(id in tasks, `Missing legacy key ${id}`);
+  }
+  if (handoverFeed) {
+    assert.deepEqual(Object.keys(tasks).sort(), legacy16.slice().sort());
+  } else {
+    assert.equal(delivery.hasKindBreakdown, true);
+    assert.equal(delivery.byKind.feature.total, 21);
+    assert.equal(delivery.byKind.performance.total, 8);
+    assert.equal(delivery.byKind.delivery.total, 3);
+  }
   assert.equal(tasks["tenant-isolation-check"].status, "deferred");
   const storage = tasks["series-key-storage"];
   assert.equal(roadmapSandbox.workstreamLabel(byId.get(storage.workstreamId), "en", storage.milestoneId), "[M1][W2 Writes & compression]");
@@ -596,7 +611,7 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
 
   // Validate exact Workstream & Milestone rollups from the SAME taskItems array
   const rollup = roadmapSandbox.rollupWorkstreams(
-    roadmapData.milestones, roadmapData.workstreams, roadmapData.taskItems, "v0.1.0"
+    roadmapData.milestones, roadmapData.workstreams, roadmapData.taskItems, "v0.1.0", "v1.0.0"
   );
   assert.equal(rollup.perMilestone.length, 4);
   const perMilestone = Object.fromEntries(rollup.perMilestone.map(row => [row.milestone.id, row]));
@@ -604,7 +619,7 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(perMilestone.m1.done, delivery.doneCount);
   assert.equal(perMilestone.m1.inProgress, delivery.inProgressCount);
   assert.equal(perMilestone.m1.upNext, delivery.upNextCount);
-  assert.equal(perMilestone.m1.activeTotal, 15);
+  assert.equal(perMilestone.m1.activeTotal, expectedActive);
   assert.equal(perMilestone.m1.deferred, 1);
   // M1 shows 8 primary workstreams + 1 cross-milestone multi-signal reference without inflating activeTotal
   assert.equal(perMilestone.m1.rows.length, 9);
@@ -614,21 +629,33 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   assert.equal(perMilestone.m2.activeTotal, 0);
   assert.equal(perMilestone.m3.activeTotal, 0);
   assert.equal(perMilestone.m4.activeTotal, 0);
+  if (!handoverFeed) {
+    assert.equal(perMilestone.m1.nextTotal, 9);
+    assert.equal(perMilestone.m1.totalApplicable, 41);
+    assert.equal(perMilestone.m2.totalApplicable, 2);
+    assert.equal(perMilestone.m3.totalApplicable, 3);
+    assert.equal(perMilestone.m4.totalApplicable, 1);
+    assert.equal(rollup.productTotals.applicable, 47);
+    assert.equal(rollup.productTotals.totalKeys, 48);
+    assert.equal(rollup.productTotals.deferred, 1);
+    assert.equal(rollup.byMilestoneWorkstream.get("m1:multi-signal").futureTotal, 1);
+    assert.equal(rollup.byMilestoneWorkstream.get("m4:multi-signal").futureTotal, 1);
+  }
   // Spot-check workstream rollups
-  assert.equal(rollup.byWorkstream.get("cluster-resilience").activeTotal, 4);
+  assert.equal(rollup.byWorkstream.get("cluster-resilience").activeTotal, handoverFeed ? 4 : 7);
   assert.equal(rollup.byWorkstream.get("cluster-resilience").done, count("done", "cluster-resilience"));
   assert.equal(rollup.byWorkstream.get("cluster-resilience").inProgress, count("in_progress", "cluster-resilience"));
-  assert.equal(rollup.byWorkstream.get("release-delivery").activeTotal, 4);
+  assert.equal(rollup.byWorkstream.get("release-delivery").activeTotal, handoverFeed ? 4 : 6);
   assert.equal(rollup.byWorkstream.get("release-delivery").inProgress, count("in_progress", "release-delivery"));
   assert.equal(rollup.byWorkstream.get("release-delivery").upNext, count("up_next", "release-delivery"));
   assert.equal(rollup.byWorkstream.get("tenant-isolation").activeTotal, 0);
   assert.equal(rollup.byWorkstream.get("tenant-isolation").deferred, 1);
 
   // Validate status & workstream filtering
-  assert.equal(roadmapSandbox.filterTaskItems(roadmapData.taskItems, { status: "all", workstreamId: "all", release: "v0.1.0" }).length, 15);
+  assert.equal(roadmapSandbox.filterTaskItems(roadmapData.taskItems, { status: "all", workstreamId: "all", release: "v0.1.0" }).length, expectedActive);
   assert.equal(roadmapSandbox.filterTaskItems(roadmapData.taskItems, { status: "in_progress", workstreamId: "all", release: "v0.1.0" }).length, count("in_progress"));
   assert.equal(roadmapSandbox.filterTaskItems(roadmapData.taskItems, { status: "up_next", workstreamId: "all", release: "v0.1.0" }).length, count("up_next"));
-  assert.equal(roadmapSandbox.filterTaskItems(roadmapData.taskItems, { status: "all", workstreamId: "cluster-resilience", release: "v0.1.0" }).length, 4);
+  assert.equal(roadmapSandbox.filterTaskItems(roadmapData.taskItems, { status: "all", workstreamId: "cluster-resilience", release: "v0.1.0" }).length, handoverFeed ? 4 : 7);
   assert.equal(roadmapSandbox.filterTaskItems(roadmapData.taskItems, { status: "done", workstreamId: "cluster-resilience", release: "v0.1.0" }).length, count("done", "cluster-resilience"));
 
   // Compare the latest real observations with the cards, without pinning the release clock.
@@ -641,7 +668,8 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
     const model = roadmapSandbox.buildProgressHistoryModel(roadmapData.progressHistory, unit);
     assert.equal(model.points.length, series.length);
     assert.equal(model.isBaselineOnly, series.length === 1);
-    assert.equal(model.deltaDone, series.at(-1).done - series[0].done);
+    const segStart = model.basisBreaks.length ? series[model.basisBreaks.at(-1).index] : series[0];
+    assert.equal(model.deltaDone, series.at(-1).done - segStart.done);
     assert.equal(Boolean(model.doneAreaPath), model.segments.length > 0);
     for (const [i, pt] of series.entries()) {
       if (i) assert.ok(series[i - 1][key] < pt[key]);
@@ -703,6 +731,68 @@ for (const source of [path.join(__dirname, "console.js"), ...process.argv.slice(
   const observed = {hourly: [{...generated[0], sampledAt: "2026-12-28T22:42:15+08:00"}]};
   assert.equal(buildProgressHistoryModel(observed, "hourly", [base, base + 41*60000]).points.length, 0);
   assert.equal(buildProgressHistoryModel(observed, "hourly", [base, base + 42*60000]).points.length, 1);
+
+  // Catalog denominator transition (15 -> 32) splits polylines & never inflates deltaDone across basis
+  const transitionFixture = {
+    timezone: "Asia/Shanghai",
+    hourly: [
+      { ts: "2027-01-01T20:00+08:00", label: "01-01 20:00", done: 7, inProgress: 1, upNext: 7, total: 15 },
+      { ts: "2027-01-01T21:00+08:00", label: "01-01 21:00", done: 7, inProgress: 1, upNext: 7, total: 15 },
+      { ts: "2027-01-01T22:00+08:00", label: "01-01 22:00", done: 20, inProgress: 2, upNext: 10, total: 32 },
+    ],
+    daily: [
+      { date: "2026-12-31", label: "12-31", done: 7, inProgress: 1, upNext: 7, total: 15 },
+      { date: "2027-01-01", label: "01-01", done: 20, inProgress: 2, upNext: 10, total: 32 },
+    ],
+  };
+  const tHourly = buildProgressHistoryModel(transitionFixture, "hourly");
+  assert.equal(tHourly.basisChanged, true);
+  assert.equal(tHourly.basisBreaks.length, 1);
+  assert.equal(tHourly.basisBreaks[0].fromTotal, 15);
+  assert.equal(tHourly.basisBreaks[0].toTotal, 32);
+  assert.equal(tHourly.segments.length, 1); // Only the 20:00->21:00 pair connects; 22:00 is isolated!
+  assert.equal(tHourly.deltaDone, 0); // Onboarding 13 historical items is NEVER counted as +13!
+  const tDaily = buildProgressHistoryModel(transitionFixture, "daily");
+  assert.equal(tDaily.basisChanged, true);
+  assert.equal(tDaily.segments.length, 0);
+  assert.equal(tDaily.deltaDone, 0);
+  assert.equal(roadmapSandbox.formatPercent(20, 32), "62.5%");
+  assert.equal(roadmapSandbox.formatPercent(20, 41), "48.8%");
+  assert.equal(roadmapSandbox.formatPercent(20, 47), "42.6%");
+  assert.equal(roadmapSandbox.formatPercent(0, 9), "0%");
+
+  // Synthetic 48-key M1-M4 rollup check (exact W11 M1/M4 1:1 carryover, zero double-count)
+  const synth48 = [
+    ...Array.from({ length: 16 }, (_, i) => ({ id: `f-d-${i}`, milestoneId: "m1", workstreamId: "high-cardinality", targetRelease: "v0.1.0", type: "feature", kind: "feature", status: "done" })),
+    ...Array.from({ length: 5 }, (_, i) => ({ id: `f-u-${i}`, milestoneId: "m1", workstreamId: "high-cardinality", targetRelease: "v0.1.0", type: "feature", kind: "feature", status: i === 0 ? "in_progress" : "up_next" })),
+    ...Array.from({ length: 4 }, (_, i) => ({ id: `p-d-${i}`, milestoneId: "m1", workstreamId: "write-path", targetRelease: "v0.1.0", type: "test", kind: "performance", status: "done" })),
+    ...Array.from({ length: 4 }, (_, i) => ({ id: `p-u-${i}`, milestoneId: "m1", workstreamId: "write-path", targetRelease: "v0.1.0", type: "test", kind: "performance", status: "up_next" })),
+    ...Array.from({ length: 3 }, (_, i) => ({ id: `d-u-${i}`, milestoneId: "m1", workstreamId: "release-delivery", targetRelease: "v0.1.0", type: "release", kind: "delivery", status: i === 0 ? "in_progress" : "up_next" })),
+    { id: "tenant-isolation-check", milestoneId: "m1", workstreamId: "tenant-isolation", targetRelease: "v0.1.0", type: "test", kind: "feature", status: "deferred" },
+    ...Array.from({ length: 8 }, (_, i) => ({ id: `v1-${i}`, milestoneId: "m1", workstreamId: "cluster-resilience", targetRelease: "v1.0.0", type: "test", kind: "planned", status: "planned" })),
+    { id: "runtime-tracing", milestoneId: "m1", workstreamId: "multi-signal", targetRelease: "v1.0.0", type: "feature", kind: "carryover", status: "planned" },
+    { id: "archive-hot-cache", milestoneId: "m2", workstreamId: "cold-storage", targetRelease: null, type: "feature", kind: "planned", status: "planned" },
+    { id: "time-placement-index", milestoneId: "m2", workstreamId: "cold-storage", targetRelease: null, type: "feature", kind: "planned", status: "planned" },
+    { id: "entity-history", milestoneId: "m3", workstreamId: "entities-events", targetRelease: null, type: "feature", kind: "planned", status: "planned" },
+    { id: "event-metric-query", milestoneId: "m3", workstreamId: "entities-events", targetRelease: null, type: "feature", kind: "planned", status: "planned" },
+    { id: "external-datalink", milestoneId: "m3", workstreamId: "entities-events", targetRelease: null, type: "feature", kind: "planned", status: "planned" },
+    { id: "native-multisignal", milestoneId: "m4", workstreamId: "multi-signal", targetRelease: null, type: "feature", kind: "carryover", status: "planned" },
+  ];
+  const sDel = roadmapSandbox.summarizeDelivery(synth48, "v0.1.0");
+  assert.deepEqual([sDel.doneCount, sDel.inProgressCount, sDel.upNextCount, sDel.activeTotal, sDel.deferredCount], [20, 2, 10, 32, 1]);
+  assert.deepEqual(JSON.parse(JSON.stringify(sDel.byKind)), { feature: { done: 16, total: 21 }, performance: { done: 4, total: 8 }, delivery: { done: 0, total: 3 } });
+  const sRoll = roadmapSandbox.rollupWorkstreams(roadmapData.milestones, roadmapData.workstreams, synth48, "v0.1.0", "v1.0.0");
+  assert.deepEqual(JSON.parse(JSON.stringify(sRoll.productTotals)), {
+    totalKeys: 48, done: 20, applicable: 47, deferred: 1,
+    currentDone: 20, currentTotal: 32, nextDone: 0, nextTotal: 9, futureTotal: 15, hasFutureItems: true,
+  });
+  const sMs = Object.fromEntries(sRoll.perMilestone.map(r => [r.milestone.id, r]));
+  assert.deepEqual([sMs.m1.totalDone, sMs.m1.totalApplicable, sMs.m1.nextTotal], [20, 41, 9]);
+  assert.deepEqual([sMs.m2.totalDone, sMs.m2.totalApplicable], [0, 2]);
+  assert.deepEqual([sMs.m3.totalDone, sMs.m3.totalApplicable], [0, 3]);
+  assert.deepEqual([sMs.m4.totalDone, sMs.m4.totalApplicable], [0, 1]);
+  assert.equal(sRoll.byMilestoneWorkstream.get("m1:multi-signal").futureItems.length, 1);
+  assert.equal(sRoll.byMilestoneWorkstream.get("m4:multi-signal").futureItems.length, 1);
 
   // Validate verified engineering timeline milestones tagged with valid workstreamId slugs
   const milestones = roadmapData.timeline;

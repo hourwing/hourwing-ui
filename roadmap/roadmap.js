@@ -86,7 +86,8 @@ function renderSiteFilings(container, hostname, config = SITE_FILINGS) {
 }
 
 const VALID_TASK_TYPES = new Set(["feature", "test", "release"]);
-const VALID_TASK_STATUSES = new Set(["done", "in_progress", "up_next", "deferred"]);
+const VALID_TASK_KINDS = new Set(["feature", "performance", "delivery", "planned", "carryover"]);
+const VALID_TASK_STATUSES = new Set(["done", "in_progress", "up_next", "deferred", "planned"]);
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const STATUS_FILTERS = [
@@ -142,30 +143,60 @@ const UI_COPY = {
       : "No verification runs are currently active.",
     boardDoneHeading: "Completed",
     boardUpNextHeading: "Up Next",
-    boardDeferredLabel: total => `Deferred (excluded from ${total}-item denominator):`,
+    boardDeferredLabel: total => `Deferred (excluded from ${total}-item preview denominator):`,
+    boardDeferredLabelAll: (previewTotal, productTotal) =>
+      `Deferred (excluded from ${previewTotal}-item preview & ${productTotal}-item product denominators):`,
     taskType: { feature: "Feature", test: "Test", release: "Release" },
-    statusName: { done: "Completed", in_progress: "In Progress", up_next: "Up Next", deferred: "Deferred" },
-    checklistCaption: "Sub-steps (not counted in 15)",
+    taskKind: {
+      feature: "Feature",
+      performance: "Performance",
+      delivery: "Delivery",
+      planned: "Planned",
+      carryover: "1:1 Carryover",
+    },
+    kindBreakdown: (feat, perf, deliv) => [
+      `Features ${feat.done} / ${feat.total}`,
+      `Performance ${perf.done} / ${perf.total}`,
+      `Delivery ${deliv.done} / ${deliv.total}`,
+    ],
+    statusName: { done: "Completed", in_progress: "In Progress", up_next: "Up Next", deferred: "Deferred", planned: "Planned" },
+    checklistCaption: total => `Sub-steps (not counted in ${total})`,
     workstreamJumpTitle: name => `Inspect workstream in Full Product Roadmap: ${name}`,
     historyAria: "History granularity",
     historyDoneLegend: (done, total) => `Completed ${done} / ${total}`,
     historyInProgressLegend: count => `In progress ${count}`,
-    historyMultiNote: (count, gran, latest, deltaDone) => {
+    historyMultiNote: (count, gran, latest, deltaDone, basisChanged) => {
       const unit = gran === "hourly" ? "hourly (1h)" : "daily (1d)";
       const dStr = deltaDone === 0 ? "±0" : (deltaDone > 0 ? `+${deltaDone}` : String(deltaDone));
+      if (basisChanged) {
+        return `${count} ${unit} snapshots (UTC+8) · Latest: ${latest.done} / ${latest.total} completed (${dStr} within current ${latest.total}-item scope), ${latest.inProgress} in progress, ${latest.upNext} up next.`;
+      }
       return `${count} ${unit} snapshots (UTC+8) · Latest: ${latest.done} / ${latest.total} completed (${dStr}), ${latest.inProgress} in progress, ${latest.upNext} up next.`;
     },
     productSummary: (mCount, wCount, done, total) =>
       `${mCount} Milestones · ${wCount} Global Workstreams · ${done} / ${total} completed in v0.1.0`,
+    productSummaryFull: (mCount, wCount, prod) =>
+      `Full Product ${prod.done} / ${prod.applicable} (${formatPercent(prod.done, prod.applicable)}) · ${mCount} Milestones · ${wCount} Global Workstreams · ${prod.totalKeys} keys (${prod.deferred} deferred)`,
     productReleasePath: (cur, next) => `Active: ${cur} · Next GA: ${next}`,
     expandAll: "Expand all",
     collapseAll: "Collapse all",
     milestoneReleaseBadge: (cur, next) => `${cur} active → ${next} next`,
     milestoneActiveRollup: (done, total, inProgress) =>
       inProgress > 0 ? `${done} / ${total} completed · ${inProgress} in progress` : `${done} / ${total} completed`,
+    milestoneFullRollup: (msEntry, cur, next) => {
+      if (msEntry.activeTotal > 0 && msEntry.nextTotal > 0) {
+        return `${cur} ${msEntry.done} / ${msEntry.activeTotal} · ${next} ${msEntry.nextDone} / ${msEntry.nextTotal} · Total ${msEntry.totalDone} / ${msEntry.totalApplicable} (${formatPercent(msEntry.totalDone, msEntry.totalApplicable)})`;
+      }
+      if (msEntry.totalApplicable > 0) {
+        return `${msEntry.totalDone} / ${msEntry.totalApplicable} (${formatPercent(msEntry.totalDone, msEntry.totalApplicable)})`;
+      }
+      return `No active items in ${cur}`;
+    },
     noActiveItems: release => `No active items in ${release}`,
     wsCompletedCount: (done, total) => `${done} / ${total} completed`,
+    wsPlannedCount: (done, total) => `${done} / ${total} planned`,
     wsDeferredCount: count => `${count} deferred`,
+    wsDeferredOnly: "Deferred (excluded)",
     wsViewItems: "View items ↑",
     wsViewItemsAria: name => `Filter v0.1.0 delivery items by workstream: ${name}`,
     wsCurrentStatus: (done, inProgress, upNext, total) => {
@@ -174,6 +205,18 @@ const UI_COPY = {
       if (inProgress > 0) parts.push(`${inProgress} in progress`);
       if (upNext > 0) parts.push(`${upNext} up next`);
       return `v0.1.0 (${total}): ${parts.join(" · ")}`;
+    },
+    wsFutureSummary: (release, done, total) =>
+      release ? `${release} planned (${done} / ${total})` : `Planned items (${done} / ${total})`,
+    releaseTbd: "Release TBD",
+    breakdownLabels: {
+      preview: "M1 Preview v0.1.0",
+      production: "M1 Prod v1.0.0",
+      m1Total: "M1 Total",
+      m2: "M2 Cold Storage",
+      m3: "M3 Entities & Events",
+      m4: "M4 Native Multi-Signal",
+      full: "Full Product",
     },
     wsCrossMilestoneBadge: "v1.0.0 plan · Runtime diagnostics",
     stageLabel: {
@@ -222,30 +265,60 @@ const UI_COPY = {
       : "当前无正在执行的验证。",
     boardDoneHeading: "已完成",
     boardUpNextHeading: "待验证",
-    boardDeferredLabel: total => `延期（不计入 ${total} 项分母）：`,
+    boardDeferredLabel: total => `延期（不计入 ${total} 项预览版分母）：`,
+    boardDeferredLabelAll: (previewTotal, productTotal) =>
+      `延期（不计入 ${previewTotal} 项预览版与 ${productTotal} 项全产品分母）：`,
     taskType: { feature: "能力", test: "验证", release: "发布" },
-    statusName: { done: "已完成", in_progress: "进行中", up_next: "待验证", deferred: "延期" },
-    checklistCaption: "排查子项（不计入 15 项分母）",
+    taskKind: {
+      feature: "功能",
+      performance: "性能",
+      delivery: "交付",
+      planned: "计划",
+      carryover: "1:1 承接",
+    },
+    kindBreakdown: (feat, perf, deliv) => [
+      `功能 ${feat.done} / ${feat.total}`,
+      `性能 ${perf.done} / ${perf.total}`,
+      `交付 ${deliv.done} / ${deliv.total}`,
+    ],
+    statusName: { done: "已完成", in_progress: "进行中", up_next: "待验证", deferred: "延期", planned: "计划中" },
+    checklistCaption: total => `排查子项（不计入 ${total} 项分母）`,
     workstreamJumpTitle: name => `前往全产品路线图查看工作流：${name}`,
     historyAria: "历史曲线粒度",
     historyDoneLegend: (done, total) => `已完成 ${done} / ${total} 项`,
     historyInProgressLegend: count => `进行中 ${count} 项`,
-    historyMultiNote: (count, gran, latest, deltaDone) => {
+    historyMultiNote: (count, gran, latest, deltaDone, basisChanged) => {
       const unit = gran === "hourly" ? "按小时（1h）" : "按天（1d）";
       const dStr = deltaDone === 0 ? "±0" : (deltaDone > 0 ? `+${deltaDone}` : String(deltaDone));
+      if (basisChanged) {
+        return `已记录 ${count} 个${unit}快照（北京时间）· 最新：已完成 ${latest.done} / ${latest.total} 项（当前 ${latest.total} 项口径下 ${dStr}），进行中 ${latest.inProgress} 项，待验证 ${latest.upNext} 项。`;
+      }
       return `已记录 ${count} 个${unit}快照（北京时间）· 最新：已完成 ${latest.done} / ${latest.total} 项（${dStr}），进行中 ${latest.inProgress} 项，待验证 ${latest.upNext} 项。`;
     },
     productSummary: (mCount, wCount, done, total) =>
       `${mCount} 个里程碑 · ${wCount} 条全局工作流 · v0.1.0 已完成 ${done} / ${total} 项`,
+    productSummaryFull: (mCount, wCount, prod) =>
+      `全产品 ${prod.done} / ${prod.applicable}（${formatPercent(prod.done, prod.applicable)}）· ${mCount} 个里程碑 · ${wCount} 条全局工作流 · ${prod.totalKeys} 稳定键（延期 ${prod.deferred} 项另列）`,
     productReleasePath: (cur, next) => `当前版本：${cur} · 下一正式版：${next}`,
     expandAll: "全部展开",
     collapseAll: "全部收起",
     milestoneReleaseBadge: (cur, next) => `当前 ${cur} → 后续 ${next}`,
     milestoneActiveRollup: (done, total, inProgress) =>
       inProgress > 0 ? `已完成 ${done} / ${total} · 进行中 ${inProgress}` : `已完成 ${done} / ${total}`,
+    milestoneFullRollup: (msEntry, cur, next) => {
+      if (msEntry.activeTotal > 0 && msEntry.nextTotal > 0) {
+        return `${cur} ${msEntry.done} / ${msEntry.activeTotal} · ${next} ${msEntry.nextDone} / ${msEntry.nextTotal} · M1 合计 ${msEntry.totalDone} / ${msEntry.totalApplicable}（${formatPercent(msEntry.totalDone, msEntry.totalApplicable)}）`;
+      }
+      if (msEntry.totalApplicable > 0) {
+        return `${msEntry.totalDone} / ${msEntry.totalApplicable}（${formatPercent(msEntry.totalDone, msEntry.totalApplicable)}）`;
+      }
+      return "暂无本期任务";
+    },
     noActiveItems: () => "暂无本期任务",
     wsCompletedCount: (done, total) => `${done} / ${total} 完成`,
+    wsPlannedCount: (done, total) => `${done} / ${total} 计划`,
     wsDeferredCount: count => `${count} 项延期`,
+    wsDeferredOnly: "延期不计分母",
     wsViewItems: "查看任务 ↑",
     wsViewItemsAria: name => `在交付看板中按工作流筛选任务：${name}`,
     wsCurrentStatus: (done, inProgress, upNext, total) => {
@@ -254,6 +327,18 @@ const UI_COPY = {
       if (inProgress > 0) parts.push(`进行中 ${inProgress}`);
       if (upNext > 0) parts.push(`待验证 ${upNext}`);
       return `v0.1.0 本期（${total} 项）：${parts.join(" · ")}`;
+    },
+    wsFutureSummary: (release, done, total) =>
+      release ? `${release} 规划项（${done} / ${total}）` : `规划项（${done} / ${total}）`,
+    releaseTbd: "未定版",
+    breakdownLabels: {
+      preview: "M1 预览版 v0.1.0",
+      production: "M1 生产化 v1.0.0",
+      m1Total: "M1 合计",
+      m2: "M2 冷存储与规模",
+      m3: "M3 实体与事件",
+      m4: "M4 原生多信号",
+      full: "全产品合计",
     },
     wsCrossMilestoneBadge: "v1.0.0 规划 · 运行诊断",
     stageLabel: {
@@ -306,6 +391,13 @@ function formatSnapshotTimestamp(point) {
     return point.date;
   }
   return String(point.label || "");
+}
+
+function formatPercent(done, total) {
+  if (!Number.isFinite(done) || !Number.isFinite(total) || total <= 0) return "";
+  if (done <= 0) return "0%";
+  if (done >= total) return "100%";
+  return `${((done / total) * 100).toFixed(1)}%`;
 }
 
 // Codes belong to the stable workstream, never to a position in a list.
@@ -376,8 +468,21 @@ function validateRoadmapData(payload) {
     if (!VALID_TASK_TYPES.has(item.type)) {
       throw new Error(`Invalid type on taskItem ${item.id}: ${item.type}`);
     }
+    if (item.kind !== undefined && !VALID_TASK_KINDS.has(item.kind)) {
+      throw new Error(`Invalid kind on taskItem ${item.id}: ${item.kind}`);
+    }
     if (!VALID_TASK_STATUSES.has(item.status)) {
       throw new Error(`Invalid status on taskItem ${item.id}: ${item.status}`);
+    }
+    if (item.milestoneId === "m1") {
+      if (item.targetRelease !== payload.currentRelease && item.targetRelease !== payload.nextRelease) {
+        throw new Error(`Invalid M1 targetRelease on taskItem ${item.id}: ${item.targetRelease}`);
+      }
+    } else if (item.targetRelease !== null && item.targetRelease !== payload.currentRelease && item.targetRelease !== payload.nextRelease) {
+      throw new Error(`Invalid targetRelease on taskItem ${item.id}: ${item.targetRelease}`);
+    }
+    if (item.status === "planned" && item.targetRelease === payload.currentRelease) {
+      throw new Error(`Current release taskItem cannot be planned: ${item.id}`);
     }
     if (Array.isArray(item.evidenceLinks)) {
       for (const link of item.evidenceLinks) {
@@ -390,6 +495,15 @@ function validateRoadmapData(payload) {
   }
   if (!payload.progressHistory || !Array.isArray(payload.progressHistory.hourly) || !Array.isArray(payload.progressHistory.daily)) {
     throw new Error("Missing progressHistory series");
+  }
+  if (payload.progressHistory.basisChange !== undefined && payload.progressHistory.basisChange !== null) {
+    const bc = payload.progressHistory.basisChange;
+    if (!bc || typeof bc !== "object" || typeof bc.at !== "string"
+        || !Number.isInteger(bc.previousTotal) || !Number.isInteger(bc.currentTotal)
+        || typeof bc.noteZh !== "string" || !bc.noteZh.trim()
+        || typeof bc.noteEn !== "string" || !bc.noteEn.trim()) {
+      throw new Error("Invalid progressHistory basisChange metadata");
+    }
   }
   for (const series of [payload.progressHistory.hourly, payload.progressHistory.daily]) {
     for (const pt of series) {
@@ -444,11 +558,22 @@ function summarizeDelivery(taskItems, release) {
   const inProgress = [];
   const upNext = [];
   const deferred = [];
+  const byKind = {
+    feature: { done: 0, total: 0 },
+    performance: { done: 0, total: 0 },
+    delivery: { done: 0, total: 0 },
+  };
+  let taggedActive = 0;
   for (const item of items) {
     if (item.status === "done") done.push(item);
     else if (item.status === "in_progress") inProgress.push(item);
     else if (item.status === "up_next") upNext.push(item);
     else if (item.status === "deferred") deferred.push(item);
+    if (item.status !== "deferred" && Object.hasOwn(byKind, item.kind)) {
+      byKind[item.kind].total += 1;
+      if (item.status === "done") byKind[item.kind].done += 1;
+      taggedActive += 1;
+    }
   }
   const activeTotal = done.length + inProgress.length + upNext.length;
   return {
@@ -461,6 +586,8 @@ function summarizeDelivery(taskItems, release) {
     upNextCount: upNext.length,
     deferredCount: deferred.length,
     activeTotal,
+    byKind,
+    hasKindBreakdown: activeTotal > 0 && taggedActive === activeTotal,
   };
 }
 
@@ -468,15 +595,16 @@ function filterTaskItems(taskItems, { status = "all", workstreamId = "all", rele
   const list = Array.isArray(taskItems) ? taskItems : [];
   return list.filter(item => {
     if (release && item.targetRelease !== release) return false;
-    if (item.status === "deferred") return false;
+    if (item.status === "deferred" || item.status === "planned") return false;
     if (status && status !== "all" && item.status !== status) return false;
     if (workstreamId && workstreamId !== "all" && item.workstreamId !== workstreamId) return false;
     return true;
   });
 }
 
-function rollupWorkstreams(milestones, workstreams, taskItems, currentRelease) {
+function rollupWorkstreams(milestones, workstreams, taskItems, currentRelease, nextRelease = "v1.0.0") {
   const wsMap = new Map();
+  const scopedMap = new Map();
   for (const ws of workstreams) {
     wsMap.set(ws.id, {
       workstream: ws,
@@ -487,8 +615,39 @@ function rollupWorkstreams(milestones, workstreams, taskItems, currentRelease) {
       deferred: 0,
       activeTotal: 0,
     });
+    for (const mid of ws.milestones) {
+      scopedMap.set(`${mid}:${ws.id}`, {
+        milestoneId: mid,
+        workstream: ws,
+        currentItems: [],
+        futureItems: [],
+        done: 0,
+        inProgress: 0,
+        upNext: 0,
+        deferred: 0,
+        activeTotal: 0,
+        futureDone: 0,
+        futureTotal: 0,
+        totalDone: 0,
+        totalApplicable: 0,
+      });
+    }
   }
   for (const item of taskItems) {
+    const scoped = scopedMap.get(`${item.milestoneId}:${item.workstreamId}`);
+    if (scoped) {
+      if (currentRelease && item.targetRelease === currentRelease) {
+        scoped.currentItems.push(item);
+        if (item.status === "done") scoped.done += 1;
+        else if (item.status === "in_progress") scoped.inProgress += 1;
+        else if (item.status === "up_next") scoped.upNext += 1;
+        else if (item.status === "deferred") scoped.deferred += 1;
+      } else if (item.status !== "deferred") {
+        scoped.futureItems.push(item);
+        scoped.futureTotal += 1;
+        if (item.status === "done") scoped.futureDone += 1;
+      }
+    }
     if (currentRelease && item.targetRelease !== currentRelease) continue;
     const entry = wsMap.get(item.workstreamId);
     if (!entry) continue;
@@ -501,32 +660,73 @@ function rollupWorkstreams(milestones, workstreams, taskItems, currentRelease) {
   for (const entry of wsMap.values()) {
     entry.activeTotal = entry.done + entry.inProgress + entry.upNext;
   }
+  for (const entry of scopedMap.values()) {
+    entry.activeTotal = entry.done + entry.inProgress + entry.upNext;
+    entry.totalDone = entry.done + entry.futureDone;
+    entry.totalApplicable = entry.activeTotal + entry.futureTotal;
+  }
+
+  let productDone = 0;
+  let productApplicable = 0;
+  let productDeferred = 0;
+  let productCurrentDone = 0;
+  let productCurrentTotal = 0;
+  let productNextDone = 0;
+  let productNextTotal = 0;
+  let productFutureTotal = 0;
 
   const perMilestone = milestones.map(milestone => {
-    // Primary workstreams first, then cross-milestone references (never inflating denominators!)
+    // Primary workstreams first, then cross-milestone references (never double-counting unique items!)
     const primary = [];
     const crossRefs = [];
     for (const ws of workstreams) {
+      const scoped = scopedMap.get(`${milestone.id}:${ws.id}`);
       if (ws.primaryMilestone === milestone.id) {
-        primary.push({ rollup: wsMap.get(ws.id), isCrossMilestone: false });
+        primary.push({ rollup: wsMap.get(ws.id), scoped, isCrossMilestone: false });
       } else if (Array.isArray(ws.milestones) && ws.milestones.includes(milestone.id)) {
-        crossRefs.push({ rollup: wsMap.get(ws.id), isCrossMilestone: true });
+        crossRefs.push({ rollup: wsMap.get(ws.id), scoped, isCrossMilestone: true });
       }
     }
     const rows = primary.concat(crossRefs);
-    // Roll up counts strictly from taskItems owned by this milestone (excluding deferred)
+    // Roll up counts strictly from unique taskItems owned by this milestone (excluding deferred)
     let done = 0;
     let inProgress = 0;
     let upNext = 0;
     let deferred = 0;
+    let nextDone = 0;
+    let nextTotal = 0;
+    let futureDone = 0;
+    let futureTotal = 0;
     for (const item of taskItems) {
       if (item.milestoneId !== milestone.id) continue;
-      if (currentRelease && item.targetRelease !== currentRelease) continue;
-      if (item.status === "done") done += 1;
-      else if (item.status === "in_progress") inProgress += 1;
-      else if (item.status === "up_next") upNext += 1;
-      else if (item.status === "deferred") deferred += 1;
+      if (item.status === "deferred") {
+        deferred += 1;
+        continue;
+      }
+      if (currentRelease && item.targetRelease === currentRelease) {
+        if (item.status === "done") done += 1;
+        else if (item.status === "in_progress") inProgress += 1;
+        else if (item.status === "up_next") upNext += 1;
+      } else {
+        futureTotal += 1;
+        if (item.status === "done") futureDone += 1;
+        if (nextRelease && item.targetRelease === nextRelease) {
+          nextTotal += 1;
+          if (item.status === "done") nextDone += 1;
+        }
+      }
     }
+    const activeTotal = done + inProgress + upNext;
+    const totalDone = done + futureDone;
+    const totalApplicable = activeTotal + futureTotal;
+    productDone += totalDone;
+    productApplicable += totalApplicable;
+    productDeferred += deferred;
+    productCurrentDone += done;
+    productCurrentTotal += activeTotal;
+    productNextDone += nextDone;
+    productNextTotal += nextTotal;
+    productFutureTotal += futureTotal;
     return {
       milestone,
       rows,
@@ -534,11 +734,33 @@ function rollupWorkstreams(milestones, workstreams, taskItems, currentRelease) {
       inProgress,
       upNext,
       deferred,
-      activeTotal: done + inProgress + upNext,
+      activeTotal,
+      nextDone,
+      nextTotal,
+      futureDone,
+      futureTotal,
+      totalDone,
+      totalApplicable,
     };
   });
 
-  return { byWorkstream: wsMap, perMilestone };
+  return {
+    byWorkstream: wsMap,
+    byMilestoneWorkstream: scopedMap,
+    perMilestone,
+    productTotals: {
+      totalKeys: taskItems.length,
+      done: productDone,
+      applicable: productApplicable,
+      deferred: productDeferred,
+      currentDone: productCurrentDone,
+      currentTotal: productCurrentTotal,
+      nextDone: productNextDone,
+      nextTotal: productNextTotal,
+      futureTotal: productFutureTotal,
+      hasFutureItems: productFutureTotal > 0,
+    },
+  };
 }
 
 const HOUR_MS = 3600000, DAY_MS = 24 * HOUR_MS;
@@ -585,33 +807,44 @@ function buildProgressHistoryModel(history, granularity, range = null, width = 1
     return at <= range[1] && at + (pt.date && !pt.sampledAt ? DAY_MS - 60000 : 0) >= range[0];
   });
   const first = points[0] || null, latest = points.at(-1) || null;
-  const deltaDone = first && latest ? latest.done - first.done : 0;
   const height = 168, padLeft = 30, padRight = 15, padTop = 16, baseY = height - 30;
   const plotW = width - padLeft - padRight;
   const maxItems = points.reduce((n, p) => Math.max(n, p.total), 1);
   const y = value => +(baseY - (baseY - padTop) * value / maxItems).toFixed(2);
   const span = first ? bucketTime(latest) - bucketTime(first) : 0;
   const groups = [];
+  const basisBreaks = [];
   let missing = 0;
   const coords = points.map((point, i) => {
     const t = bucketTime(point);
     const x = padLeft + plotW * (span ? (t - bucketTime(first)) / span : 0.5);
     const gap = i ? (t - bucketTime(points[i - 1])) / unit - 1 : 0;
-    if (!i || gap !== 0) groups.push([]);
+    const basisBreak = i > 0 && point.total !== points[i - 1].total;
+    if (!i || gap !== 0 || basisBreak) groups.push([]);
+    if (basisBreak) {
+      basisBreaks.push({
+        index: i,
+        x: +x.toFixed(2),
+        fromTotal: points[i - 1].total,
+        toTotal: point.total,
+      });
+    }
     missing += Math.max(0, gap);
     const c = { point, x: +x.toFixed(2), yDone: y(point.done), yInProgress: y(point.inProgress) };
     groups.at(-1).push(c);
     return c;
   });
+  const sameBasisFirst = basisBreaks.length ? points[basisBreaks.at(-1).index] : first;
+  const deltaDone = sameBasisFirst && latest ? latest.done - sameBasisFirst.done : 0;
   const segments = groups.filter(g => g.length > 1).map(g => ({
     donePolyline: g.map(c => c.x + "," + c.yDone).join(" "),
     inProgressPolyline: g.map(c => c.x + "," + c.yInProgress).join(" "),
     doneAreaPath: "M " + g[0].x + " " + baseY + " " + g.map(c => "L " + c.x + " " + c.yDone).join(" ") +
       " L " + g.at(-1).x + " " + baseY + " Z",
   }));
-  return { granularity: gran, points, first, latest, deltaDone, isBaselineOnly: points.length <= 1,
-    width, height, padLeft, padRight, padTop, baseY, coords, maxItems, missing, segments,
-    doneAreaPath: segments.map(s => s.doneAreaPath).join(" ") };
+  return { granularity: gran, points, first, latest, deltaDone, basisBreaks, basisChanged: basisBreaks.length > 0,
+    isBaselineOnly: points.length <= 1, width, height, padLeft, padRight, padTop, baseY, coords, maxItems, missing,
+    segments, doneAreaPath: segments.map(s => s.doneAreaPath).join(" ") };
 }
 
 function filterAndSortMilestones(milestones, category, order) {
@@ -685,6 +918,9 @@ function makeHistoryChartSvg(model) {
       svgEl("polyline", { class: "history-line-in-progress", points: segment.inProgressPolyline }),
       svgEl("polyline", { class: "history-line-done", points: segment.donePolyline })
     );
+  }
+  for (const brk of model.basisBreaks || []) {
+    svg.append(svgEl("line", { class: "history-basis-line", x1: brk.x, x2: brk.x, y1: padTop, y2: baseY }));
   }
   svg.append(svgEl("line", { class: "history-guide-line", y1: padTop, y2: baseY }));
   const dense = coords.length > width / 12;
@@ -812,7 +1048,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
     }
   }
 
-  function makeTaskCard(item, { isSpotlight = false, showStatusBadge = false } = {}) {
+  function makeTaskCard(item, { isSpotlight = false, showStatusBadge = false, activeTotal = 0 } = {}) {
     const copy = UI_COPY[lang];
     const ws = workstreamById(item.workstreamId);
     const wsName = ws ? workstreamLabel(ws, lang, item.milestoneId) : item.workstreamId;
@@ -823,6 +1059,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
     node.dataset.workstreamId = item.workstreamId;
     node.dataset.status = item.status;
     node.dataset.type = item.type;
+    if (item.kind) node.dataset.kind = item.kind;
 
     const top = el("div", "board-card-top");
     const titleWrap = el("div", "board-card-title-wrap");
@@ -845,7 +1082,8 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
       event.preventDefault();
       jumpToProductWorkstream(item.workstreamId, item.milestoneId);
     });
-    const typeTag = el("span", "board-card-type", copy.taskType[item.type] || item.type);
+    const kindLabel = (item.kind && copy.taskKind[item.kind]) || copy.taskType[item.type] || item.type;
+    const typeTag = el("span", "board-card-type", kindLabel);
     body.append(
       wsLink,
       el("span", "board-card-sep", "·"),
@@ -872,7 +1110,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
         li.append(mark, el("span", "board-check-label", pickText(step, "label", lang)));
         clList.append(li);
       }
-      clWrap.append(clList, el("p", "board-checklist-caption", copy.checklistCaption));
+      clWrap.append(clList, el("p", "board-checklist-caption", copy.checklistCaption(activeTotal || 15)));
       details.append(clWrap);
     }
 
@@ -1019,6 +1257,19 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
       defTallyEl.hidden = summary.deferredCount === 0;
     }
 
+    const kindEl = byId("board-kind-breakdown");
+    if (kindEl) {
+      if (summary.hasKindBreakdown) {
+        const pills = copy.kindBreakdown(summary.byKind.feature, summary.byKind.performance, summary.byKind.delivery)
+          .map(text => el("span", "board-kind-pill", text));
+        kindEl.replaceChildren(...pills);
+        kindEl.hidden = false;
+      } else {
+        kindEl.replaceChildren();
+        kindEl.hidden = true;
+      }
+    }
+
     const legendEl = byId("board-legend");
     if (legendEl) {
       const frag = document.createDocumentFragment();
@@ -1074,7 +1325,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
         } else {
           const list = el("ul", "board-card-list board-filtered-list");
           for (const item of matched) {
-            list.append(makeTaskCard(item, { isSpotlight: false, showStatusBadge: true }));
+            list.append(makeTaskCard(item, { isSpotlight: false, showStatusBadge: true, activeTotal: summary.activeTotal }));
           }
           filteredBand.replaceChildren(head, list);
         }
@@ -1107,7 +1358,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
           }
           const grid = el("div", summary.inProgressCount === 1 ? "board-active-grid is-single" : "board-active-grid");
           for (const item of summary.inProgress) {
-            grid.append(makeTaskCard(item, { isSpotlight: true }));
+            grid.append(makeTaskCard(item, { isSpotlight: true, activeTotal: summary.activeTotal }));
           }
           activeBand.replaceChildren(head, grid);
         }
@@ -1124,7 +1375,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
         doneHead.append(doneTitle, el("span", "board-band-count", String(summary.doneCount)));
         const doneList = el("ul", "board-card-list");
         for (const item of summary.done) {
-          doneList.append(makeTaskCard(item));
+          doneList.append(makeTaskCard(item, { activeTotal: summary.activeTotal }));
         }
         doneCol.append(doneHead, doneList);
 
@@ -1137,7 +1388,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
         nextHead.append(nextTitle, el("span", "board-band-count", String(summary.upNextCount)));
         const nextList = el("ul", "board-card-list");
         for (const item of summary.upNext) {
-          nextList.append(makeTaskCard(item));
+          nextList.append(makeTaskCard(item, { activeTotal: summary.activeTotal }));
         }
         nextCol.append(nextHead, nextList);
 
@@ -1153,7 +1404,10 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
       } else {
         deferredStrip.hidden = false;
         const frag = document.createDocumentFragment();
-        frag.append(el("span", "board-deferred-label", copy.boardDeferredLabel(summary.activeTotal)));
+        const defLabel = rollup.productTotals.hasFutureItems
+          ? copy.boardDeferredLabelAll(summary.activeTotal, rollup.productTotals.applicable)
+          : copy.boardDeferredLabel(summary.activeTotal);
+        frag.append(el("span", "board-deferred-label", defLabel));
         for (const item of summary.deferred) {
           const entry = el("span", "board-deferred-item");
           entry.dataset.itemId = item.id;
@@ -1294,10 +1548,21 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
     selectPoint(model.points.length - 1);
     note.textContent = model.isBaselineOnly
       ? (zh ? "区间内仅 1 个采样点，无法判断趋势。" : "Only one observation in this range. No trend is shown.") + " " + formatSnapshotTimestamp(model.latest)
-      : copy.historyMultiNote(model.points.length, unit, model.latest, model.deltaDone);
+      : copy.historyMultiNote(model.points.length, unit, model.latest, model.deltaDone, model.basisChanged);
     if (model.missing) note.textContent += zh
       ? " 中间缺测 " + model.missing + (unit === "hourly" ? " 小时" : " 天") + "，断开显示。"
       : " Gaps: " + model.missing + (unit === "hourly" ? " missing hours." : " missing days.");
+    const basisNoteEl = byId("history-basis-note");
+    if (basisNoteEl) {
+      const bc = activeProgressHistory.basisChange;
+      if (bc && pickText(bc, "note", lang)) {
+        basisNoteEl.textContent = pickText(bc, "note", lang);
+        basisNoteEl.hidden = false;
+      } else {
+        basisNoteEl.textContent = "";
+        basisNoteEl.hidden = true;
+      }
+    }
   }
 
   function chooseRange(key) {
@@ -1376,26 +1641,85 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
     if (model && model.width !== Math.max(200, chart.clientWidth - 20)) renderProgressHistory();
   }).observe(chart);
 
+  function makePlannedList(items, releaseLabel) {
+    const copy = UI_COPY[lang];
+    const details = el("details", "ws-planned-details");
+    const summary = el("summary", "", releaseLabel);
+    const list = el("ul", "ws-planned-list");
+    for (const item of items) {
+      const row = el("li", "ws-planned-item");
+      row.dataset.itemId = item.id;
+      row.dataset.workstreamId = item.workstreamId;
+      row.dataset.milestoneId = item.milestoneId;
+      row.dataset.status = item.status;
+      if (item.kind) row.dataset.kind = item.kind;
+      const head = el("div", "ws-planned-item-head");
+      head.append(
+        el("span", "ws-planned-title", pickText(item, "title", lang)),
+        el("span", "ws-planned-meta", item.targetRelease || copy.releaseTbd),
+        el("span", "ws-planned-meta", (item.kind && copy.taskKind[item.kind]) || copy.statusName[item.status] || item.status)
+      );
+      const scope = el("p", "ws-planned-scope", pickText(item, "verifiedScope", lang) || pickText(item, "note", lang));
+      row.append(head, scope);
+      list.append(row);
+    }
+    details.append(summary, list);
+    return details;
+  }
+
   function renderProductView() {
     if (!roadmapData) return;
     const copy = UI_COPY[lang];
     const release = roadmapData.currentRelease;
+    const nextRelease = roadmapData.nextRelease || "v1.0.0";
     const summary = summarizeDelivery(activeTaskItems, release);
-    const rollup = rollupWorkstreams(roadmapData.milestones, roadmapData.workstreams, activeTaskItems, release);
+    const rollup = rollupWorkstreams(roadmapData.milestones, roadmapData.workstreams, activeTaskItems, release, nextRelease);
+    const prodTotals = rollup.productTotals;
 
     const summaryEl = byId("product-rollup-summary");
     if (summaryEl) {
-      summaryEl.textContent = copy.productSummary(
-        roadmapData.milestones.length,
-        roadmapData.workstreams.length,
-        summary.doneCount,
-        summary.activeTotal
-      );
+      summaryEl.textContent = prodTotals.hasFutureItems
+        ? copy.productSummaryFull(roadmapData.milestones.length, roadmapData.workstreams.length, prodTotals)
+        : copy.productSummary(roadmapData.milestones.length, roadmapData.workstreams.length, summary.doneCount, summary.activeTotal);
     }
 
     const pathEl = byId("product-release-path");
     if (pathEl) {
-      pathEl.textContent = copy.productReleasePath(roadmapData.currentRelease, roadmapData.nextRelease || "v1.0.0");
+      pathEl.textContent = copy.productReleasePath(roadmapData.currentRelease, nextRelease);
+    }
+
+    const breakdownEl = byId("product-breakdown-strip");
+    if (breakdownEl) {
+      if (prodTotals.hasFutureItems) {
+        const byMs = new Map(rollup.perMilestone.map(entry => [entry.milestone.id, entry]));
+        const m1 = byMs.get("m1");
+        const m2 = byMs.get("m2");
+        const m3 = byMs.get("m3");
+        const m4 = byMs.get("m4");
+        const cells = [
+          [copy.breakdownLabels.preview, `${prodTotals.currentDone} / ${prodTotals.currentTotal} (${formatPercent(prodTotals.currentDone, prodTotals.currentTotal)})`, false],
+          [copy.breakdownLabels.production, `${prodTotals.nextDone} / ${prodTotals.nextTotal} (${formatPercent(prodTotals.nextDone, prodTotals.nextTotal)})`, false],
+          [copy.breakdownLabels.m1Total, `${m1.totalDone} / ${m1.totalApplicable} (${formatPercent(m1.totalDone, m1.totalApplicable)})`, false],
+          [copy.breakdownLabels.m2, `${m2.totalDone} / ${m2.totalApplicable} (${formatPercent(m2.totalDone, m2.totalApplicable)})`, false],
+          [copy.breakdownLabels.m3, `${m3.totalDone} / ${m3.totalApplicable} (${formatPercent(m3.totalDone, m3.totalApplicable)})`, false],
+          [copy.breakdownLabels.m4, `${m4.totalDone} / ${m4.totalApplicable} (${formatPercent(m4.totalDone, m4.totalApplicable)})`, false],
+          [copy.breakdownLabels.full, `${prodTotals.done} / ${prodTotals.applicable} (${formatPercent(prodTotals.done, prodTotals.applicable)})`, true],
+        ];
+        const frag = document.createDocumentFragment();
+        for (const [label, val, highlight] of cells) {
+          const cell = el("div", `product-breakdown-cell${highlight ? " is-highlight" : ""}`);
+          cell.append(
+            el("span", "product-breakdown-label", label),
+            el("strong", "product-breakdown-val", val)
+          );
+          frag.append(cell);
+        }
+        breakdownEl.replaceChildren(frag);
+        breakdownEl.hidden = false;
+      } else {
+        breakdownEl.replaceChildren();
+        breakdownEl.hidden = true;
+      }
     }
 
     const host = byId("product-milestones");
@@ -1427,7 +1751,13 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
       labelWrap.append(dot, titleStack);
 
       const rightMeta = el("span", "ms-right-meta");
-      if (msEntry.activeTotal > 0) {
+      if (prodTotals.hasFutureItems) {
+        const primaryStage = msEntry.rows[0]?.rollup.workstream.stage;
+        if (msEntry.activeTotal === 0 && primaryStage && copy.stageLabel[primaryStage]) {
+          rightMeta.append(el("span", `stage-pill stage-${primaryStage}`, copy.stageLabel[primaryStage]));
+        }
+        rightMeta.append(el("span", "ms-rollup-count", copy.milestoneFullRollup(msEntry, release, nextRelease)));
+      } else if (msEntry.activeTotal > 0) {
         rightMeta.append(el("span", "ms-rollup-count", copy.milestoneActiveRollup(
           msEntry.done, msEntry.activeTotal, msEntry.inProgress
         )));
@@ -1444,7 +1774,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
       const body = el("div", "ms-body");
       const wsList = el("ul", "ws-list");
 
-      for (const { rollup: wsRollup, isCrossMilestone } of msEntry.rows) {
+      for (const { rollup: wsRollup, scoped, isCrossMilestone } of msEntry.rows) {
         const ws = wsRollup.workstream;
         const li = el("li", `ws-row${isCrossMilestone ? " is-cross-milestone" : ""}`);
         if (!isCrossMilestone) li.id = `ws-${ws.id}`;
@@ -1469,6 +1799,12 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
         if (isCrossMilestone) {
           const v100Text = pickText(ws, "v100Summary", lang);
           if (v100Text) main.append(el("p", "ws-note", v100Text));
+          if (scoped && scoped.futureItems.length > 0) {
+            main.append(makePlannedList(
+              scoped.futureItems,
+              copy.wsFutureSummary(nextRelease, scoped.futureDone, scoped.futureTotal)
+            ));
+          }
         } else {
           if (wsRollup.activeTotal > 0) {
             main.append(el("p", "ws-status-line", copy.wsCurrentStatus(
@@ -1479,6 +1815,13 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
           const stageText = pickText(ws, "stageSummary", lang);
           if (v100Text) main.append(el("p", "ws-note", v100Text));
           if (stageText) main.append(el("p", "ws-note", stageText));
+          if (scoped && scoped.futureItems.length > 0) {
+            const relLabel = m.id === "m1" ? nextRelease : null;
+            main.append(makePlannedList(
+              scoped.futureItems,
+              copy.wsFutureSummary(relLabel, scoped.futureDone, scoped.futureTotal)
+            ));
+          }
           if (Array.isArray(ws.evidenceLinks) && ws.evidenceLinks.length > 0) {
             const links = el("div", "ws-links");
             for (const linkSpec of ws.evidenceLinks) {
@@ -1495,6 +1838,9 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
             el("span", "ws-count-text", copy.wsCompletedCount(wsRollup.done, wsRollup.activeTotal)),
             makeStepBarSvg(wsRollup.done, wsRollup.inProgress, wsRollup.upNext, true)
           );
+          if (scoped && scoped.futureTotal > 0) {
+            countGroup.append(el("span", "ws-empty-label", `${nextRelease} ${scoped.futureDone} / ${scoped.futureTotal}`));
+          }
           const viewBtn = el("button", "ws-view-btn", copy.wsViewItems);
           viewBtn.type = "button";
           viewBtn.dataset.filterWs = ws.id;
@@ -1503,11 +1849,22 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
             filterDeliveryByWorkstream(ws.id);
           });
           right.append(countGroup, viewBtn);
+        } else if (scoped && scoped.futureTotal > 0) {
+          const plannedWrap = el("div", "ws-empty-group");
+          plannedWrap.append(
+            el("span", "ws-count-text", copy.wsPlannedCount(scoped.futureDone, scoped.futureTotal)),
+            el("span", "ws-empty-label", m.id === "m1" ? nextRelease : copy.releaseTbd)
+          );
+          right.append(plannedWrap);
         } else {
           const emptyWrap = el("div", "ws-empty-group");
-          emptyWrap.append(el("span", "ws-empty-label", copy.noActiveItems(release)));
           if (!isCrossMilestone && wsRollup.deferred > 0) {
-            emptyWrap.append(el("span", "ws-deferred-note", copy.wsDeferredCount(wsRollup.deferred)));
+            emptyWrap.append(
+              el("span", "ws-empty-label", prodTotals.hasFutureItems ? copy.wsDeferredOnly : copy.noActiveItems(release)),
+              el("span", "ws-deferred-note", copy.wsDeferredCount(wsRollup.deferred))
+            );
+          } else {
+            emptyWrap.append(el("span", "ws-empty-label", copy.noActiveItems(release)));
           }
           right.append(emptyWrap);
         }
@@ -1738,6 +2095,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
         timezone: payload.progressHistory.timezone,
         hourly: payload.progressHistory.hourly.slice(),
         daily: payload.progressHistory.daily.slice(),
+        basisChange: payload.progressHistory.basisChange || null,
       };
       activeHistoryGranularity = activeProgressHistory.hourly.length ? "hourly" : "daily";
       document.body.dataset.roadmapReady = "true";
@@ -1824,6 +2182,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
           timezone: nextHistory.timezone || "Asia/Shanghai",
           hourly: nextHistory.hourly.slice(),
           daily: nextHistory.daily.slice(),
+          basisChange: nextHistory.basisChange || null,
         };
         chooseRange("all");
       },
@@ -1833,6 +2192,7 @@ if (typeof document !== "undefined" && document.body && document.body.classList.
           timezone: roadmapData.progressHistory.timezone,
           hourly: roadmapData.progressHistory.hourly.slice(),
           daily: roadmapData.progressHistory.daily.slice(),
+          basisChange: roadmapData.progressHistory.basisChange || null,
         };
         resetHistory();
       },

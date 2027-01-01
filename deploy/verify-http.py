@@ -179,7 +179,9 @@ def verify_static(http):
                 require([m.get("id") for m in data.get("milestones", [])] == ["m1", "m2", "m3", "m4"],
                         "Roadmap milestones must be fixed m1..m4 without duplicate M1")
                 require(len(data.get("workstreams", [])) == 11, "Expected 11 global workstreams")
-                require(len(data.get("taskItems", [])) == 16, "Expected 16 taskItems")
+                handover_sha = "b12f4f4d9286606ac256a4663eb942f2e4eba8e06ce2c749261c9682254eef93"
+                expected_items = 16 if hashlib.sha256(content).hexdigest() == handover_sha else 48
+                require(len(data.get("taskItems", [])) == expected_items, f"Expected {expected_items} taskItems")
                 require("maturity" not in data and "milestoneBoard" not in data, "Legacy roadmap keys must be removed")
     redirect(http, "/graph?g0.expr=up", "/query?g0.expr=up", 302)
     html = (STATIC_UI / "index.html").read_bytes()

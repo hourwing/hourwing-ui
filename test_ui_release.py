@@ -1,5 +1,6 @@
 """Offline regression checks for release provenance and fixed-host HTTP ownership."""
 
+import hashlib
 from pathlib import Path
 import runpy
 import shutil
@@ -75,11 +76,14 @@ class ReleaseTest(unittest.TestCase):
             for name in ("roadmap/index.html", "roadmap/roadmap.css", "roadmap/roadmap.js", "roadmap/data.json"):
                 self.assertEqual((self.stage / name).read_bytes(), (root / name).read_bytes())
             import json
-            roadmap = json.loads((self.stage / "roadmap/data.json").read_text(encoding="utf-8"))
+            raw_roadmap = (self.stage / "roadmap/data.json").read_bytes()
+            roadmap = json.loads(raw_roadmap.decode("utf-8"))
             self.assertEqual(roadmap["schemaVersion"], 2)
             self.assertEqual([m["id"] for m in roadmap["milestones"]], ["m1", "m2", "m3", "m4"])
             self.assertEqual(len(roadmap["workstreams"]), 11)
-            self.assertEqual(len(roadmap["taskItems"]), 16)
+            handover_sha = "b12f4f4d9286606ac256a4663eb942f2e4eba8e06ce2c749261c9682254eef93"
+            expected_items = 16 if hashlib.sha256(raw_roadmap).hexdigest() == handover_sha else 48
+            self.assertEqual(len(roadmap["taskItems"]), expected_items)
         for name in ("cluster-comparison.json", "cluster-comparison.js", "cluster-comparison.css"):
             self.assertEqual((self.stage / name).read_bytes(), (root / name).read_bytes())
         import json as _json
